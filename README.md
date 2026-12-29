@@ -2,7 +2,7 @@
 
 > **Error 404: Human Driver Missing.** A 100% browser-native, zero-backend **Autonomous Driving Interactive Academy & Multi-Paradigm AI Proving Ground** guided by **Professor Easimov** and test vehicle **Unit 404**.
 
-Replacing the legacy `Traffic Run` prototype on branch `feat/drivernotfound`, **DriverNotFound** upgrades a single-file demo into a full-stack client-side robotics studio covering **5 Modules (35 interactive benches)**, a **10-Mission Campaign**, **4-Brain AI Racing**, a **from-scratch Float32Array Clone + DAgger Lab**, a **Speciated DAG NEAT Evolution Worker**, and a **live 100-Seed Zero-Shot Benchmark Worker**.
+**DriverNotFound** is a client-side robotics studio covering **5 Modules (35 interactive benches)**, a **10-Mission Campaign**, **4-Brain AI Racing**, a **from-scratch Float32Array Clone + DAgger Lab**, a **Speciated DAG NEAT Evolution Worker**, and a **live 100-Seed Zero-Shot Benchmark Worker**.
 
 ## Architecture
 
