@@ -1,3 +1,6 @@
+import type { BenchFidelity, DeepLessonContent } from './types.ts';
+import { DEEP_LESSON_1_1, DEEP_LESSON_1_2 } from './deepLessons12.ts';
+
 export interface BenchControlDef {
   id: string;
   label: string;
@@ -34,6 +37,8 @@ export interface UnitSpec {
   goals: DiscoveryGoal[];
   linkedTerms: string[];
   accent: string;
+  benchFidelity?: BenchFidelity;
+  deepLesson?: DeepLessonContent;
 }
 
 export interface ModuleSpec {
@@ -66,9 +71,9 @@ export const MODULE_1: ModuleSpec = {
       durationMin: 15,
       incident: 'On the fast 8-lane Hyderabad Outer Ring Road, Unit 404 panicked at a truck moving right beside it—confusing map speed with relative closing speed.',
       profVoice: 'Before Unit 404 can judge a single gap, it must separate the city map (World Frame) from its own bumper view (Ego Frame). Drag the target speed and watch how the relative arrow shrinks or flips.',
-      flowNodes: ['World GPS (x,y)', 'Rotate by −θ', 'Ego Frame', 'Relative v_rel'],
+      flowNodes: ['World GPS (x,y)', 'Rotate by −θ', 'Ego Frame', 'Closing Speed'],
       mathTitle: '2D Frame Rotation & Relative Velocity',
-      mathFormula: 'v_rel = v_ego − v_target  |  x_ego = (x−x0)cosθ + (y−y0)sinθ',
+      mathFormula: 'v_{\\text{rel}} = v_{\\text{ego}} - v_{\\text{target}}\\cos\\theta',
       mathExplanation: 'Rotating the map by −yaw locks Unit 404 straight ahead. Same-lane closing speed shrinks when speeds match, while head-on wrong-way traffic adds together.',
       clearanceQuestion: 'A car 20 m ahead cruises at 90 km/h while Unit 404 matches 90 km/h. What is their closing speed?',
       clearanceOptions: ['180 km/h', '90 km/h', '0 km/h (safe match)', '−45 km/h'],
@@ -84,6 +89,7 @@ export const MODULE_1: ModuleSpec = {
       ],
       linkedTerms: ['vehicle-frame'],
       accent: '#38bdf8',
+      deepLesson: DEEP_LESSON_1_1,
     },
     {
       id: '1.2',
@@ -97,7 +103,7 @@ export const MODULE_1: ModuleSpec = {
       profVoice: 'Calculus is just asking "how steep is the hill right now?" Position slope is speed. Speed slope is push. Acceleration slope is Jerk—the chai spiller! Test a snap stop versus a smooth pedal.',
       flowNodes: ['Position x(t)', 'Slope → Speed v', 'Slope → Accel a', 'Slope → Jerk j'],
       mathTitle: 'Derivative Chain & Fixed 60 Hz Step',
-      mathFormula: 'v = dx/dt  ·  a = dv/dt  ·  j = da/dt ≈ (a_t − a_{t−1}) / Δt',
+      mathFormula: 'v = \\frac{dx}{dt}, \\qquad a = \\frac{dv}{dt}, \\qquad j = \\frac{da}{dt} \\approx \\frac{a_t - a_{t-1}}{\\Delta t}',
       mathExplanation: 'At 60 Hz (Δt = 1/60 s), snapping brake demand from 0 to −9 m/s² spikes jerk massively. Ramping deceleration gently keeps jerk under 3.0 m/s³.',
       clearanceQuestion: 'Which physical quantity physically spills the dashboard chai cup?',
       clearanceOptions: ['Steady cruising speed', 'Constant gentle deceleration', 'Sudden spike in Jerk (da/dt)', 'Wide lane width'],
@@ -113,6 +119,7 @@ export const MODULE_1: ModuleSpec = {
       ],
       linkedTerms: ['jerk'],
       accent: '#38bdf8',
+      deepLesson: DEEP_LESSON_1_2,
     },
     {
       id: '1.3',
@@ -126,7 +133,7 @@ export const MODULE_1: ModuleSpec = {
       profVoice: 'Doubling speed does not double stopping distance—it quadruples it! Push speed up from 50 to 100 km/h and watch the shaded stopping carpet stretch explosively ahead.',
       flowNodes: ['Speed v', 'Reaction v·t_lat', 'Braking v²/2μg', 'TTC = d / Δv'],
       mathTitle: 'Kinetic Energy Stopping Law & TTC',
-      mathFormula: 'd_total = v·t_lat + v² / (2·μ·g)   |   TTC = d / (v_ego − v_front)',
+      mathFormula: 'd_{\\text{stop}} = v \\cdot t_{\\text{lat}} + \\frac{v^2}{2\\mu g} \\qquad \\text{TTC} = \\frac{d}{v_{\\text{ego}} - v_{\\text{front}}}',
       mathExplanation: 'Because kinetic energy grows with v², braking distance scales fourfold whenever speed doubles. TTC converts metres into seconds left to react.',
       clearanceQuestion: 'On the same dry road, doubling speed from 50 km/h to 100 km/h multiplies braking distance by:',
       clearanceOptions: ['1.5×', '2×', '4×', '8×'],
@@ -155,7 +162,7 @@ export const MODULE_1: ModuleSpec = {
       profVoice: 'Real cars cannot crab-walk sideways! Extend lines perpendicular to both axles and watch them meet at the Instantaneous Centre of Rotation (ICR). Morph wheelbase L live.',
       flowNodes: ['Wheelbase L', 'Steer Angle δ', 'ICR Radius R', 'Rear Off-Track'],
       mathTitle: 'Rear-Axle Kinematic Bicycle Model',
-      mathFormula: 'ẋ = v·cosθ   ·   ẏ = v·sinθ   ·   θ̇ = (v/L)·tan(δ)   ·   R = L/tan(δ)',
+      mathFormula: '\\dot{x} = v\\cos\\theta, \\quad \\dot{y} = v\\sin\\theta, \\quad \\dot{\\theta} = \\frac{v}{L}\\tan\\delta, \\quad R = \\frac{L}{\\tan\\delta}',
       mathExplanation: 'Curvature κ = 1/R drops as wheelbase L grows. Longer buses require noticeably larger steering angles or wider outer swings to clear tight kerbs.',
       clearanceQuestion: 'Keeping steering angle δ fixed, doubling a vehicle’s wheelbase L does what to its turning radius R?',
       clearanceOptions: ['Halves it', 'Keeps it equal', 'Doubles it', 'Makes it zero'],
@@ -183,7 +190,7 @@ export const MODULE_1: ModuleSpec = {
       profVoice: 'Every tyre holds ONE shared grip budget of μg. Turning eats sideways grip; braking eats forward grip. Cross that shrinking wet ring and physics takes over!',
       flowNodes: ['Surface μ', 'Cornering v²/r', 'Brake a_long', '√(a_lat²+a_long²) ≤ μg'],
       mathTitle: 'Traction / Friction Circle Constraint',
-      mathFormula: 'a_lat = v² / r   |   √(a_lat² + a_long²) ≤ μ · g',
+      mathFormula: 'a_{\\text{lat}} = \\frac{v^2}{r} \\qquad \\sqrt{a_{\\text{lat}}^2 + a_{\\text{long}}^2} \\le \\mu g',
       mathExplanation: 'Standing rain puddles cut μ from 0.92 down to 0.38—shrinking the usable grip circle by nearly 60%. Always brake straight before entering a wet curve.',
       clearanceQuestion: 'Why does slamming the brakes mid-corner trigger an immediate understeer skid on wet asphalt?',
       clearanceOptions: ['Gravity reverses direction', 'Braking + cornering together exceed μg', 'Engine rpm drops too low', 'Wheelbase shortens'],
@@ -212,7 +219,7 @@ export const MODULE_1: ModuleSpec = {
       profVoice: 'PID is three everyday instincts: P pushes on present error, I remembers a stubborn uphill grudge, and D eases off before you overshoot! Try breaking stability first, then tame it.',
       flowNodes: ['Target − Actual', 'P (Present)', 'I (Past Grudge)', 'D (Future Brake)'],
       mathTitle: 'Discrete PID Control Law',
-      mathFormula: 'u(t) = Kp·e(t) + Ki·∫e(τ)dτ + Kd·(de/dt)',
+      mathFormula: 'u(t) = K_p\\,e(t) + K_i\\int e(\\tau)\\,d\\tau + K_d\\,\\frac{de}{dt}',
       mathExplanation: 'Pure P leaves steady-state droop on hills. Too much Kp without Kd triggers wild oscillation. Derivative damping calms overshoot while gentle Ki erases hill droop.',
       clearanceQuestion: 'Which PID term primarily stops Unit 404 from violently overshooting the target line?',
       clearanceOptions: ['Derivative (D)', 'Zero gain', 'Open-loop throttle', 'Double Integral'],
@@ -239,9 +246,9 @@ export const MODULE_1: ModuleSpec = {
       durationMin: 22,
       incident: 'On the HITEC City flyover S-curve, Unit 404 either cut straight across the inner divider or snake-wobbled violently at 95 km/h.',
       profVoice: 'Pure Pursuit chases a carrot dot on a glowing lookahead ring. Too short = nervous snake wobble. Too long = lazy corner cutting. Flip to Stanley to see speed-scaled front-axle tracking!',
-      flowNodes: ['Lane Centerline', 'Lookahead Ld', 'Cross-Track e_ct', 'Steer Angle δ'],
+      flowNodes: ['Lane Centerline', 'Lookahead Distance', 'Cross-Track Error', 'Steer Angle δ'],
       mathTitle: 'Pure Pursuit & Stanley Lateral Laws',
-      mathFormula: 'PP: δ = atan(2L·sinα / Ld)   |   Stanley: δ = ψ_e + atan(k·e_ct / (v+ε))',
+      mathFormula: '\\delta_{\\text{PP}} = \\arctan\\!\\left(\\frac{2L\\sin\\alpha}{L_d}\\right) \\qquad \\delta_{\\text{Stanley}} = \\psi_e + \\arctan\\!\\left(\\frac{k\\,e_{\\text{ct}}}{v + \\varepsilon}\\right)',
       mathExplanation: 'Dividing cross-track error by speed v+ε automatically calms Stanley steering at highway pace, preventing high-speed hunting.',
       clearanceQuestion: 'What typically happens when Pure Pursuit’s lookahead distance Ld is set far too long?',
       clearanceOptions: ['Violent snake-wobble', 'Lazy corner-cutting across the apex', 'Instant wheel lock', 'Car drives backward'],
@@ -282,7 +289,7 @@ export const MODULE_2: ModuleSpec = {
       profVoice: 'No laser sees through steel! Flip between Camera, Radar, and LiDAR rays and move the hidden scooter straight inside the pitch-black shadow wedge behind the bus.',
       flowNodes: ['Sensor Modality', 'Raycasting', 'Shadow Wedge', 'Safe Speed Cap'],
       mathTitle: 'Geometric Occlusion Cone Speed Limit',
-      mathFormula: 'v_safe = √(2 · μg · d_shadow_edge)  −  μg·t_latency',
+      mathFormula: 'v_{\\text{safe}} = \\sqrt{2\\mu g\\,d_{\\text{blind}}} - \\mu g\\,t_{\\text{lat}}',
       mathExplanation: 'If an object can emerge from a shadow edge d metres away, Unit 404 must cap speed so stopping distance never exceeds visible clearance.',
       clearanceQuestion: 'Which sensor measures target speed directly via Doppler waves even through heavy rain?',
       clearanceOptions: ['Visible-light Camera', 'Millimetre-wave Radar', 'Ultrasound horn', 'Wheel encoder'],
@@ -308,10 +315,10 @@ export const MODULE_2: ModuleSpec = {
       city: 'Agra–Lucknow Fog',
       durationMin: 20,
       incident: 'Thick December fog on the Agra–Lucknow Expressway smeared laser returns by ±2 m and dropped 18% of frames—triggering phantom emergency braking.',
-      profVoice: 'Real sensors deliver messy guesses, not textbook numbers. Watch every shaky reading drop onto the histogram and assemble a live Gaussian Bell Curve!',
+      profVoice: 'Real sensors deliver messy guesses, not clean exact numbers. Watch every shaky reading drop onto the histogram and assemble a live Gaussian Bell Curve!',
       flowNodes: ['Raw Echo', 'Noise σ Jitter', 'Dropouts %', '68–95–99.7% Rule'],
       mathTitle: 'Gaussian Probability Density Function',
-      mathFormula: 'p(x) = (1 / (σ√2π)) · exp(−(x−μ)² / (2σ²))',
+      mathFormula: 'p(x) = \\frac{1}{\\sigma\\sqrt{2\\pi}}\\exp\\!\\left(-\\frac{(x - \\mu)^2}{2\\sigma^2}\\right)',
       mathExplanation: 'Roughly 68% of readings land inside ±1σ, 95% inside ±2σ, and 99.7% inside ±3σ. Pipeline latency shifts the whole mean behind reality.',
       clearanceQuestion: 'At 108 km/h (30 m/s), how far does Unit 404 travel blind during a 200 ms sensor lag?',
       clearanceOptions: ['0.6 m', '2.0 m', '6.0 m', '18.0 m'],
@@ -340,7 +347,7 @@ export const MODULE_2: ModuleSpec = {
       profVoice: 'Click or tap any cell directly on the grid to place unknown debris! Every laser hit shifts cell belief smoothly using Bayesian log-odds instead of brittle on/off flags.',
       flowNodes: ['Cell Grid', 'Laser Hit / Miss', 'Log-Odds Update', 'Occupancy Map'],
       mathTitle: 'Bayesian Log-Odds Grid Update',
-      mathFormula: 'l_t(m) = l_{t−1}(m) + log(p / (1−p))   |   p = 1 / (1 + e^{−l})',
+      mathFormula: 'l_t(m) = l_{t-1}(m) + \\log\\frac{p}{1-p} \\qquad p = \\frac{1}{1 + e^{-l}}',
       mathExplanation: 'Working in log-odds turns slow probability multiplications into simple, fast additions—perfect for 60 Hz robotics maps.',
       clearanceQuestion: 'Why do autonomous stacks store occupancy grid beliefs as log-odds instead of raw probabilities?',
       clearanceOptions: ['Easier colours', 'Multiplication turns into fast addition', 'Only works in fog', 'Eliminates LiDAR'],
@@ -368,7 +375,7 @@ export const MODULE_2: ModuleSpec = {
       profVoice: 'Drag the glowing Split-Vision Curtain left and right directly across the canvas! Wipe stormy raw sensor chaos into Unit 404’s calm Emerald Kalman lock.',
       flowNodes: ['Predict (Physics)', 'Noisy Reading', 'Kalman Gain K', 'Calm Estimate'],
       mathTitle: 'Kalman Gain & Covariance Balance',
-      mathFormula: 'K = P / (P + R)   |   x_hat = x_pred + K · (z − x_pred)',
+      mathFormula: 'K = \\frac{P}{P + R} \\qquad \\hat{x} = x_{\\text{pred}} + K\\,(z - x_{\\text{pred}})',
       mathExplanation: 'When sensor variance R skyrockets in rain, Kalman Gain K shrinks automatically—trusting smooth motion physics over wild outlier pings.',
       clearanceQuestion: 'When heavy rain makes sensor noise R very large, what happens to the Kalman Gain K?',
       clearanceOptions: ['K rises near 1 (trust raw)', 'K drops toward 0 (trust prediction)', 'K turns negative', 'Nothing changes'],
@@ -396,7 +403,7 @@ export const MODULE_2: ModuleSpec = {
       profVoice: 'Remember Module 1’s tangent slope? The Extended Kalman Filter (EKF) bends predictions around curves using local tangent slopes while fusing Camera + Radar covariances.',
       flowNodes: ['Camera σ_cam', 'Radar σ_rad', 'Fused Ellipse', 'EKF Tangent'],
       mathTitle: 'Inverse-Variance Fusion & Jacobian',
-      mathFormula: 'x_fused = (x1/σ1² + x2/σ2²) / (1/σ1² + 1/σ2²)',
+      mathFormula: 'x_{\\text{fused}} = \\frac{x_1 / \\sigma_1^2 + x_2 / \\sigma_2^2}{1 / \\sigma_1^2 + 1 / \\sigma_2^2}',
       mathExplanation: 'Fusing two independent sensors always shrinks uncertainty smaller than either sensor alone—unless one sensor fails silently with bias.',
       clearanceQuestion: 'Fusing a camera and radar with independent Gaussian noise always produces:',
       clearanceOptions: ['Wider uncertainty', 'Smaller variance than either alone', 'Zero latency', 'Pure random drift'],
@@ -424,7 +431,7 @@ export const MODULE_2: ModuleSpec = {
       profVoice: 'Instead of putting all bets on one guess, deploy 140 weighted particle hypotheses! The moment a tunnel pillar flashes past, matching particles survive and snap the cloud tight.',
       flowNodes: ['140 Particles', 'Motion + Slip', 'Pillar Match', 'Resample Cloud'],
       mathTitle: 'Sequential Monte Carlo Weighting',
-      mathFormula: 'w_i ← w_i · p(z_t | x_t^{(i)})   |   ESS = 1 / Σ w_i²',
+      mathFormula: 'w_i \\leftarrow w_i \\cdot p\\!\\left(z_t \\mid x_t^{(i)}\\right) \\qquad \\text{ESS} = \\frac{1}{\\sum_i w_i^2}',
       mathExplanation: 'Effective Sample Size (ESS) triggers systematic resampling so particles never collapse permanently during long GPS outages.',
       clearanceQuestion: 'Why does pure wheel-encoder odometry fail inside long wet tunnels?',
       clearanceOptions: ['Errors drift & accumulate with zero GPS fix', 'Sound echoes', 'Headlights overheat', 'Tunnels bend time'],
@@ -452,7 +459,7 @@ export const MODULE_2: ModuleSpec = {
       profVoice: 'Mahalanobis gating wraps every track in a statistical gate so crossing targets stop stealing IDs—and lets us roll calm 1.5 s future ghost footprints.',
       flowNodes: ['Track IDs', 'Mahalanobis Gate', 'ID Association', '1.5s Ghost Path'],
       mathTitle: 'Mahalanobis Gating Distance',
-      mathFormula: 'd_M = √((z − x̂)ᵀ · S⁻¹ · (z − x̂)) ≤ χ²_gate',
+      mathFormula: 'd_M = \\sqrt{(z - \\hat{x})^\\top S^{-1} (z - \\hat{x})} \\le \\chi_{\\text{gate}}',
       mathExplanation: 'Scaling distance by uncertainty ellipse S avoids false swaps when crossing vehicles momentarily pass close by.',
       clearanceQuestion: 'Why do autonomous trackers project 1.5 s future ghost paths for neighbors?',
       clearanceOptions: ['Decorative trails', 'Predict upcoming crossing conflicts early', 'Hide slow cars', 'Save battery'],

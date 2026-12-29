@@ -1,6 +1,7 @@
 import { evaluateGenome, type NeatGenome } from './neatEngine.ts';
 import { clamp } from '../core/physics.ts';
 import type { PolicyDecisionFn } from '../core/simulation.ts';
+import { computePerturbationSaliency } from './saliency.ts';
 
 /**
  * Verified pre-tuned Starter NEAT DAG Champion (9 inputs -> 2 hidden -> 2 outputs).
@@ -63,24 +64,16 @@ export function makeNeatPolicy(genome: NeatGenome): PolicyDecisionFn {
     } else if (Math.abs(steer) > 0.14) {
       stateLabel = steer > 0 ? 'DODGE-R' : 'DODGE-L';
     }
-    const sRaw = [
-      clamp(1 - features[0], 0.05, 1),
-      clamp(1 - features[1], 0.08, 1),
-      clamp(1 - features[2], 0.14, 1),
-      clamp(1 - features[3], 0.08, 1),
-      clamp(1 - features[4], 0.05, 1),
-      0.16,
-      clamp(Math.abs(features[6]) * 0.65, 0.06, 0.9),
-      clamp(Math.abs(features[7]) * 0.85, 0.06, 0.9),
-      clamp((1 - features[8]) * 0.6, 0.06, 0.7),
-    ];
-    const sum = sRaw.reduce((a, b) => a + b, 0) || 1;
+    const saliency = computePerturbationSaliency(features, (x) => {
+      const [s, th] = evaluateGenome(genome, x);
+      return [clamp(s * 0.42, -0.42, 0.42), clamp(th, -1, 1)];
+    });
     return {
       steer,
       throttle,
       stateLabel,
       shieldActive,
-      saliency: sRaw.map((x) => Number((x / sum).toFixed(3))),
+      saliency,
       counterfactual: shieldActive
         ? `Hybrid shield overrode NEAT graph (TTC ${ego.frontTtc.toFixed(2)} s).`
         : `NEAT DAG (${genome.nodes.length} nodes · ${genome.connections.filter((c) => c.enabled).length} wires) steered ${(steer * 57.3).toFixed(1)}°.`,

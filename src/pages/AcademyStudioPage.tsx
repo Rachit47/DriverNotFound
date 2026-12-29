@@ -1,16 +1,118 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { Check, ArrowLeft, ArrowRight, Download, Copy, ShieldCheck } from 'lucide-react';
+import {
+  Check,
+  ArrowLeft,
+  ArrowRight,
+  Download,
+  Copy,
+  ShieldCheck,
+  Lightbulb,
+  AlertCircle,
+  Sparkles,
+  ChevronDown,
+  RotateCcw,
+} from 'lucide-react';
 import { ALL_MODULES, getModuleBySlug } from '../academy/curriculum.ts';
 import { BenchCanvas, type BenchTelemetry } from '../academy/BenchCanvas.tsx';
+import { ConceptDiagram } from '../academy/ConceptDiagrams.tsx';
+import type { BenchFidelity } from '../academy/types.ts';
+import { AppErrorBoundary } from '../components/AppErrorBoundary.tsx';
+import { FormulaBreakdown } from '../components/FormulaBreakdown.tsx';
+import { MathTex } from '../components/MathTex.tsx';
 import { TopBar } from '../components/TopBar.tsx';
 import { TermBadge } from '../components/TermRefresherModal.tsx';
+import { useDocumentTitle } from '../hooks/useDocumentTitle.ts';
 import { audioEngine } from '../audio/audioEngine.ts';
 import { useAppStore } from '../store/useAppStore.ts';
 import { decodePassport, encodePassport } from '../storage/localVault.ts';
 import { downloadLicencePng } from '../utils/licenceCard.ts';
 
-const BEATS = ['1. Incident', '2. Flow', '3. Bench', '4. Math', '5. Check'];
+const BEATS = ['1. Story', '2. Examples', '3. Bench', '4. Formula', '5. Check'];
+
+const BENCH_FIDELITY_BADGE: Record<BenchFidelity, { label: string; color: string; tip: string }> = {
+  'real-algorithm': { label: 'Real Algorithm', color: '#34d399', tip: 'Runs the real physics or graph/filter math live every frame.' },
+  'simplified-model': { label: 'Simplified Model', color: '#f59e0b', tip: 'Simplified interactive teaching model capturing the core trade-off.' },
+  illustration: { label: 'Illustration', color: '#a78bfa', tip: 'Conceptual visual illustration for building intuition.' },
+};
+
+const MODULE_LINKED_PLAY: Record<number, { label: string; to: string; subsystem: string }> = {
+  1: { label: 'Test in Proving Ground (Missions 1–4)', to: '/play?preset=hyderabad-orr', subsystem: 'Chassis & Smooth Control Online' },
+  2: { label: 'Test in Proving Ground (Fog & Occlusion)', to: '/play?preset=bengaluru-orr', subsystem: 'Optical Perception & Kalman Online' },
+  3: { label: 'Test in Proving Ground (4-Brain Arena)', to: '/play?preset=nh-909&mode=battle', subsystem: 'Fast Planning & Safety Shield Online' },
+  4: { label: 'Open Clone & Evolution Labs', to: '/clone', subsystem: 'Neural Minds Online' },
+  5: { label: 'Run 100-Road Zero-Shot Exam', to: '/exam', subsystem: 'Safety Verification Online' },
+};
+
+function getLiveFormulaLatex(
+  unitId: string,
+  params: Record<string, number>
+): { latex: string; note: string } | null {
+  if (unitId === '1.1') {
+    const egoV = params.egoSpeed ?? 80;
+    const tgtV = params.targetSpeed ?? 60;
+    const deg = params.headingDeg ?? 0;
+    const rel = egoV - tgtV * Math.cos((deg * Math.PI) / 180);
+    return {
+      latex: `v_{\\text{rel}} = ${egoV} - (${tgtV})\\cos(${deg}^\\circ) = ${rel.toFixed(1)}\\text{ km/h}`,
+      note:
+        Math.abs(rel) < 5
+          ? 'Speeds matched — gap stays virtually unchanged.'
+          : rel > 0
+            ? `Gap shrinks at ${(rel / 3.6).toFixed(1)} m/s.`
+            : `Other vehicle pulls away at ${(Math.abs(rel) / 3.6).toFixed(1)} m/s.`,
+    };
+  }
+  if (unitId === '1.2') {
+    const ramp = params.pedalRamp ?? 2;
+    const force = params.brakeForce ?? 85;
+    const peakA = (force / 100) * 9.0;
+    const rampSec = 0.08 + (ramp - 1) * 0.14;
+    const jerk = peakA / rampSec;
+    return {
+      latex: `|j| \\approx \\frac{${peakA.toFixed(1)}\\text{ m/s}^2}{${rampSec.toFixed(2)}\\text{ s}} = ${jerk.toFixed(1)}\\text{ m/s}^3`,
+      note: jerk > 14 ? 'Too sharp — chai spills!' : jerk > 5.5 ? 'Noticeable slosh.' : 'Silky smooth stop.',
+    };
+  }
+  if (unitId === '1.3') {
+    const vKmh = params.speedKmh ?? 80;
+    const v = vKmh / 3.6;
+    const latS = (params.latencyMs ?? 125) / 1000;
+    const react = v * latS;
+    const brake = (v * v) / (2 * 0.85 * 9.81);
+    return {
+      latex: `d_{\\text{stop}} = ${react.toFixed(1)} + ${brake.toFixed(1)} = ${(react + brake).toFixed(1)}\\text{ m}`,
+      note: `At ${vKmh} km/h dry asphalt (μ = 0.85).`,
+    };
+  }
+  if (unitId === '1.4') {
+    const L = params.wheelbase ?? 2.7;
+    const deg = Math.max(1, Math.abs(params.steerDeg ?? 18));
+    const R = L / Math.tan((deg * Math.PI) / 180);
+    return {
+      latex: `R = \\frac{${L.toFixed(1)}}{\\tan(${deg}^\\circ)} = ${R.toFixed(1)}\\text{ m}`,
+      note: 'Larger wheelbase L widens the turning circle proportionally.',
+    };
+  }
+  if (unitId === '1.5') {
+    const mu = params.mu ?? 0.55;
+    const limit = mu * 9.81;
+    return {
+      latex: `\\mu g = ${mu.toFixed(2)} \\times 9.81 = ${limit.toFixed(2)}\\text{ m/s}^2`,
+      note: 'Maximum combined sideways + braking grip available right now.',
+    };
+  }
+  if (unitId === '3.3') {
+    const p = params.politeness ?? 0.3;
+    const gain = params.selfGain ?? 1.5;
+    const net = gain + p * -3.0;
+    return {
+      latex: `${gain.toFixed(1)} + ${p.toFixed(1)}\\,(-3.0) = ${net.toFixed(2)}\\text{ m/s}^2`,
+      note: net > 0.2 ? 'Cut-in passes threshold (> 0.2).' : 'Courteously blocked — waits for wider gap.',
+    };
+  }
+  return null;
+}
 
 export function AcademyStudioPage() {
   const { slug } = useParams<{ slug: string }>();
@@ -35,24 +137,36 @@ export function AcademyStudioPage() {
   }, [mod.slug]);
 
   const [unitIdx, setUnitIdx] = useState(initialUnitIdx);
-  const [beat, setBeat] = useState(2); // Start on Discovery Bench / interactive feel, switch freely
+  const [beat, setBeat] = useState(0); // Open on Story & Intuition so beginners never hit a cold wall
   const [params, setParams] = useState<Record<string, number>>({});
   const [telemetry, setTelemetry] = useState<BenchTelemetry>({ items: [], goalsHit: [] });
   const [discoveredIds, setDiscoveredIds] = useState<Set<string>>(new Set());
   const [selectedAns, setSelectedAns] = useState<number | null>(null);
+  const [deepAnswers, setDeepAnswers] = useState<Record<number, number | null>>({});
+  const [hintsOpen, setHintsOpen] = useState<Record<number, boolean>>({});
+  const [revealedSteps, setRevealedSteps] = useState<Record<number, number>>({ 0: 1, 1: 1 });
+  const [mistakesOpen, setMistakesOpen] = useState(false);
   const [passportMsg, setPassportMsg] = useState('');
   const [passportInput, setPassportInput] = useState('');
   const [showPassport, setShowPassport] = useState(searchParams.get('tab') === 'passport');
 
   const unit = mod.units[Math.min(mod.units.length - 1, Math.max(0, unitIdx))];
+  const deep = unit.deepLesson;
+  useDocumentTitle(`Unit ${unit.id}: ${unit.shortTitle} — DriverNotFound`);
 
-  // Reset bench controls whenever unit changes
+  // Reset bench controls and progressive state whenever unit changes
   useEffect(() => {
     const defaults: Record<string, number> = {};
     unit.controls.forEach((c) => (defaults[c.id] = c.defaultValue));
     setParams(defaults);
     setDiscoveredIds(new Set());
     setSelectedAns(null);
+    setDeepAnswers({});
+    setHintsOpen({});
+    setRevealedSteps({ 0: 1, 1: 1 });
+    setMistakesOpen(false);
+    // For deep pilot lessons, begin on Story & Intuition; for compact units, Bench keeps pace lively
+    setBeat(unit.deepLesson ? 0 : 2);
   }, [unit.id]);
 
   // Honor ?unit= changes inside same module
@@ -126,11 +240,26 @@ export function AcademyStudioPage() {
     setPassportInput('');
   };
 
-  const handleCheckAnswer = (idx: number) => {
+  const handleLegacyCheckAnswer = (idx: number) => {
     setSelectedAns(idx);
     if (idx === unit.clearanceCorrectIdx) {
       markUnitDone(unit.id);
     }
+  };
+
+  const handleDeepAnswer = (checkIdx: number, optIdx: number) => {
+    if (!deep) return;
+    setDeepAnswers((prev) => {
+      const next = { ...prev, [checkIdx]: optIdx };
+      const allCorrect = deep.checks.every((ch, ci) => {
+        const picked = next[ci];
+        return picked !== null && picked !== undefined && ch.options[picked]?.isCorrect;
+      });
+      if (allCorrect) {
+        markUnitDone(unit.id);
+      }
+      return next;
+    });
   };
 
   const goNextUnit = () => {
@@ -142,13 +271,17 @@ export function AcademyStudioPage() {
   };
 
   const nextModule = ALL_MODULES.find((m) => m.num === mod.num + 1);
+  const fidelity = BENCH_FIDELITY_BADGE[unit.benchFidelity ?? 'simplified-model'];
+  const liveFormula = getLiveFormulaLatex(unit.id, params);
+  const modMastered = modDoneCount === mod.units.length;
+  const modAction = MODULE_LINKED_PLAY[mod.num];
 
   return (
-    <div className="dnf-studio-shell bg-[#05080d] text-[#eef3fa]">
-      <TopBar subtitle={`Module ${mod.num} · ${mod.worldLabel}`} />
+    <div className="dnf-studio-shell bg-[#07090d] text-[#f2f4f8]">
+      <TopBar subtitle={`Module ${mod.num} · ${mod.title}`} />
 
       {/* 7-Unit Strip */}
-      <div className="bg-[#0c131f] border-b border-[rgba(148,163,184,0.16)] flex items-center justify-between gap-2 px-3 py-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <div className="bg-[#0c1017] border-b border-[rgba(180,194,214,0.14)] flex items-center justify-between gap-2 px-3 py-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         <div className="flex items-center gap-1 shrink-0">
           {mod.units.map((u, idx) => {
             const done = completedUnits.includes(u.id);
@@ -161,63 +294,85 @@ export function AcademyStudioPage() {
                   setUnitIdx(idx);
                   setSearchParams({ unit: u.id });
                 }}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 min-h-[32px] rounded-[2px] border text-[11.5px] whitespace-nowrap cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 min-h-[34px] rounded-[5px] border text-[12px] whitespace-nowrap cursor-pointer transition-colors ${
                   active
-                    ? 'bg-[#121c2d] text-[#eef3fa]'
-                    : 'bg-transparent text-[#9fb0c7] border-transparent hover:bg-white/[0.04]'
+                    ? 'bg-[#171f2c] text-[#f2f4f8]'
+                    : 'bg-transparent text-[#b6c2d4] border-transparent hover:bg-white/[0.04]'
                 }`}
                 style={active ? { borderColor: mod.accent } : undefined}
               >
-                <span className="font-mono-tab text-[10px] font-bold" style={{ color: mod.accent }}>
+                <span className="font-mono-tab text-[11px] font-bold" style={{ color: mod.accent }}>
                   {u.id}
                 </span>
                 <span className="hidden sm:inline">{u.shortTitle}</span>
-                {done && <Check className="w-3 h-3 text-[#34d399]" />}
+                {u.deepLesson && (
+                  <span
+                    className="hidden md:inline-block w-1.5 h-1.5 rounded-full bg-[#d98a4a]"
+                    title="Full deep interactive lesson"
+                  />
+                )}
+                {done && <Check className="w-3.5 h-3.5 text-[#4ade80] anim-check" />}
               </button>
             );
           })}
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          <span className="font-mono-tab text-[10px] text-[#34d399] px-2 py-1 bg-[#070b12] border border-[rgba(148,163,184,0.18)] rounded-[2px]">
+          <span className="font-mono-tab text-[11px] text-[#4ade80] px-2.5 py-1 bg-[#090d13] border border-[rgba(180,194,214,0.16)] rounded-[4px]">
             M{mod.num}: {modDoneCount}/7
           </span>
           <button
             type="button"
             onClick={() => setShowPassport((v) => !v)}
-            className="font-mono-tab text-[10px] px-2 py-1 bg-[#070b12] border border-[rgba(148,163,184,0.28)] rounded-[2px] text-[#eef3fa] cursor-pointer"
+            className="font-mono-tab text-[11px] px-2.5 py-1 bg-[#090d13] border border-[rgba(180,194,214,0.24)] rounded-[4px] text-[#f2f4f8] cursor-pointer hover:border-[#d98a4a]/60 transition-colors"
           >
             Passport
           </button>
         </div>
       </div>
 
-      {/* Main Split Workspace (Desktop 62/38 ↔ Mobile Stack) */}
+      {/* Main Split Workspace */}
       <div className="dnf-studio-workspace">
-        {/* Left Live Interactive Stage */}
-        <section className="flex flex-col min-h-0 bg-[#080d15] border-r border-[rgba(148,163,184,0.14)] p-3 sm:p-4 gap-3 overflow-y-auto">
+        {/* Left Live Interactive Bench */}
+        <section className="flex flex-col min-h-0 bg-[#090d13] border-r border-[rgba(180,194,214,0.12)] p-3 sm:p-4 gap-3 overflow-y-auto">
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <div className="flex items-center gap-2 min-w-0">
               <span
-                className="font-mono-tab text-[10px] font-bold px-2 py-0.5 rounded-[2px] border"
-                style={{ color: mod.accent, borderColor: `${mod.accent}66`, background: `${mod.accent}18` }}
+                className="font-mono-tab text-[10.5px] font-bold px-2 py-0.5 rounded-[4px] border shrink-0"
+                style={{ color: mod.accent, borderColor: `${mod.accent}66`, background: `${mod.accent}16` }}
               >
                 UNIT {unit.id}
               </span>
-              <span className="font-display font-semibold text-[15px] truncate">{unit.title}</span>
+              <span className="font-display font-semibold text-[16px] truncate">{unit.title}</span>
             </div>
-            <span className="font-mono-tab text-[10px] text-[#fcd34d] px-2 py-0.5 border border-[#f59e0b]/40 bg-[#f59e0b]/10 rounded-[2px] whitespace-nowrap">
-              {unit.city}
-            </span>
+
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <span
+                className="font-mono-tab text-[10px] font-semibold px-2 py-0.5 rounded-[4px] border"
+                style={{
+                  color: fidelity.color,
+                  borderColor: `${fidelity.color}55`,
+                  background: `${fidelity.color}12`,
+                }}
+                title={fidelity.tip}
+              >
+                {fidelity.label}
+              </span>
+              <span className="font-mono-tab text-[10.5px] text-[#fcd34d] px-2 py-0.5 border border-[#f59e0b]/40 bg-[#f59e0b]/10 rounded-[4px] whitespace-nowrap">
+                {unit.city}
+              </span>
+            </div>
           </div>
 
-          <div className="relative h-[280px] sm:h-[340px] lg:flex-1 lg:min-h-[300px] bg-[#070b12] border border-[rgba(148,163,184,0.28)] rounded-[4px] overflow-hidden">
-            <BenchCanvas
-              unit={unit}
-              params={params}
-              onParamChange={handleParamChange}
-              onTelemetry={handleTelemetry}
-            />
+          <div className="relative h-[270px] sm:h-[330px] lg:flex-1 lg:min-h-[290px] bg-[#07090d] border border-[rgba(180,194,214,0.22)] rounded-[8px] overflow-hidden">
+            <AppErrorBoundary scopeLabel={`Bench ${unit.id}`}>
+              <BenchCanvas
+                unit={unit}
+                params={params}
+                onParamChange={handleParamChange}
+                onTelemetry={handleTelemetry}
+              />
+            </AppErrorBoundary>
           </div>
 
           {/* 2x2 Mobile / 4-col Desktop Telemetry Strip */}
@@ -233,14 +388,14 @@ export function AcademyStudioPage() {
             ).map((it) => (
               <div
                 key={it.k}
-                className="bg-[#0c131f] border border-[rgba(148,163,184,0.16)] rounded-[2px] px-2.5 py-2"
+                className="bg-[#121822] border border-[rgba(180,194,214,0.14)] rounded-[6px] px-3 py-2"
               >
-                <div className="font-mono-tab text-[8.5px] uppercase tracking-[0.06em] text-[#64748b]">
+                <div className="font-mono-tab text-[10px] uppercase tracking-[0.05em] text-[#8e9cb2]">
                   {it.k}
                 </div>
                 <div
-                  className="font-mono-tab text-[13.5px] font-bold mt-0.5 truncate"
-                  style={{ color: it.c ?? '#eef3fa' }}
+                  className="font-mono-tab text-[14.5px] font-bold mt-0.5 truncate"
+                  style={{ color: it.c ?? '#f2f4f8' }}
                 >
                   {it.v}
                 </div>
@@ -249,14 +404,15 @@ export function AcademyStudioPage() {
           </div>
 
           {/* Machined Interactive Bench Dials */}
-          <div className="bg-[#0c131f] border border-[rgba(148,163,184,0.18)] rounded-[4px] p-3 flex flex-wrap gap-3">
+          <div className="workshop-card p-3.5 flex flex-wrap gap-4">
             {unit.controls.map((c) => {
               const val = params[c.id] ?? c.defaultValue;
+              const help = deep?.experimentGuide.whatControlsDo.find((x) => x.controlId === c.id);
               return (
-                <label key={c.id} className="flex-1 min-w-[150px] block">
-                  <div className="flex items-center justify-between font-mono-tab text-[10px] text-[#9fb0c7] mb-0.5">
-                    <span>{c.label}</span>
-                    <strong className="text-[#eef3fa]">
+                <label key={c.id} className="flex-1 min-w-[155px] block">
+                  <div className="flex items-center justify-between text-[12px] text-[#b6c2d4] mb-0.5">
+                    <span className="font-medium">{c.label}</span>
+                    <strong className="font-mono-tab text-[#f2f4f8]">
                       {val}
                       {c.unit ? ` ${c.unit}` : ''}
                     </strong>
@@ -270,6 +426,11 @@ export function AcademyStudioPage() {
                     value={val}
                     onChange={(e) => handleParamChange(c.id, Number(e.target.value))}
                   />
+                  {help && (
+                    <span className="block text-[11.5px] text-[#8e9cb2] leading-snug mt-0.5">
+                      {help.effect}
+                    </span>
+                  )}
                 </label>
               );
             })}
@@ -279,7 +440,7 @@ export function AcademyStudioPage() {
           {unit.id === '5.7' && (
             <div className="reticle p-4 flex flex-wrap items-center justify-between gap-3">
               <div className="min-w-[200px] flex-1">
-                <div className="font-mono-tab text-[10px] text-[#34d399] uppercase flex items-center gap-1.5">
+                <div className="font-mono-tab text-[10.5px] text-[#34d399] uppercase flex items-center gap-1.5">
                   <ShieldCheck className="w-3.5 h-3.5" />
                   Client-Side Licence Certificate
                 </div>
@@ -288,7 +449,7 @@ export function AcademyStudioPage() {
                   value={learnerName}
                   onChange={(e) => setLearnerName(e.target.value)}
                   placeholder="Enter your name"
-                  className="mt-2 w-full max-w-xs px-3 py-2 bg-[#070b12] border border-[rgba(148,163,184,0.28)] rounded-[2px] text-[#eef3fa] text-[13px]"
+                  className="mt-2 w-full max-w-xs px-3 py-2 bg-[#090d13] border border-[rgba(180,194,214,0.24)] rounded-[5px] text-[#f2f4f8] text-[14px]"
                 />
               </div>
               <button
@@ -310,37 +471,50 @@ export function AcademyStudioPage() {
           )}
         </section>
 
-        {/* Right Professor Easimov 5-Beat Guided Workbench */}
-        <aside className="flex flex-col min-h-0 bg-[#0c131f] pb-16 lg:pb-0">
-          <div className="grid grid-cols-5 gap-1 p-2 bg-[#070b12] border-b border-[rgba(148,163,184,0.16)]">
-            {BEATS.map((lbl, idx) => (
-              <button
-                key={lbl}
-                type="button"
-                onClick={() => setBeat(idx)}
-                className={`py-1.5 px-1 rounded-[2px] border font-mono-tab text-[9.5px] cursor-pointer text-center truncate ${
-                  beat === idx
-                    ? 'text-[#eef3fa] font-bold'
-                    : 'text-[#64748b] border-[rgba(148,163,184,0.14)] hover:text-[#eef3fa]'
-                }`}
-                style={
-                  beat === idx
-                    ? { background: `${mod.accent}22`, borderColor: `${mod.accent}99`, color: mod.accent }
-                    : undefined
-                }
-              >
-                {lbl}
-              </button>
-            ))}
+        {/* Right Progressive Disclosure Studio */}
+        <aside className="flex flex-col min-h-0 bg-[#0c1017] pb-20 lg:pb-0">
+          {/* Animated Beat Navigation Bar */}
+          <div className="p-2 bg-[#090d13] border-b border-[rgba(180,194,214,0.14)]">
+            <div className="relative grid grid-cols-5 gap-1">
+              {BEATS.map((lbl, idx) => (
+                <button
+                  key={lbl}
+                  type="button"
+                  onClick={() => setBeat(idx)}
+                  className={`py-2 px-1 rounded-[5px] border font-ui text-[11.5px] cursor-pointer text-center truncate transition-all ${
+                    beat === idx
+                      ? 'font-semibold text-[#f2f4f8]'
+                      : 'text-[#8e9cb2] border-transparent hover:text-[#f2f4f8] hover:bg-white/[0.03]'
+                  }`}
+                  style={
+                    beat === idx
+                      ? { background: `${mod.accent}1f`, borderColor: `${mod.accent}88`, color: '#f2f4f8' }
+                      : undefined
+                  }
+                >
+                  {lbl}
+                </button>
+              ))}
+            </div>
+            {/* Beat progress track */}
+            <div className="h-[2px] bg-white/[0.06] rounded-full mt-2 overflow-hidden">
+              <div
+                className="h-full progress-fill rounded-full"
+                style={{ width: `${((beat + 1) / BEATS.length) * 100}%`, background: mod.accent }}
+              />
+            </div>
           </div>
 
-          <div className="flex-1 overflow-y-auto p-4 flex flex-col gap-3.5">
+          <div className="flex-1 overflow-y-auto p-4 sm:p-5 flex flex-col gap-4">
+            {/* Header */}
             <div>
-              <h2 className="font-display text-[20px] font-bold leading-tight tracking-[-0.02em]">
+              <h2 className="font-display text-[22px] font-bold leading-tight tracking-[-0.02em]">
                 {unit.title}
               </h2>
-              <div className="font-mono-tab text-[10px] text-[#64748b] mt-1 flex items-center flex-wrap gap-1.5">
-                <span>Module {mod.num} · ~{unit.durationMin} min · {unit.city}</span>
+              <div className="text-[12.5px] text-[#8e9cb2] mt-1.5 flex items-center flex-wrap gap-1.5">
+                <span>
+                  Module {mod.num} · ~{unit.durationMin} min · {unit.city}
+                </span>
                 {unit.linkedTerms.map((tid) => (
                   <TermBadge key={tid} termId={tid} />
                 ))}
@@ -348,18 +522,18 @@ export function AcademyStudioPage() {
             </div>
 
             {showPassport ? (
-              <div className="bg-[#070b12] border border-[rgba(148,163,184,0.24)] rounded-[4px] p-3.5 flex flex-col gap-3">
-                <div className="font-mono-tab text-[10.5px] text-[#34d399] uppercase font-bold">
-                  Progress Passport (Zero-Login Local Sync)
+              <div className="workshop-card p-4 flex flex-col gap-3">
+                <div className="font-mono-tab text-[11px] text-[#4ade80] uppercase font-bold">
+                  Progress Passport (Local Sync)
                 </div>
-                <p className="text-[12.5px] text-[#9fb0c7] m-0">
-                  All {completedUnits.length}/35 units &amp; {totalStars}/30 mission stars persist locally in IndexedDB. Copy this token to back up or move browsers.
+                <p className="prose-workshop text-[14px] m-0">
+                  All {completedUnits.length}/35 units and {totalStars}/30 mission stars stay saved in your browser. Copy this code to back up or move devices.
                 </p>
                 <div className="flex gap-2">
                   <input
                     readOnly
                     value={passportCode}
-                    className="flex-1 min-w-0 px-2.5 py-2 bg-[#0c131f] border border-[rgba(148,163,184,0.22)] rounded-[2px] font-mono-tab text-[10px] text-[#eef3fa]"
+                    className="flex-1 min-w-0 px-2.5 py-2 bg-[#090d13] border border-[rgba(180,194,214,0.2)] rounded-[5px] font-mono-tab text-[11px] text-[#f2f4f8]"
                   />
                   <button type="button" onClick={handleCopyPassport} className="dnf-btn dnf-btn-cyan">
                     <Copy className="w-3.5 h-3.5" /> Copy
@@ -370,183 +544,521 @@ export function AcademyStudioPage() {
                     value={passportInput}
                     onChange={(e) => setPassportInput(e.target.value)}
                     placeholder="Paste DNF1:... passport token"
-                    className="flex-1 min-w-0 px-2.5 py-2 bg-[#0c131f] border border-[rgba(148,163,184,0.22)] rounded-[2px] font-mono-tab text-[10px] text-[#eef3fa]"
+                    className="flex-1 min-w-0 px-2.5 py-2 bg-[#090d13] border border-[rgba(180,194,214,0.2)] rounded-[5px] font-mono-tab text-[11px] text-[#f2f4f8]"
                   />
                   <button type="button" onClick={handleImportPassport} className="dnf-btn dnf-btn-emerald">
                     Import
                   </button>
                 </div>
-                {passportMsg && <div className="font-mono-tab text-[10.5px] text-[#34d399]">{passportMsg}</div>}
-                <button
-                  type="button"
-                  onClick={() => setShowPassport(false)}
-                  className="dnf-btn self-start"
-                >
+                {passportMsg && <div className="font-mono-tab text-[11.5px] text-[#4ade80]">{passportMsg}</div>}
+                <button type="button" onClick={() => setShowPassport(false)} className="dnf-btn self-start">
                   Close Passport
                 </button>
               </div>
             ) : (
-              <>
-                {/* Beat Content */}
+              <div key={`${unit.id}-${beat}`} className="anim-enter flex flex-col gap-4">
+                {/* ==================== BEAT 1: STORY & INTUITION ==================== */}
                 {beat === 0 && (
-                  <div className="bg-[#070b12] border border-[rgba(148,163,184,0.16)] border-l-[3px] border-l-[#f59e0b] p-3.5 rounded-[2px]">
-                    <div className="font-mono-tab text-[9.5px] text-[#f59e0b] font-bold mb-1.5">
-                      INCIDENT REPORT · {unit.city.toUpperCase()}
-                    </div>
-                    <p className="text-[13px] text-[#dbe6f5] leading-relaxed m-0">{unit.incident}</p>
-                  </div>
-                )}
-
-                {beat === 1 && (
-                  <div className="bg-[#070b12] border border-[rgba(148,163,184,0.16)] p-3.5 rounded-[2px]">
-                    <div className="font-mono-tab text-[9.5px] text-[#64748b] uppercase mb-2.5">
-                      CORE MECHANIC FLOWCHART
-                    </div>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      {unit.flowNodes.map((fn, idx) => (
-                        <div key={fn} className="flex items-center gap-1.5">
-                          <span
-                            className="px-2.5 py-2 rounded-[2px] border font-mono-tab text-[10.5px] text-[#eef3fa] bg-[#0c131f]"
-                            style={{ borderColor: idx === unit.flowNodes.length - 1 ? mod.accent : 'rgba(148,163,184,0.28)' }}
-                          >
-                            {fn}
-                          </span>
-                          {idx < unit.flowNodes.length - 1 && (
-                            <span className="font-mono-tab text-[#64748b]">→</span>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {/* Always show Professor Easimov prompt on beats 0..3 */}
-                {beat <= 2 && (
-                  <div
-                    className="bg-[#070b12] border border-[rgba(148,163,184,0.16)] border-l-[3px] p-3.5 rounded-[2px]"
-                    style={{ borderLeftColor: mod.accent }}
-                  >
-                    <div className="font-mono-tab text-[9.5px] font-bold mb-1" style={{ color: mod.accent }}>
-                      PROFESSOR EASIMOV · UNIT 404
-                    </div>
-                    <p className="text-[13px] text-[#dbe6f5] leading-relaxed m-0">{unit.profVoice}</p>
-                  </div>
-                )}
-
-                {/* Discovery Goals Checklist */}
-                <div className="flex flex-col gap-2">
-                  <div className="font-mono-tab text-[9.5px] text-[#64748b] uppercase tracking-[0.06em]">
-                    Discovery Objectives ({discoveredIds.size}/{unit.goals.length})
-                  </div>
-                  {unit.goals.map((g) => {
-                    const hit = discoveredIds.has(g.id);
-                    return (
-                      <div
-                        key={g.id}
-                        className={`flex items-start gap-2.5 p-2.5 rounded-[2px] border text-[12px] ${
-                          hit
-                            ? 'border-[#34d399]/55 bg-[#34d399]/10 text-[#a7f3d0]'
-                            : 'border-[rgba(148,163,184,0.16)] bg-[#070b12] text-[#9fb0c7]'
-                        }`}
-                      >
-                        <span className="font-mono-tab font-bold shrink-0">
-                          {hit ? '✓' : '○'}
-                        </span>
-                        <span>{g.text}</span>
+                  <>
+                    <div className="bg-[#121822] border border-[rgba(180,194,214,0.14)] border-l-[3px] border-l-[#d98a4a] p-4 rounded-[6px]">
+                      <div className="font-mono-tab text-[10.5px] text-[#f5b982] font-bold uppercase mb-1.5">
+                        Real-World Incident · {unit.city}
                       </div>
-                    );
-                  })}
-                </div>
+                      <p className="prose-workshop m-0">{unit.incident}</p>
+                    </div>
 
-                {/* Exact Math Card (Beat 3 or expandable) */}
-                {beat === 3 && (
-                  <div className="bg-[#070b12] border border-[rgba(148,163,184,0.24)] p-3.5 rounded-[2px]">
-                    <div className="font-mono-tab text-[9.5px] uppercase mb-1.5" style={{ color: mod.accent }}>
-                      {unit.mathTitle}
-                    </div>
-                    <div className="font-mono-tab text-[12.5px] text-[#eef3fa] bg-[#0c131f] border border-[rgba(148,163,184,0.18)] p-2.5 rounded-[2px] mb-2 overflow-x-auto">
-                      {unit.mathFormula}
-                    </div>
-                    <p className="text-[12.5px] text-[#9fb0c7] leading-relaxed m-0">
-                      {unit.mathExplanation}
-                    </p>
-                  </div>
+                    {deep ? (
+                      <>
+                        <div className="bg-[#090d13] border border-[rgba(180,194,214,0.14)] rounded-[8px] p-4">
+                          <div className="font-mono-tab text-[10.5px] text-[#34d399] uppercase tracking-[0.06em] mb-1.5">
+                            Why This Matters
+                          </div>
+                          <p className="prose-workshop text-[#f2f4f8] m-0">{deep.whyItMatters}</p>
+                        </div>
+
+                        <div className="flex flex-col gap-2">
+                          <div className="font-mono-tab text-[10.5px] text-[#8e9cb2] uppercase tracking-[0.07em]">
+                            Start From What You Already Know
+                          </div>
+                          {deep.startFromWhatYouKnow.map((line, i) => (
+                            <div
+                              key={i}
+                              className="flex gap-3 items-start bg-[#090d13] border border-[rgba(180,194,214,0.12)] rounded-[6px] p-3"
+                            >
+                              <span className="w-6 h-6 rounded-full bg-[#d98a4a]/16 text-[#f5b982] font-mono-tab text-[11px] font-bold flex items-center justify-center shrink-0 mt-0.5">
+                                {i + 1}
+                              </span>
+                              <p className="prose-workshop text-[14.5px] m-0">{line}</p>
+                            </div>
+                          ))}
+                        </div>
+
+                        <ConceptDiagram diagramId={deep.animatedDiagramId} params={params} />
+
+                        <div className="flex flex-col gap-2.5">
+                          <div className="font-mono-tab text-[10.5px] text-[#8e9cb2] uppercase tracking-[0.07em]">
+                            Key Ideas (Plain Name First)
+                          </div>
+                          {deep.stepByStepTerms.map((term) => (
+                            <div
+                              key={term.formalName}
+                              className="bg-[#121822] border border-[rgba(180,194,214,0.14)] rounded-[6px] p-3.5"
+                            >
+                              <div className="text-[14.5px] font-semibold text-[#f2f4f8] mb-1">
+                                {term.simpleIdea}
+                              </div>
+                              <div className="text-[13px] text-[#b6c2d4] mb-1.5">
+                                <strong className="text-[#f2f4f8]">Why we need it:</strong> {term.whyNeeded}
+                              </div>
+                              <div className="text-[12.5px] text-[#b6c2d4] mb-2">
+                                <strong className="text-[#34d399]">Everyday example:</strong> {term.everydayExample}
+                              </div>
+                              <span className="inline-block font-mono-tab text-[10.5px] px-2 py-0.5 rounded-[3px] bg-[#090d13] border border-[rgba(180,194,214,0.2)] text-[#7dd3fc]">
+                                Engineering name: {term.formalName}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </>
+                    ) : (
+                      <div
+                        className="bg-[#121822] border border-[rgba(180,194,214,0.14)] border-l-[3px] p-4 rounded-[6px]"
+                        style={{ borderLeftColor: mod.accent }}
+                      >
+                        <div className="font-mono-tab text-[10.5px] font-bold mb-1.5" style={{ color: mod.accent }}>
+                          Professor Easimov · Unit 404
+                        </div>
+                        <p className="prose-workshop m-0">{unit.profVoice}</p>
+                      </div>
+                    )}
+                  </>
                 )}
 
-                {/* Clearance Check Quiz (Beat 4) */}
-                {beat === 4 && (
-                  <div className="bg-[#070b12] border border-[rgba(148,163,184,0.24)] p-3.5 rounded-[2px] flex flex-col gap-2.5">
-                    <div className="font-mono-tab text-[9.5px] text-[#34d399] uppercase font-bold">
-                      CLEARANCE CHECK · UNLOCK UNIT {unit.id}
-                    </div>
-                    <div className="text-[13px] font-medium text-[#eef3fa]">
-                      {unit.clearanceQuestion}
-                    </div>
-                    <div className="flex flex-col gap-1.5">
-                      {unit.clearanceOptions.map((opt, idx) => {
-                        const isPicked = selectedAns === idx;
-                        const isCorrect = idx === unit.clearanceCorrectIdx;
+                {/* ==================== BEAT 2: WORKED EXAMPLES ==================== */}
+                {beat === 1 && (
+                  <>
+                    {deep ? (
+                      deep.workedExamples.map((ex, exIdx) => {
+                        const shown = revealedSteps[exIdx] ?? 1;
                         return (
-                          <button
-                            key={opt}
-                            type="button"
-                            onClick={() => handleCheckAnswer(idx)}
-                            className={`text-left px-3 py-2.5 min-h-[40px] rounded-[2px] border text-[12.5px] cursor-pointer transition-colors ${
-                              isPicked
-                                ? isCorrect
-                                  ? 'bg-[#34d399]/18 border-[#34d399] text-[#a7f3d0]'
-                                  : 'bg-[#f43f5e]/18 border-[#f43f5e] text-[#fda4af]'
-                                : 'bg-[#0c131f] border-[rgba(148,163,184,0.22)] text-[#dbe6f5] hover:border-[rgba(148,163,184,0.48)]'
+                          <div key={ex.title} className="workshop-card p-4 flex flex-col gap-3">
+                            <div>
+                              <div className="font-mono-tab text-[10.5px] text-[#d98a4a] uppercase tracking-[0.07em]">
+                                Worked Example {exIdx + 1}
+                              </div>
+                              <h3 className="font-display text-[17px] font-bold text-[#f2f4f8] mt-0.5 mb-1">
+                                {ex.title}
+                              </h3>
+                              <p className="prose-workshop text-[14px] m-0">{ex.scenario}</p>
+                            </div>
+
+                            <div className="grid sm:grid-cols-2 gap-2 bg-[#090d13] border border-[rgba(180,194,214,0.12)] rounded-[6px] p-3 text-[13px]">
+                              <div>
+                                <div className="font-mono-tab text-[10px] text-[#8e9cb2] uppercase mb-1">
+                                  Given
+                                </div>
+                                <ul className="m-0 pl-4 text-[#b6c2d4] flex flex-col gap-0.5">
+                                  {ex.given.map((g) => (
+                                    <li key={g}>{g}</li>
+                                  ))}
+                                </ul>
+                              </div>
+                              <div>
+                                <div className="font-mono-tab text-[10px] text-[#38bdf8] uppercase mb-1">
+                                  Find
+                                </div>
+                                <div className="text-[#f2f4f8]">{ex.find}</div>
+                              </div>
+                            </div>
+
+                            <div className="flex flex-col gap-2">
+                              {ex.steps.slice(0, shown).map((st, sIdx) => (
+                                <div
+                                  key={st.stepTitle}
+                                  className="anim-enter bg-[#090d13] border border-[rgba(180,194,214,0.14)] rounded-[6px] p-3"
+                                >
+                                  <div className="text-[13px] font-semibold text-[#f2f4f8] mb-1">
+                                    Step {sIdx + 1}: {st.stepTitle}
+                                  </div>
+                                  <p className="text-[13.5px] text-[#b6c2d4] leading-relaxed m-0">
+                                    {st.explanation}
+                                  </p>
+                                  {st.mathLatex && (
+                                    <div className="mt-2 px-3 py-1.5 bg-[#121822] border border-[rgba(180,194,214,0.16)] rounded-[5px]">
+                                      <MathTex latex={st.mathLatex} displayMode />
+                                    </div>
+                                  )}
+                                </div>
+                              ))}
+                            </div>
+
+                            {shown < ex.steps.length ? (
+                              <button
+                                type="button"
+                                onClick={() => setRevealedSteps((prev) => ({ ...prev, [exIdx]: shown + 1 }))}
+                                className="dnf-btn dnf-btn-warm self-start"
+                              >
+                                Reveal Step {shown + 1} of {ex.steps.length} <ArrowRight className="w-3.5 h-3.5" />
+                              </button>
+                            ) : (
+                              <div className="anim-enter bg-[#34d399]/10 border border-[#34d399]/38 rounded-[6px] p-3">
+                                <div className="text-[13.5px] font-semibold text-[#a7f3d0] mb-1">
+                                  Result: {ex.result}
+                                </div>
+                                <div className="text-[13px] text-[#dbe6f5]">
+                                  <strong className="text-[#4ade80]">Sanity check:</strong> {ex.sanityCheck}
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })
+                    ) : (
+                      <div className="workshop-card p-4">
+                        <div className="font-mono-tab text-[10.5px] text-[#8e9cb2] uppercase mb-3">
+                          How The Pieces Connect
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          {unit.flowNodes.map((fn, idx) => (
+                            <div key={fn} className="flex items-center gap-2">
+                              <span
+                                className="px-3 py-2 rounded-[5px] border text-[13px] text-[#f2f4f8] bg-[#090d13]"
+                                style={{
+                                  borderColor:
+                                    idx === unit.flowNodes.length - 1
+                                      ? mod.accent
+                                      : 'rgba(180,194,214,0.22)',
+                                }}
+                              >
+                                {fn}
+                              </span>
+                              {idx < unit.flowNodes.length - 1 && (
+                                <span className="text-[#8e9cb2]">→</span>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </>
+                )}
+
+                {/* ==================== BEAT 3: LIVE LAB BENCH ==================== */}
+                {beat === 2 && (
+                  <>
+                    <div
+                      className="bg-[#121822] border border-[rgba(180,194,214,0.14)] border-l-[3px] p-4 rounded-[6px]"
+                      style={{ borderLeftColor: mod.accent }}
+                    >
+                      <div className="font-mono-tab text-[10.5px] font-bold uppercase mb-1" style={{ color: mod.accent }}>
+                        Try It Yourself · Live Bench
+                      </div>
+                      <p className="prose-workshop text-[14.5px] m-0">
+                        {deep ? deep.experimentGuide.whatToWatch : unit.profVoice}
+                      </p>
+                      {deep && (
+                        <p className="text-[13px] text-[#8e9cb2] mt-2 mb-0">
+                          <strong className="text-[#f2f4f8]">Model fidelity:</strong> {deep.fidelityNote}
+                        </p>
+                      )}
+                    </div>
+
+                    {/* Discovery Goals with tactile checkmark pop & sweep */}
+                    <div className="flex flex-col gap-2">
+                      <div className="flex items-center justify-between">
+                        <span className="font-mono-tab text-[10.5px] text-[#8e9cb2] uppercase tracking-[0.07em]">
+                          Discovery Goals ({discoveredIds.size}/{unit.goals.length})
+                        </span>
+                        <span className="font-mono-tab text-[10.5px] text-[#4ade80]">
+                          {discoveredIds.size === unit.goals.length ? 'All Complete!' : 'Auto-checked'}
+                        </span>
+                      </div>
+                      {unit.goals.map((g) => {
+                        const hit = discoveredIds.has(g.id);
+                        return (
+                          <div
+                            key={g.id}
+                            className={`flex items-start gap-2.5 p-3 rounded-[6px] border text-[13.5px] transition-colors ${
+                              hit
+                                ? 'border-[#34d399]/55 bg-[#34d399]/10 text-[#a7f3d0] anim-goal-hit'
+                                : 'border-[rgba(180,194,214,0.16)] bg-[#090d13] text-[#b6c2d4]'
                             }`}
                           >
-                            {opt}
-                          </button>
+                            <span
+                              className={`font-mono-tab font-bold shrink-0 w-5 h-5 rounded-full flex items-center justify-center text-[11px] ${
+                                hit ? 'bg-[#34d399] text-[#07090d] anim-check' : 'border border-[#8e9cb2]'
+                              }`}
+                            >
+                              {hit ? '✓' : ''}
+                            </span>
+                            <span>{g.text}</span>
+                          </div>
                         );
                       })}
                     </div>
-                    {selectedAns !== null && (
-                      <div
-                        className={`font-mono-tab text-[11px] ${
-                          selectedAns === unit.clearanceCorrectIdx ? 'text-[#34d399]' : 'text-[#f43f5e]'
-                        }`}
-                      >
-                        {selectedAns === unit.clearanceCorrectIdx
-                          ? `Verified! Unit ${unit.id} unlocked on Unit 404’s Autonomy Stack.`
-                          : 'Close — tweak the bench dial and try another answer.'}
+
+                    {deep && (
+                      <div className="bg-[#090d13] border border-[#d98a4a]/35 rounded-[6px] p-3.5 text-[13.5px] text-[#dbe6f5]">
+                        <strong className="text-[#f5b982]">Key takeaway:</strong> {deep.experimentGuide.takeaway}
                       </div>
                     )}
-                  </div>
+                  </>
                 )}
 
-                {/* Living 5-Layer Autonomy Stack Compact Map */}
-                <div className="bg-[#070b12] border border-[rgba(148,163,184,0.14)] rounded-[2px] p-2.5 mt-auto">
-                  <div className="font-mono-tab text-[9px] text-[#64748b] uppercase mb-1.5">
-                    Living Autonomy Stack ({completedUnits.length}/35 Units)
-                  </div>
-                  <div className="grid grid-cols-5 gap-1">
-                    {ALL_MODULES.map((m) => {
-                      const done = m.units.filter((u) => completedUnits.includes(u.id)).length;
-                      return (
-                        <Link
-                          key={m.slug}
-                          to={`/academy/${m.slug}`}
-                          className="p-1.5 rounded-[2px] bg-[#0c131f] border border-[rgba(148,163,184,0.18)] text-center no-underline"
-                        >
-                          <div className="font-mono-tab text-[9.5px] font-bold" style={{ color: m.accent }}>
-                            M{m.num}
+                {/* ==================== BEAT 4: FORMULA & MATH ==================== */}
+                {beat === 3 && (
+                  <>
+                    {deep ? (
+                      <>
+                        <FormulaBreakdown
+                          title={unit.mathTitle}
+                          latex={deep.formula.latex}
+                          plainReading={deep.formula.plainReading}
+                          symbols={deep.formula.symbols}
+                          assumptions={deep.formula.assumptions}
+                          liveLatex={liveFormula?.latex}
+                          liveNote={liveFormula?.note}
+                        />
+
+                        {/* Smooth Expandable Common Mistakes Accordion */}
+                        <div className="workshop-card overflow-hidden">
+                          <button
+                            type="button"
+                            onClick={() => setMistakesOpen((v) => !v)}
+                            className="w-full flex items-center justify-between px-4 py-3 bg-transparent border-0 text-[#f2f4f8] text-[13.5px] font-semibold cursor-pointer"
+                          >
+                            <span className="flex items-center gap-2">
+                              <AlertCircle className="w-4 h-4 text-[#f59e0b]" />
+                              Common Mistakes to Avoid ({deep.commonMistakes.length})
+                            </span>
+                            <ChevronDown
+                              className={`w-4 h-4 text-[#8e9cb2] transition-transform duration-200 ${mistakesOpen ? 'rotate-180' : ''}`}
+                            />
+                          </button>
+                          <div className="dnf-accordion" data-open={mistakesOpen ? 'true' : 'false'}>
+                            <div>
+                              <div className="px-4 pb-4 flex flex-col gap-2.5">
+                                {deep.commonMistakes.map((cm) => (
+                                  <div
+                                    key={cm.myth}
+                                    className="p-3 bg-[#090d13] border border-[rgba(245,158,11,0.24)] rounded-[6px]"
+                                  >
+                                    <div className="text-[13px] font-semibold text-[#fcd34d] mb-1">
+                                      Myth: {cm.myth}
+                                    </div>
+                                    <div className="text-[13px] text-[#dbe6f5] leading-relaxed">
+                                      <strong className="text-[#4ade80]">Reality:</strong> {cm.reality}
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
                           </div>
-                          <div className="font-mono-tab text-[9px] text-[#9fb0c7]">{done}/7</div>
-                        </Link>
-                      );
-                    })}
-                  </div>
+                        </div>
+                      </>
+                    ) : (
+                      <div className="workshop-card p-4">
+                        <div className="font-mono-tab text-[10.5px] uppercase mb-2" style={{ color: mod.accent }}>
+                          {unit.mathTitle}
+                        </div>
+                        <div className="bg-[#090d13] border border-[rgba(180,194,214,0.18)] p-3.5 rounded-[6px] mb-3 overflow-x-auto text-center">
+                          <MathTex latex={unit.mathFormula} displayMode />
+                        </div>
+                        <p className="prose-workshop text-[14px] m-0">{unit.mathExplanation}</p>
+                      </div>
+                    )}
+                  </>
+                )}
+
+                {/* ==================== BEAT 5: CHECK & CONNECT ==================== */}
+                {beat === 4 && (
+                  <>
+                    {deep ? (
+                      <>
+                        {deep.checks.map((ch, cIdx) => {
+                          const pickedIdx = deepAnswers[cIdx] ?? null;
+                          const pickedOpt = pickedIdx !== null ? ch.options[pickedIdx] : null;
+                          const hintOpen = Boolean(hintsOpen[cIdx]);
+
+                          return (
+                            <div key={ch.prompt} className="workshop-card p-4 flex flex-col gap-3">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="font-mono-tab text-[10.5px] uppercase tracking-[0.07em] text-[#4ade80] font-bold">
+                                  Check {cIdx + 1} · {ch.type === 'spot-mistake' ? 'Spot the Mistake' : ch.type === 'predict' ? 'Predict' : 'Quick Check'}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => setHintsOpen((prev) => ({ ...prev, [cIdx]: !prev[cIdx] }))}
+                                  className="inline-flex items-center gap-1 text-[12px] text-[#f5b982] bg-transparent border-0 cursor-pointer"
+                                >
+                                  <Lightbulb className="w-3.5 h-3.5" /> {hintOpen ? 'Hide hint' : 'Hint'}
+                                </button>
+                              </div>
+
+                              <div className="text-[14.5px] font-medium text-[#f2f4f8] leading-snug">
+                                {ch.prompt}
+                              </div>
+
+                              <div className="dnf-accordion" data-open={hintOpen ? 'true' : 'false'}>
+                                <div>
+                                  <div className="p-2.5 mb-1 bg-[#d98a4a]/12 border border-[#d98a4a]/35 rounded-[5px] text-[13px] text-[#f5b982]">
+                                    <strong>Hint:</strong> {ch.hint}
+                                  </div>
+                                </div>
+                              </div>
+
+                              <div className="flex flex-col gap-2">
+                                {ch.options.map((opt, oIdx) => {
+                                  const isPicked = pickedIdx === oIdx;
+                                  return (
+                                    <button
+                                      key={opt.label}
+                                      type="button"
+                                      onClick={() => handleDeepAnswer(cIdx, oIdx)}
+                                      className={`text-left px-3.5 py-3 min-h-[44px] rounded-[6px] border text-[13.5px] cursor-pointer transition-all ${
+                                        isPicked
+                                          ? opt.isCorrect
+                                            ? 'bg-[#34d399]/16 border-[#34d399] text-[#a7f3d0]'
+                                            : 'bg-[#f43f5e]/16 border-[#f43f5e] text-[#fda4af]'
+                                          : 'bg-[#090d13] border-[rgba(180,194,214,0.2)] text-[#dbe6f5] hover:border-[rgba(180,194,214,0.44)]'
+                                      }`}
+                                    >
+                                      {opt.label}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+
+                              {pickedOpt && (
+                                <div
+                                  className={`anim-enter p-3 rounded-[6px] border text-[13px] leading-relaxed flex flex-col gap-2 ${
+                                    pickedOpt.isCorrect
+                                      ? 'bg-[#34d399]/10 border-[#34d399]/40 text-[#a7f3d0]'
+                                      : 'bg-[#f43f5e]/10 border-[#f43f5e]/40 text-[#fecdd3]'
+                                  }`}
+                                >
+                                  <div>{pickedOpt.feedback}</div>
+                                  {!pickedOpt.isCorrect && (
+                                    <button
+                                      type="button"
+                                      onClick={() => setDeepAnswers((prev) => ({ ...prev, [cIdx]: null }))}
+                                      className="dnf-btn self-start !min-h-[32px] !py-1 !px-2.5 !text-[12px]"
+                                    >
+                                      <RotateCcw className="w-3.5 h-3.5" /> Try again
+                                    </button>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+
+                        <div className="bg-[#090d13] border border-[#d98a4a]/35 rounded-[6px] p-4 flex items-start gap-2.5">
+                          <Sparkles className="w-4 h-4 text-[#f5b982] shrink-0 mt-0.5" />
+                          <div className="text-[13.5px] text-[#dbe6f5] leading-relaxed">
+                            <strong className="text-[#f5b982]">Up next:</strong> {deep.nextLessonBridge}
+                          </div>
+                        </div>
+                      </>
+                    ) : (
+                      <div className="workshop-card p-4 flex flex-col gap-3">
+                        <div className="font-mono-tab text-[10.5px] text-[#4ade80] uppercase font-bold">
+                          Clearance Check · Unlock Unit {unit.id}
+                        </div>
+                        <div className="text-[14.5px] font-medium text-[#f2f4f8]">
+                          {unit.clearanceQuestion}
+                        </div>
+                        <div className="flex flex-col gap-2">
+                          {unit.clearanceOptions.map((opt, idx) => {
+                            const isPicked = selectedAns === idx;
+                            const isCorrect = idx === unit.clearanceCorrectIdx;
+                            return (
+                              <button
+                                key={opt}
+                                type="button"
+                                onClick={() => handleLegacyCheckAnswer(idx)}
+                                className={`text-left px-3.5 py-3 min-h-[44px] rounded-[6px] border text-[13.5px] cursor-pointer transition-colors ${
+                                  isPicked
+                                    ? isCorrect
+                                      ? 'bg-[#34d399]/16 border-[#34d399] text-[#a7f3d0]'
+                                      : 'bg-[#f43f5e]/16 border-[#f43f5e] text-[#fda4af]'
+                                    : 'bg-[#090d13] border-[rgba(180,194,214,0.2)] text-[#dbe6f5] hover:border-[rgba(180,194,214,0.44)]'
+                                }`}
+                              >
+                                {opt}
+                              </button>
+                            );
+                          })}
+                        </div>
+                        {selectedAns !== null && (
+                          <div
+                            className={`font-mono-tab text-[12px] ${
+                              selectedAns === unit.clearanceCorrectIdx ? 'text-[#4ade80]' : 'text-[#fda4af]'
+                            }`}
+                          >
+                            {selectedAns === unit.clearanceCorrectIdx
+                              ? `Verified! Unit ${unit.id} unlocked.`
+                              : 'Close — tweak the bench dial and try another answer.'}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
+
+            {/* Module Mastery "Subsystem Powered Up" Card */}
+            {!showPassport && modMastered && modAction && (
+              <div className="anim-modal reticle p-4 bg-[#121822] border-[#34d399]/55">
+                <div className="font-mono-tab text-[10.5px] uppercase tracking-[0.08em] text-[#4ade80] mb-1">
+                  Subsystem Powered Up · Module {mod.num} (7/7)
                 </div>
-              </>
+                <div className="font-display text-[17px] font-bold text-[#f2f4f8] mb-2">
+                  {modAction.subsystem}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Link to={modAction.to} className="dnf-btn dnf-btn-emerald !text-[12.5px]">
+                    {modAction.label} <ArrowRight className="w-3.5 h-3.5" />
+                  </Link>
+                  {nextModule && (
+                    <Link to={`/academy/${nextModule.slug}`} className="dnf-btn dnf-btn-warm !text-[12.5px]">
+                      Start Module {nextModule.num} <ArrowRight className="w-3.5 h-3.5" />
+                    </Link>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* Living 5-Layer Autonomy Stack Compact Map */}
+            {!showPassport && (
+              <div className="bg-[#090d13] border border-[rgba(180,194,214,0.12)] rounded-[6px] p-3 mt-auto">
+                <div className="font-mono-tab text-[10px] text-[#8e9cb2] uppercase mb-1.5">
+                  Full Academy Progress ({completedUnits.length}/35 Units)
+                </div>
+                <div className="grid grid-cols-5 gap-1.5">
+                  {ALL_MODULES.map((m) => {
+                    const done = m.units.filter((u) => completedUnits.includes(u.id)).length;
+                    return (
+                      <Link
+                        key={m.slug}
+                        to={`/academy/${m.slug}`}
+                        className="p-1.5 rounded-[4px] bg-[#121822] border border-[rgba(180,194,214,0.14)] text-center no-underline hover:border-[rgba(180,194,214,0.34)] transition-colors"
+                      >
+                        <div className="font-mono-tab text-[10.5px] font-bold" style={{ color: m.accent }}>
+                          M{m.num}
+                        </div>
+                        <div className="font-mono-tab text-[10px] text-[#b6c2d4]">{done}/7</div>
+                      </Link>
+                    );
+                  })}
+                </div>
+              </div>
             )}
           </div>
 
-          {/* Sticky Bottom Navigation Bar (Desktop footer & Mobile sticky bar) */}
-          <div className="fixed lg:static bottom-0 left-0 right-0 z-50 bg-[#05080d]/95 border-t border-[rgba(148,163,184,0.2)] backdrop-blur-md px-3 py-2 pb-safe flex items-center justify-between gap-2">
+          {/* Sticky Bottom Navigation Bar */}
+          <div className="fixed lg:static bottom-0 left-0 right-0 z-50 bg-[#07090d]/95 border-t border-[rgba(180,194,214,0.16)] backdrop-blur-md px-3 py-2 pb-safe flex items-center justify-between gap-2">
             <button
               type="button"
               onClick={() => setBeat((b) => Math.max(0, b - 1))}
@@ -555,14 +1067,14 @@ export function AcademyStudioPage() {
             >
               <ArrowLeft className="w-3.5 h-3.5" /> Back
             </button>
-            <span className="font-mono-tab text-[10.5px] text-[#9fb0c7]">
-              Beat {beat + 1}/5
+            <span className="font-mono-tab text-[11px] text-[#b6c2d4]">
+              Step {beat + 1}/5
             </span>
             {beat < 4 ? (
               <button
                 type="button"
                 onClick={() => setBeat((b) => Math.min(4, b + 1))}
-                className="dnf-btn dnf-btn-cyan"
+                className="dnf-btn dnf-btn-warm"
               >
                 Continue <ArrowRight className="w-3.5 h-3.5" />
               </button>

@@ -1,57 +1,62 @@
 # DriverNotFound (`Driver Not Found`)
 
-> **Error 404: Human Driver Missing.** A 100% browser-native, zero-backend **Autonomous Driving Interactive Academy & Multi-Paradigm AI Proving Ground** guided by **Professor Easimov** and test vehicle **Unit 404**.
+> **Can you teach a car to understand the road?** A 100% browser-native, zero-backend **Interactive Self-Driving Academy, Multi-Paradigm Proving Ground & Safety Engineering Studio** guided by **Professor Easimov** and test vehicle **Unit 404**.
 
-Replacing the legacy `Traffic Run` prototype on branch `feat/drivernotfound`, **DriverNotFound** upgrades a single-file demo into a full-stack client-side robotics studio covering **5 Modules (35 interactive benches)**, a **10-Mission Campaign**, **4-Brain AI Racing**, a **from-scratch Float32Array Clone + DAgger Lab**, a **Speciated DAG NEAT Evolution Worker**, and a **live 100-Seed Zero-Shot Benchmark Worker**.
+Built in React, TypeScript, Vite, Tailwind CSS, Zustand, KaTeX, and Vitest — zero login wall, zero paid APIs, zero fabricated metrics.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-  UI["React + Vite + Tailwind\n(Landing / M1–M5 / Play / Labs)"] --> Store["Zustand + IndexedDB Vault\n+ Copyable Progress Passport"]
+  UI["React + Vite + Tailwind\n(Landing / M1–M5 / Play / Labs / Exam)"] --> Store["Zustand + IndexedDB Vault\n+ Copyable DNF1 Passport"]
+  UI --> Math["KaTeX Typesetting\n(MathTex + FormulaBreakdown)"]
   UI --> Audio["0 KB Web Audio DSP Engine\n(EV Hum / Scrub / Stereo Sonar)"]
-  UI --> Terms["Universal Term Registry\n(Plain ↔ Engineer Refresher)"]
-  UI --> Core["Pure-TS Core (src/core/)\nMulberry32 · Quadtree · Bicycle · IDM · Kalman"]
-  Core --> AI["Pure-TS AI (src/ai/)\nClassical A* · NEAT DAG · Float32 MLP · PPO"]
-  AI --> W1["evolution.worker.ts\n(100× Fast-Forward NEAT)"]
-  AI --> W2["training.worker.ts\n(Backprop + Adam + DAgger)"]
-  AI --> W3["benchmark.worker.ts\n(100 Unseen Seeds + TTC CDF)"]
+  UI --> Benches["Modular Benches (src/academy/benches/)\nmodule1..5Bench + realLabEngines"]
+  UI --> Core["Pure-TS Core (src/core/)\nMulberry32 · Quadtree · Events · Sim"]
+  Core --> AI["Pure-TS AI (src/ai/)\nClassical · NEAT DAG · Float32 MLP · Saliency"]
+  AI --> W1["training.worker.ts\n(80/20 Split + Adam + DAgger)"]
+  AI --> W2["evolution.worker.ts\n(Speciated DAG NEAT + Gen-0)"]
+  AI --> W3["benchmark.worker.ts\n(100 Unseen Seeds + Min TTC CDF)"]
 ```
 
-## What's Inside
+## Inside DriverNotFound
 
-- **Stage 1 — Calm Landing Page (`/`):** Introduces Error 404, Professor Easimov, Unit 404, and an interactive curved **Hyderabad ORR** 60 FPS preview with `Drop Surprise Cone`.
-- **Stage 2 — 5-Module Interactive Academy (`/academy/module-1` … `module-5`):** 35 live interactive High-DPI canvas benches across **Hyderabad, Bengaluru, Mumbai, Indore, Agra–Lucknow, Sector-09, and NH-909** inside a 5-Beat Guided Studio (Incident → Flowchart → Discovery Bench → Exact Math → Clearance Check) + downloadable **PNG Licence Certificate** (Unit 5.7) + copyable **Progress Passport**.
-- **Stage 3 — Proving Ground Game Cockpit (`/play`):** 10-Mission Certification Campaign (3-Star grading), 4-Brain Chaos Battle, Daily UTC Seeded Corridor, Red-Team road-tap chaos injection, 1,800-frame Ring-Buffer slow-mo scrubber, mobile touch driving pedals, XAI saliency & counterfactual drawer, shareable replay URLs, and CSV export.
-- **Clone Lab (`/clone`):** From-scratch `Float32Array` 2-layer MLP trained via exact Backpropagation + Adam + L2 decay + Left↔Right mirroring + DAgger rescue demonstrations inside a Web Worker.
-- **Evolution Lab (`/evolve`):** Speciated DAG NEAT neuroevolution with DFS acyclicity guard inside a Web Worker.
-- **100-Road Live Exam (`/exam`):** Zero fabricated numbers — computes every survival rate, speed, RMS jerk, and Min TTC CDF curve live inside `benchmark.worker.ts`.
+- **Architectural Landing Page (`/`):** Interactive **Hyderabad ORR** 60 Hz strip with `Drop Cone`, `Monsoon`, and `X-Ray` toggles + live KaTeX $\text{TTC} = \frac{d}{\Delta v}$, interactive **Anatomy of Unit 404** 5-layer chassis schematic, **How We Teach** quadratic braking comparison, and returning-learner continuity bar.
+- **5-Module Interactive Academy (`/academy/module-1` … `module-5`):** **All 35 units** feature progressive 5-step deep lessons (Story & Intuition → Worked Examples → Live Lab Bench → Publication-Grade KaTeX Formula & Symbol Legend → Multi-Check with Feedback & Hints), animated SVG concept diagrams, honest `benchFidelity` badges, **Module Mastery** transition cards, searchable **Glossary & Progress Passport Drawer**, and downloadable **PNG Licence Certificate** (Unit 5.7).
+- **Proving Ground (`/play`):** 10-Mission Campaign (varied `550–1,100 m` Indian corridors), **Dynamic Traffic** vs. **Fixed Seed** toggle, **Endless Corridor** mode, guided first-time welcome card, causal **Crash / Off-Road / Mission Complete Debrief Overlay**, `0.25×` 5-second Ring-Buffer slow-motion rewind, positive Co-Pilot decision callouts, XAI inspector with live perturbation saliency, mobile touch driving pedals, shareable replay URLs, and CSV export.
+- **Clone Lab (`/clone`):** Collapsible 7-step guided workflow with **real deterministic 80/20 Train/Validation split** (mirroring strictly on training split), interactive flashcard radar viewer, `9 → N → 2` brain diagram, live embedded test track, and DAgger recovery loop.
+- **Evolution Lab (`/evolve`):** Guided plain-English walkthrough, live corridor/weather/seed controls, species count & fitness chart, annotated interactive DAG genome SVG with signal pulses, and live **Gen-0 vs. Evolved Champion** test track.
+- **100-Road Exam (`/exam`):** Zero fabricated scores — runs all four policies live across unseen deterministic seeds inside `benchmark.worker.ts` with labelled **Minimum TTC CDF**, failure breakdown chips, and dynamic winner takeaway.
 
-## Strict Two-Channel Colour Grammar
+## Honest AI Paradigm Table
 
-- **Policy Identity:** Math A* (`#38bdf8`) · NEAT DAG (`#a78bfa`) · AI Twin / Manual (`#f4f7fb`) · PPO RL (`#2dd4bf`)
-- **Threat Severity:** Safe TTC > 2.4 s (`#34d399`) · Caution 1.0–2.4 s (`#f59e0b`) · Critical < 1.0 s (`#f43f5e`)
+| Driver Cast | Colour | What Actually Runs |
+| --- | --- | --- |
+| **Math Rules** | `#38bdf8` | Pure-TS multi-lane scorer + IDM car-following + Pure Pursuit + TTC shield (`src/ai/classicalController.ts`) |
+| **NEAT Brain** | `#a78bfa` | Acyclic neural DAG evolved via crossover, wire-splitting & DFS cycle guard (`src/ai/neatEngine.ts`) |
+| **AI Twin** | `#f4f7fb` | From-scratch `Float32Array` 2-layer MLP trained via exact Backprop + Adam + L2 + DAgger (`src/ai/behavioralCloning.ts`) |
+| **Risk Heuristic** | `#2dd4bf` | Hand-written risk-aware baseline (**no ONNX model loaded**). Drop a trained model at `public/models/ppo_policy.onnx` to upgrade (`src/ai/ppoPolicy.ts`) |
 
 ## Keyboard Shortcuts
 
-- `Space` — Play / Pause
-- `X` — Toggle XAI Inspector Drawer
-- `E` — Flip Plain English ↔ Engineer Lens
-- `R` — Rewind 5s into Ring Buffer
-- `WASD` / `Arrow Keys` — Manual Driving (plus on-screen touch pedals in Manual Mode)
-
-*(Bare `Tab` is intentionally unbound to preserve PixiJS v8 accessibility.)*
+- `Space` — Pause / resume live simulation
+- `WASD` / `Arrow Keys` — Manual steering & throttle/brake
+- `R` — Rewind 5 seconds in `0.25×` slow motion
+- `X` — Toggle XAI Inspector drawer
+- `E` — Switch Plain English / Engineer lens
+- `?` — Open Shortcuts & Controls Cheat Sheet
+- `Esc` — Close any open modal or drawer
 
 ## Local Development & Verification
 
 ```bash
 npm install
 npm run dev
-npx tsc --noEmit
-npx vitest run
+npm run typecheck
+npm test
 npm run build
 ```
 
-## Deployment (Vercel)
+## Deployment
 
-Configured via [vercel.json](vercel.json) with clean Vite SPA rewrites (`/(.*)` → `/index.html`) and immutable cache headers for `/scenarios/` and `/models/`.
+Configured for Vercel via [vercel.json](vercel.json) with clean SPA rewrites and immutable cache headers for `/scenarios/` and `/models/`.

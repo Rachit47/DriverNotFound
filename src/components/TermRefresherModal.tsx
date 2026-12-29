@@ -1,5 +1,6 @@
+import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { X, ArrowRight, BookOpen } from 'lucide-react';
+import { X, ArrowRight, BookOpen, ChevronDown } from 'lucide-react';
 import { TERM_REGISTRY } from '../ui/termRegistry.ts';
 import { useAppStore } from '../store/useAppStore.ts';
 
@@ -27,10 +28,19 @@ export function TermRefresherModal() {
   const activeTermId = useAppStore((s) => s.activeTermId);
   const closeTerm = useAppStore((s) => s.closeTerm);
   const lens = useAppStore((s) => s.lens);
-  const toggleLens = useAppStore((s) => s.toggleLens);
   const setReturnBreadcrumb = useAppStore((s) => s.setReturnBreadcrumb);
+  const [showFormal, setShowFormal] = useState(lens === 'engineer');
   const navigate = useNavigate();
   const location = useLocation();
+
+  useEffect(() => {
+    if (!activeTermId) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') closeTerm();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [activeTermId, closeTerm]);
 
   if (!activeTermId) return null;
   const entry = TERM_REGISTRY[activeTermId];
@@ -51,67 +61,101 @@ export function TermRefresherModal() {
 
   return (
     <div
-      className="fixed inset-0 z-[120] flex items-end sm:items-center justify-center bg-black/75 p-0 sm:p-4"
+      className="fixed inset-0 z-[120] flex items-end sm:items-center justify-center bg-black/75 p-0 sm:p-4 backdrop-blur-[2px]"
       onClick={closeTerm}
       role="dialog"
       aria-modal="true"
       aria-label={entry.label}
     >
       <div
-        className="reticle w-full sm:max-w-lg bg-[#0c131f] border border-[rgba(148,163,184,0.34)] p-5 pb-safe"
+        className="anim-modal reticle w-full sm:max-w-lg bg-[#121822] border border-[rgba(180,194,214,0.28)] p-5 pb-safe max-h-[90dvh] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-start justify-between gap-3 mb-3">
+        <div className="flex items-start justify-between gap-3 mb-4">
           <div>
-            <div className="font-mono-tab text-[10px] tracking-[0.1em] uppercase text-[#38bdf8] flex items-center gap-1.5">
+            <div className="font-mono-tab text-[10.5px] tracking-[0.08em] uppercase text-[#d98a4a] flex items-center gap-1.5">
               <BookOpen className="w-3.5 h-3.5" />
-              QUICK REFRESHER · UNIT {entry.unitId}
+              Plain Guide · Unit {entry.unitId}
             </div>
-            <h3 className="font-display text-lg font-bold text-[#eef3fa] mt-1">
+            <h3 className="font-display text-[20px] font-bold text-[#f2f4f8] mt-1 leading-snug">
               {entry.label}
             </h3>
           </div>
           <button
             type="button"
             onClick={closeTerm}
-            className="dnf-btn !min-h-[34px] !w-[34px] !p-0"
+            className="dnf-btn !min-h-[36px] !w-[36px] !p-0"
             aria-label="Close refresher"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="dnf-seg mb-3">
-          <button
-            type="button"
-            className={`dnf-seg-btn ${lens === 'plain' ? 'active' : ''}`}
-            onClick={() => lens !== 'plain' && toggleLens()}
-          >
-            Plain English
-          </button>
-          <button
-            type="button"
-            className={`dnf-seg-btn ${lens === 'engineer' ? 'active' : ''}`}
-            onClick={() => lens !== 'engineer' && toggleLens()}
-          >
-            Engineer Lens
-          </button>
+        {/* Progressive depth cards: Simple -> Real Example -> Common Confusion -> Formal */}
+        <div className="flex flex-col gap-3 mb-4">
+          <div className="bg-[#090d13] border border-[rgba(180,194,214,0.16)] border-l-[3px] border-l-[#34d399] rounded-[6px] p-3.5">
+            <div className="font-mono-tab text-[10px] uppercase tracking-[0.06em] text-[#34d399] mb-1">
+              Simple Meaning
+            </div>
+            <p className="text-[14.5px] leading-relaxed text-[#f2f4f8] m-0">
+              {entry.plain}
+            </p>
+          </div>
+
+          {entry.example && (
+            <div className="bg-[#090d13] border border-[rgba(180,194,214,0.14)] rounded-[6px] p-3.5">
+              <div className="font-mono-tab text-[10px] uppercase tracking-[0.06em] text-[#38bdf8] mb-1">
+                Everyday Example
+              </div>
+              <p className="text-[13.5px] leading-relaxed text-[#b6c2d4] m-0">
+                {entry.example}
+              </p>
+            </div>
+          )}
+
+          {entry.confusion && (
+            <div className="bg-[#090d13] border border-[rgba(245,158,11,0.28)] rounded-[6px] p-3.5">
+              <div className="font-mono-tab text-[10px] uppercase tracking-[0.06em] text-[#fcd34d] mb-1">
+                Common Confusion
+              </div>
+              <p className="text-[13.5px] leading-relaxed text-[#dbe6f5] m-0">
+                {entry.confusion}
+              </p>
+            </div>
+          )}
+
+          {/* Progressive toggle for formal engineering definition */}
+          <div className="bg-[#090d13] border border-[rgba(180,194,214,0.14)] rounded-[6px] overflow-hidden">
+            <button
+              type="button"
+              onClick={() => setShowFormal((v) => !v)}
+              className="w-full flex items-center justify-between px-3.5 py-2.5 bg-transparent border-0 text-[#b6c2d4] hover:text-[#f2f4f8] text-[12.5px] font-medium cursor-pointer"
+            >
+              <span>Formal engineering definition</span>
+              <ChevronDown
+                className={`w-4 h-4 transition-transform duration-200 ${showFormal ? 'rotate-180' : ''}`}
+              />
+            </button>
+            <div className="dnf-accordion" data-open={showFormal ? 'true' : 'false'}>
+              <div>
+                <p className="px-3.5 pb-3.5 pt-0 m-0 text-[13.5px] font-mono-tab text-[#dbe6f5] leading-relaxed">
+                  {entry.engineer}
+                </p>
+              </div>
+            </div>
+          </div>
         </div>
 
-        <div className="bg-[#070b12] border border-[rgba(148,163,184,0.16)] border-l-[3px] border-l-[#38bdf8] p-3.5 text-[13.5px] leading-relaxed text-[#dbe6f5] mb-4">
-          {lens === 'plain' ? entry.plain : entry.engineer}
-        </div>
-
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="font-mono-tab text-[10.5px] text-[#9fb0c7]">
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[rgba(180,194,214,0.12)]">
+          <span className="text-[12.5px] text-[#8e9cb2]">
             {entry.unitTitle}
           </span>
           <div className="flex items-center gap-2">
             <button type="button" onClick={closeTerm} className="dnf-btn">
               Back
             </button>
-            <button type="button" onClick={openFullUnit} className="dnf-btn dnf-btn-cyan">
-              Open Full Interactive Unit <ArrowRight className="w-3.5 h-3.5" />
+            <button type="button" onClick={openFullUnit} className="dnf-btn dnf-btn-warm">
+              Open Full Lesson <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
         </div>

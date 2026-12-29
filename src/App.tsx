@@ -1,5 +1,8 @@
 import { useEffect } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { AppErrorBoundary } from './components/AppErrorBoundary.tsx';
+import { ScrollToTop } from './components/ScrollToTop.tsx';
+import { ShortcutsModal } from './components/ShortcutsModal.tsx';
 import { TermRefresherModal } from './components/TermRefresherModal.tsx';
 import { AcademyStudioPage } from './pages/AcademyStudioPage.tsx';
 import { CloneLabPage } from './pages/CloneLabPage.tsx';
@@ -17,19 +20,58 @@ export function App() {
   }, [hydrate]);
 
   return (
-    <BrowserRouter>
-      <Routes>
-        <Route path="/" element={<LandingPage />} />
-        <Route path="/academy/:slug" element={<AcademyStudioPage />} />
-        <Route path="/academy" element={<Navigate to="/academy/module-1" replace />} />
-        <Route path="/play" element={<ProvingGroundPage />} />
-        <Route path="/clone" element={<CloneLabPage />} />
-        <Route path="/evolve" element={<EvolveLabPage />} />
-        <Route path="/exam" element={<ExamPage />} />
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
-      <TermRefresherModal />
-    </BrowserRouter>
+    <AppErrorBoundary scopeLabel="DriverNotFound Shell">
+      <BrowserRouter>
+        <ScrollToTop />
+        <Routes>
+          <Route path="/" element={<LandingPage />} />
+          <Route
+            path="/academy/:slug"
+            element={
+              <AppErrorBoundary scopeLabel="Academy Studio">
+                <AcademyStudioPage />
+              </AppErrorBoundary>
+            }
+          />
+          <Route path="/academy" element={<Navigate to="/academy/module-1" replace />} />
+          <Route
+            path="/play"
+            element={
+              <AppErrorBoundary scopeLabel="Proving Ground">
+                <ProvingGroundPage />
+              </AppErrorBoundary>
+            }
+          />
+          <Route
+            path="/clone"
+            element={
+              <AppErrorBoundary scopeLabel="Clone Lab">
+                <CloneLabPage />
+              </AppErrorBoundary>
+            }
+          />
+          <Route
+            path="/evolve"
+            element={
+              <AppErrorBoundary scopeLabel="Evolution Lab">
+                <EvolveLabPage />
+              </AppErrorBoundary>
+            }
+          />
+          <Route
+            path="/exam"
+            element={
+              <AppErrorBoundary scopeLabel="100-Road Exam">
+                <ExamPage />
+              </AppErrorBoundary>
+            }
+          />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+        <TermRefresherModal />
+        <ShortcutsModal />
+      </BrowserRouter>
+    </AppErrorBoundary>
   );
 }
 

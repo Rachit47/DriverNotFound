@@ -1,4 +1,4 @@
-import { Float32Mlp, type CloneSample } from '../ai/behavioralCloning.ts';
+import { Float32Mlp, splitCloneDataset, type CloneSample } from '../ai/behavioralCloning.ts';
 import { Mulberry32 } from '../core/prng.ts';
 
 interface TrainRequest {
@@ -15,33 +15,43 @@ interface TrainRequest {
 self.onmessage = (ev: MessageEvent<TrainRequest>) => {
   const msg = ev.data;
   if (msg.type !== 'train') return;
+
   const rng = new Mulberry32(msg.seed);
-  const baseSamples = msg.samples;
-  const dataset: CloneSample[] = msg.mirrorAugment
-    ? [...baseSamples, ...baseSamples.map(Float32Mlp.mirrorSample)]
-    : [...baseSamples];
+  // Strict deterministic 80/20 split BEFORE mirroring (never leak val mirrors into train!)
+  const split = splitCloneDataset(msg.samples, msg.seed ^ 0x2026a1, 0.2, msg.mirrorAugment);
 
   const mlp = new Float32Mlp(9, Math.max(4, Math.min(32, msg.hiddenSize)), 2, rng);
-  const curve: { epoch: number; loss: number }[] = [];
+  const curve: { epoch: number; trainLoss: number; valLoss: number; loss: number }[] = [];
 
   for (let ep = 1; ep <= msg.epochs; ep++) {
-    const loss = mlp.trainEpoch(dataset, msg.lr, msg.l2Decay);
-    curve.push({ epoch: ep, loss });
-    if (ep === 1 || ep % 5 === 0 || ep === msg.epochs) {
+    const trainLoss = mlp.trainEpoch(split.trainAugmented, msg.lr, msg.l2Decay);
+    const valLoss = mlp.evaluateLoss(split.valBase);
+    curve.push({ epoch: ep, trainLoss, valLoss, loss: trainLoss });
+
+    if (ep === 1 || ep % 4 === 0 || ep === msg.epochs) {
       self.postMessage({
         type: 'progress',
         epoch: ep,
         totalEpochs: msg.epochs,
-        loss,
+        trainLoss,
+        valLoss,
+        loss: trainLoss,
         curve,
       });
     }
   }
 
+  const finalTrainLoss = curve[curve.length - 1]?.trainLoss ?? mlp.finalLoss;
+  const finalValLoss = curve[curve.length - 1]?.valLoss ?? 0;
+
   self.postMessage({
     type: 'done',
     model: mlp.serialize(),
     curve,
-    sampleCount: dataset.length,
+    sampleCount: split.trainAugmented.length,
+    trainCount: split.trainBase.length,
+    valCount: split.valBase.length,
+    finalTrainLoss,
+    finalValLoss,
   });
 };

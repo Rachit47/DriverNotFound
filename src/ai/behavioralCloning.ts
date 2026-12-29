@@ -1,6 +1,7 @@
 import { clamp } from '../core/physics.ts';
-import type { Mulberry32 } from '../core/prng.ts';
+import { Mulberry32 } from '../core/prng.ts';
 import type { PolicyDecisionFn } from '../core/simulation.ts';
+import { computePerturbationSaliency } from './saliency.ts';
 
 export interface CloneSample {
   features: number[]; // length 9
@@ -189,6 +190,20 @@ export class Float32Mlp {
     return this.finalLoss;
   }
 
+  /** Evaluate MSE loss without modifying weights (used for unseen validation sets). */
+  evaluateLoss(samples: readonly CloneSample[]): number {
+    if (samples.length === 0) return 0;
+    let totalLoss = 0;
+    for (let i = 0; i < samples.length; i++) {
+      const s = samples[i];
+      const { out } = this.forward(s.features);
+      const d0 = out[0] - s.steer;
+      const d1 = out[1] - s.throttle;
+      totalLoss += d0 * d0 + d1 * d1;
+    }
+    return totalLoss / (samples.length * this.outN);
+  }
+
   serialize(): SerializedMlp {
     return {
       inputSize: this.inN,
@@ -215,14 +230,61 @@ export class Float32Mlp {
   }
 }
 
+export interface CloneSplitResult {
+  trainBase: CloneSample[];
+  valBase: CloneSample[];
+  trainAugmented: CloneSample[];
+  trainIndices: number[];
+  valIndices: number[];
+}
+
+/**
+ * Deterministic 80/20 Train/Validation split (via Mulberry32).
+ * Applies Left<->Right mirroring strictly to the training split so
+ * mirrored validation copies NEVER leak into training.
+ */
+export function splitCloneDataset(
+  samples: readonly CloneSample[],
+  seed: number,
+  valRatio = 0.2,
+  mirrorTrain = true
+): CloneSplitResult {
+  const rng = new Mulberry32(seed);
+  const indices = samples.map((_, i) => i);
+  // Deterministic Fisher-Yates shuffle
+  for (let i = indices.length - 1; i > 0; i--) {
+    const j = rng.int(0, i);
+    const tmp = indices[i];
+    indices[i] = indices[j];
+    indices[j] = tmp;
+  }
+  const valCount = samples.length >= 5 ? Math.max(1, Math.round(samples.length * valRatio)) : 0;
+  const valIndices = indices.slice(0, valCount);
+  const trainIndices = indices.slice(valCount);
+
+  const valBase = valIndices.map((idx) => samples[idx]);
+  const trainBase = trainIndices.map((idx) => samples[idx]);
+  const trainAugmented = mirrorTrain
+    ? [...trainBase, ...trainBase.map(Float32Mlp.mirrorSample)]
+    : [...trainBase];
+
+  return { trainBase, valBase, trainAugmented, trainIndices, valIndices };
+}
+
 export function makeClonePolicy(mlp: Float32Mlp | null): PolicyDecisionFn {
   return (ego, features) => {
     if (!mlp) {
+      const baseEval = (x: Float32Array): [number, number] => [
+        clamp(-x[6] * 0.25 - x[7] * 0.55, -0.35, 0.35),
+        x[2] < 0.25 ? -0.9 : 0.35,
+      ];
+      const [steer] = baseEval(features);
       return {
-        steer: clamp(-features[6] * 0.25 - features[7] * 0.55, -0.35, 0.35),
+        steer,
         throttle: ego.frontTtc < 1.6 ? -0.9 : 0.35,
         stateLabel: 'BASE-TWIN',
-        counterfactual: 'Default cautious twin — record a drive in /clone to personalize!',
+        saliency: computePerturbationSaliency(features, baseEval),
+        counterfactual: 'Default cautious twin — train your own MLP in Clone Lab to personalize!',
       };
     }
     const { out } = mlp.forward(features);
@@ -235,14 +297,19 @@ export function makeClonePolicy(mlp: Float32Mlp | null): PolicyDecisionFn {
       shieldActive = true;
       stateLabel = 'SHIELD-BRK';
     }
+    const saliency = computePerturbationSaliency(features, (x) => {
+      const res = mlp.forward(x).out;
+      return [clamp(res[0] * 0.44, -0.44, 0.44), clamp(res[1], -1, 1)];
+    });
     return {
       steer,
       throttle,
       stateLabel,
       shieldActive,
+      saliency,
       counterfactual: shieldActive
         ? `Safety shield saved your Clone (TTC ${ego.frontTtc.toFixed(2)} s).`
-        : `Imitating ${mlp.samplesTrained} recorded frames (loss ${mlp.finalLoss.toFixed(4)}).`,
+        : `Imitating ${mlp.samplesTrained} training frames (loss ${mlp.finalLoss.toFixed(4)}).`,
     };
   };
 }

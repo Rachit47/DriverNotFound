@@ -1,4 +1,10 @@
 import {
+  buildCollisionEvent,
+  buildMissionPassedEvent,
+  buildOffRoadEvent,
+  type SimulationEvent,
+} from './events.ts';
+import {
   FIXED_DT,
   clamp,
   computeTtc,
@@ -98,7 +104,7 @@ function makeVehicle(policy: PolicyId, corridorId: SimConfig['corridorId'], lane
 
 /**
  * Deterministic multi-actor highway simulation engine.
- * Zero Math.random(), zero DOM/React/PixiJS imports.
+ * Zero Math.random(), zero DOM/React imports.
  */
 export class HighwaySimulation {
   readonly config: SimConfig;
@@ -108,17 +114,27 @@ export class HighwaySimulation {
   timeSec = 0;
   egos: VehicleState[] = [];
   actors: TrafficActor[] = [];
+  events: SimulationEvent[] = [];
   chaosEventsFired = 0;
   private quadtree: Quadtree<{ id: string; x: number; y: number; radius: number; actor: TrafficActor }>;
+  private quadCenterX = 0;
   private policyFnMap: Partial<Record<PolicyId, PolicyDecisionFn>> = {};
   private actorSeq = 0;
+  private eventSeq = 0;
+  private lastSkidTick: Record<string, number> = {};
+  private lastAvoidTick: Record<string, number> = {};
+  private lastBrakeTick: Record<string, number> = {};
+  private wasSlipping: Record<string, boolean> = {};
+  private tightTtcSeen: Record<string, boolean> = {};
 
   constructor(config: SimConfig, policyFns?: Partial<Record<PolicyId, PolicyDecisionFn>>) {
     this.config = config;
     this.rng = new Mulberry32(config.seed);
     this.noiseRng = this.rng.fork(0x55aa1234);
     if (policyFns) this.policyFnMap = policyFns;
-    this.quadtree = new Quadtree({ x: config.durationMeters * 0.5, y: 0, halfW: config.durationMeters + 300, halfH: 180 });
+    const span = Math.max(800, config.durationMeters + 300);
+    this.quadCenterX = span * 0.5;
+    this.quadtree = new Quadtree({ x: this.quadCenterX, y: 0, halfW: span, halfH: 220 });
     this.reset();
   }
 
@@ -138,6 +154,13 @@ export class HighwaySimulation {
       makeVehicle(p, this.config.corridorId, Math.min(laneCount - 1, Math.floor(laneCount / 2) - (idx % 2 === 0 ? 0 : 1)))
     );
     this.actors = [];
+    this.events = [];
+    this.eventSeq = 0;
+    this.lastSkidTick = {};
+    this.lastAvoidTick = {};
+    this.lastBrakeTick = {};
+    this.wasSlipping = {};
+    this.tightTtcSeen = {};
     this.spawnInitialTraffic();
     this.rebuildQuadtree();
   }
@@ -192,37 +215,72 @@ export class HighwaySimulation {
     };
   }
 
+  private pickCityActor(): { kind: ActorKind; speed: number } {
+    const cid = this.config.corridorId;
+    const roll = this.rng.next();
+    const chaos = this.config.chaosRate;
+
+    if (cid === 'bengaluru-orr') {
+      if (roll < 0.24) return { kind: 'bus', speed: this.rng.range(7, 11) };
+      if (roll < 0.48) return { kind: 'auto', speed: this.rng.range(6.5, 10.5) };
+      if (roll < 0.64) return { kind: 'scooter', speed: this.rng.range(9, 14) };
+      if (roll < 0.64 + chaos * 0.22 && this.config.weather !== 'dry') return { kind: 'puddle', speed: 0 };
+      if (roll < 0.64 + chaos * 0.36) return { kind: 'truck-stalled', speed: 0 };
+      return { kind: 'sedan', speed: this.rng.range(9, 14) };
+    }
+
+    if (cid === 'mumbai-sea-link') {
+      if (roll < 0.16) return { kind: 'puddle', speed: 0 };
+      if (roll < 0.30) return { kind: 'bus', speed: this.rng.range(9, 13) };
+      if (roll < 0.46) return { kind: 'auto', speed: this.rng.range(8, 12) };
+      if (roll < 0.46 + chaos * 0.22) return { kind: 'truck-stalled', speed: 0 };
+      return { kind: 'sedan', speed: this.rng.range(11, 17.5) };
+    }
+
+    if (cid === 'agra-lucknow') {
+      if (roll < 0.12) return { kind: 'bus', speed: this.rng.range(11, 15) };
+      if (roll < 0.12 + chaos * 0.42) return { kind: 'truck-stalled', speed: 0 };
+      if (roll < 0.28 + chaos * 0.3) return { kind: 'scooter', speed: this.rng.range(10, 14) };
+      return { kind: 'sedan', speed: this.rng.range(14, 21) };
+    }
+
+    if (cid === 'sector-09') {
+      if (roll < 0.22) return { kind: 'cone', speed: 0 };
+      if (roll < 0.38) return { kind: 'auto', speed: this.rng.range(7.5, 11.5) };
+      if (roll < 0.38 + chaos * 0.26) return { kind: 'truck-stalled', speed: 0 };
+      if (roll < 0.56 + chaos * 0.2) return { kind: 'wrong-way-scooter', speed: -8.0 };
+      return { kind: 'sedan', speed: this.rng.range(10, 15.5) };
+    }
+
+    if (cid === 'indore-corridor') {
+      if (roll < 0.16) return { kind: 'auto', speed: this.rng.range(8, 12) };
+      if (roll < 0.30) return { kind: 'scooter', speed: this.rng.range(10, 15) };
+      if (roll < 0.42) return { kind: 'bus', speed: this.rng.range(9, 13) };
+      if (roll < 0.42 + chaos * 0.18) return { kind: 'cone', speed: 0 };
+      return { kind: 'sedan', speed: this.rng.range(11, 16) };
+    }
+
+    // Default / Hyderabad ORR / NH-909
+    if (roll < 0.14) return { kind: 'bus', speed: this.rng.range(8, 12) };
+    if (roll < 0.30) return { kind: 'auto', speed: this.rng.range(7, 11) };
+    if (roll < 0.40) return { kind: 'scooter', speed: this.rng.range(11, 16) };
+    if (roll < 0.40 + chaos * 0.25) return { kind: 'truck-stalled', speed: 0 };
+    if (roll < 0.40 + chaos * 0.42 && this.config.weather !== 'dry') return { kind: 'puddle', speed: 0 };
+    if (roll < 0.40 + chaos * 0.56) return { kind: 'wrong-way-scooter', speed: -8.5 };
+    return { kind: 'sedan', speed: this.rng.range(10, 17) };
+  }
+
   private spawnInitialTraffic(): void {
     const corridor = CORRIDORS[this.config.corridorId];
-    const spacing = Math.max(24, (this.config.durationMeters - 70) / Math.max(4, this.config.trafficCount));
+    const span = this.config.endless ? Math.max(420, this.config.durationMeters) : this.config.durationMeters;
+    const spacing = Math.max(22, (span - 70) / Math.max(4, this.config.trafficCount));
     for (let i = 0; i < this.config.trafficCount; i++) {
       const s = 56 + i * spacing + this.rng.range(-8, 12);
       const lane = this.rng.int(0, corridor.lanes - 1);
-      const roll = this.rng.next();
-      let kind: ActorKind = 'sedan';
-      let speed = this.rng.range(10, 17);
-      if (roll < 0.14) {
-        kind = 'bus';
-        speed = this.rng.range(8, 12);
-      } else if (roll < 0.30) {
-        kind = 'auto';
-        speed = this.rng.range(7, 11);
-      } else if (roll < 0.40) {
-        kind = 'scooter';
-        speed = this.rng.range(11, 16);
-      } else if (roll < 0.40 + this.config.chaosRate * 0.25) {
-        kind = 'truck-stalled';
-        speed = 0;
-      } else if (roll < 0.40 + this.config.chaosRate * 0.42 && this.config.weather !== 'dry') {
-        kind = 'puddle';
-        speed = 0;
-      } else if (roll < 0.40 + this.config.chaosRate * 0.56) {
-        kind = 'wrong-way-scooter';
-        speed = -8.5;
-      }
-      this.actors.push(this.spawnActor(kind, s, lane, speed));
+      const picked = this.pickCityActor();
+      this.actors.push(this.spawnActor(picked.kind, s, lane, picked.speed));
     }
-    // Guarantee at least one wet puddle on monsoon/wet corridors
+    // Guarantee wet puddles on monsoon/wet corridors
     if (this.config.weather === 'monsoon' || this.config.weather === 'wet') {
       this.actors.push(this.spawnActor('puddle', 155, Math.min(corridor.lanes - 1, 1), 0));
       this.actors.push(this.spawnActor('puddle', 310, Math.min(corridor.lanes - 1, 2), 0));
@@ -255,6 +313,15 @@ export class HighwaySimulation {
   }
 
   private rebuildQuadtree(): void {
+    const activeEgos = this.egos.filter((e) => !e.crashed);
+    if (activeEgos.length > 0) {
+      const leadS = activeEgos.reduce((m, e) => Math.max(m, e.s), 10);
+      if (Math.abs(leadS - this.quadCenterX) > 260) {
+        this.quadCenterX = leadS + 220;
+        const halfW = Math.max(850, this.config.durationMeters + 350);
+        this.quadtree = new Quadtree({ x: this.quadCenterX, y: 0, halfW, halfH: 220 });
+      }
+    }
     this.quadtree.clear();
     for (const a of this.actors) {
       if (!a.solid) continue;
@@ -265,6 +332,64 @@ export class HighwaySimulation {
         radius: Math.max(a.width, a.length) * 0.45,
         actor: a,
       });
+    }
+  }
+
+  private recycleEndlessTraffic(): void {
+    if (!this.config.endless) return;
+    const activeEgos = this.egos.filter((e) => !e.crashed);
+    if (activeEgos.length === 0) return;
+    const minS = activeEgos.reduce((m, e) => Math.min(m, e.s), Infinity);
+    const maxS = activeEgos.reduce((m, e) => Math.max(m, e.s), -Infinity);
+    const corridor = CORRIDORS[this.config.corridorId];
+    const lanes = getLaneCenters(this.config.corridorId);
+    let farthestS = this.actors.reduce((m, a) => Math.max(m, a.s), maxS + 80);
+
+    for (const a of this.actors) {
+      if (a.s < minS - 55) {
+        const picked = this.pickCityActor();
+        const lane = this.rng.int(0, corridor.lanes - 1);
+        const gap = this.rng.range(24, 52);
+        const newS = Math.max(maxS + 115, farthestS + gap);
+        farthestS = newS;
+        const d = lanes[lane];
+        const pose = frenetToWorld(this.config.corridorId, newS, d);
+        const isWrongWay = picked.kind === 'wrong-way-scooter';
+        const specW: Record<ActorKind, { w: number; l: number; h: number; occ: boolean; solid: boolean; color: string; mu?: number }> = {
+          sedan: { w: 1.9, l: 4.5, h: 1.5, occ: false, solid: true, color: '#64748b' },
+          bus: { w: 2.55, l: 10.6, h: 3.4, occ: true, solid: true, color: '#475569' },
+          auto: { w: 1.35, l: 2.8, h: 1.75, occ: false, solid: true, color: '#f59e0b' },
+          scooter: { w: 0.85, l: 2.0, h: 1.35, occ: false, solid: true, color: '#94a3b8' },
+          'truck-stalled': { w: 2.45, l: 7.4, h: 3.1, occ: true, solid: true, color: '#f43f5e' },
+          'wrong-way-scooter': { w: 0.9, l: 2.0, h: 1.35, occ: false, solid: true, color: '#f43f5e' },
+          cone: { w: 0.75, l: 0.75, h: 0.9, occ: false, solid: true, color: '#f59e0b' },
+          puddle: { w: 3.4, l: 12.0, h: 0.02, occ: false, solid: false, color: '#38bdf8', mu: 0.38 },
+        };
+        const sp = specW[picked.kind];
+        a.kind = picked.kind;
+        a.s = newS;
+        a.d = d;
+        a.x = pose.x;
+        a.y = pose.y;
+        a.yaw = isWrongWay ? wrapAngle(pose.yaw + Math.PI) : pose.yaw;
+        a.v = picked.speed;
+        a.targetSpeed = picked.speed;
+        a.lane = lane;
+        a.width = sp.w;
+        a.length = sp.l;
+        a.height = sp.h;
+        a.vd = 0;
+        a.occludes = sp.occ;
+        a.solid = sp.solid;
+        a.muOverride = sp.mu;
+        a.cutInTriggered = false;
+        a.obsX = pose.x;
+        a.obsY = pose.y;
+        a.estX = pose.x;
+        a.estY = pose.y;
+        a.occluded = false;
+        a.color = sp.color;
+      }
     }
   }
 
@@ -429,6 +554,7 @@ export class HighwaySimulation {
     this.timeSec = this.tick * dt;
 
     this.stepActors(dt);
+    this.recycleEndlessTraffic();
     this.rebuildQuadtree();
 
     const baseMu = this.getBaseMu();
@@ -499,6 +625,19 @@ export class HighwaySimulation {
       if (Math.abs(ego.d) > halfW + 1.05) {
         ego.crashed = true;
         ego.stateLabel = 'OFF-ROAD';
+        this.pushEvent(
+          buildOffRoadEvent({
+            id: `evt-${++this.eventSeq}`,
+            tick: this.tick,
+            timeSec: this.timeSec,
+            policy: ego.policy,
+            lateralOffsetM: ego.d,
+            halfWidthM: halfW,
+            speedKmh: ego.v * 3.6,
+            mu: ego.mu,
+            slipping: ego.slipping,
+          })
+        );
       }
 
       // Collision check against nearby solid actors via Quadtree
@@ -515,10 +654,130 @@ export class HighwaySimulation {
           if (lx < (ego.length + a.length) * 0.40 && ly < (ego.width + a.width) * 0.40) {
             ego.crashed = true;
             ego.stateLabel = 'COLLISION';
-            ego.counterfactual = `Contact with ${a.kind.replace('-', ' ')} at ${(ego.v * 3.6).toFixed(0)} km/h.`;
+            const speedKmh = ego.v * 3.6;
+            const gap = Math.max(0, Math.hypot(dx, dy) - (ego.length + a.length) * 0.4);
+            ego.counterfactual = `Contact with ${a.kind.replace('-', ' ')} at ${speedKmh.toFixed(0)} km/h.`;
+            this.pushEvent(
+              buildCollisionEvent({
+                id: `evt-${++this.eventSeq}`,
+                tick: this.tick,
+                timeSec: this.timeSec,
+                policy: ego.policy,
+                actorKind: a.kind,
+                speedKmh,
+                preImpactTtc: ego.frontTtc,
+                mu: ego.mu,
+                weather: this.config.weather,
+                slipping: ego.slipping,
+                shieldActive: ego.shieldActive,
+                throttle: ego.throttle,
+                frontGapM: gap,
+              })
+            );
             break;
           }
         }
+      }
+
+      // Non-blocking inline telemetry events (throttled)
+      if (!ego.crashed) {
+        if (ego.slipping && ego.v > 6 && this.tick - (this.lastSkidTick[ego.policy] ?? -999) > 240) {
+          this.lastSkidTick[ego.policy] = this.tick;
+          this.pushEvent({
+            id: `evt-${++this.eventSeq}`,
+            kind: 'skid-warning',
+            severity: 'warning',
+            timeSec: this.timeSec,
+            tick: this.tick,
+            policy: ego.policy,
+            title: 'Tyre grip limit reached',
+            whatHappened: `Wheels briefly slipped at ${(ego.v * 3.6).toFixed(0)} km/h on grip μ = ${ego.mu.toFixed(2)}.`,
+            whyItHappened: 'Combined steering and braking pushed past the friction circle.',
+            keyMetricLabel: 'Grip μ',
+            keyMetricValue: ego.mu.toFixed(2),
+            whatVehicleDid: 'Understeered slightly wider until braking eased.',
+            tryNext: 'Brake earlier on straight stretches before turning on wet tarmac.',
+            linkedUnitPath: '/academy/module-1?unit=1.5',
+            linkedUnitTitle: 'Unit 1.5 · Friction Circle',
+          });
+        }
+
+        if (ego.frontTtc < 1.75 && ego.shieldActive) {
+          this.tightTtcSeen[ego.policy] = true;
+          if (this.tick - (this.lastBrakeTick[ego.policy] ?? -999) > 360) {
+            this.lastBrakeTick[ego.policy] = this.tick;
+            this.pushEvent({
+              id: `evt-${++this.eventSeq}`,
+              kind: 'safe-avoidance',
+              severity: 'success',
+              timeSec: this.timeSec,
+              tick: this.tick,
+              policy: ego.policy,
+              title: 'Early braking triggered',
+              whatHappened: `Spotted closing gap at ${ego.frontTtc.toFixed(1)} s TTC and slowed from ${(ego.v * 3.6).toFixed(0)} km/h.`,
+              whyItHappened: 'Acting before TTC hit 1.0 s preserved stopping margin.',
+              keyMetricLabel: 'TTC',
+              keyMetricValue: `${ego.frontTtc.toFixed(1)} s`,
+              whatVehicleDid: 'Safety shield applied braking early to open safe space ahead.',
+              tryNext: 'Watch the forward beam shift from amber back to green.',
+              linkedUnitPath: '/academy/module-1?unit=1.3',
+              linkedUnitTitle: 'Unit 1.3 · Stopping Distance & TTC',
+            });
+          }
+        } else if (
+          this.tightTtcSeen[ego.policy] &&
+          ego.frontTtc > 3.0 &&
+          this.tick - (this.lastAvoidTick[ego.policy] ?? -999) > 300
+        ) {
+          this.tightTtcSeen[ego.policy] = false;
+          this.lastAvoidTick[ego.policy] = this.tick;
+          this.pushEvent({
+            id: `evt-${++this.eventSeq}`,
+            kind: 'safe-avoidance',
+            severity: 'success',
+            timeSec: this.timeSec,
+            tick: this.tick,
+            policy: ego.policy,
+            title: 'Close hazard cleared safely',
+            whatHappened: `Opened clearance back to ${ego.frontTtc > 30 ? '∞' : `${ego.frontTtc.toFixed(1)} s`} TTC.`,
+            whyItHappened: 'Early braking or lane steering rebuilt a comfortable stopping buffer.',
+            keyMetricLabel: 'TTC Buffer',
+            keyMetricValue: ego.frontTtc > 30 ? '∞' : `${ego.frontTtc.toFixed(1)} s`,
+            whatVehicleDid: 'Safety shield eased off smoothly as the lane opened.',
+            tryNext: 'Watch how the rays shifted from amber back to green.',
+            linkedUnitPath: '/academy/module-1?unit=1.3',
+            linkedUnitTitle: 'Unit 1.3 · Stopping Distance & TTC',
+          });
+        }
+
+        // Wet-curve grip recovery positive callout
+        if (
+          this.wasSlipping[ego.policy] &&
+          !ego.slipping &&
+          ego.mu < 0.68 &&
+          this.tick - (this.lastSkidTick[ego.policy] ?? -999) > 60 &&
+          this.tick - (this.lastAvoidTick[ego.policy] ?? -999) > 220
+        ) {
+          this.lastAvoidTick[ego.policy] = this.tick;
+          this.pushEvent({
+            id: `evt-${++this.eventSeq}`,
+            kind: 'safe-avoidance',
+            severity: 'info',
+            timeSec: this.timeSec,
+            tick: this.tick,
+            policy: ego.policy,
+            title: 'Wet-curve grip recovered',
+            whatHappened: `Tyres regained full traction at ${(ego.v * 3.6).toFixed(0)} km/h (μ = ${ego.mu.toFixed(2)}).`,
+            whyItHappened: 'Easing steering and braking brought forces back inside the friction circle.',
+            keyMetricLabel: 'Grip μ',
+            keyMetricValue: ego.mu.toFixed(2),
+            whatVehicleDid: 'Stabilized cornering line without sliding wide.',
+            tryNext: 'Check Unit 1.5 to see how rain shrinks the grip ring.',
+            linkedUnitPath: '/academy/module-1?unit=1.5',
+            linkedUnitTitle: 'Unit 1.5 · Friction Circle',
+          });
+        }
+        this.wasSlipping[ego.policy] = ego.slipping;
       }
 
       // Score reward: forward progress minus harsh jerk / off-center / crash
@@ -526,11 +785,32 @@ export class HighwaySimulation {
       ego.score += ego.v * dt * 0.65 - jerkPenalty - Math.abs(ego.d) * 0.002;
       if (ego.crashed) ego.score -= 60;
 
-      if (!ego.crashed && ego.s >= this.config.durationMeters) {
+      if (!this.config.endless && !ego.crashed && ego.s >= this.config.durationMeters) {
         ego.finished = true;
         ego.stateLabel = 'CERTIFIED';
         ego.score += 100;
+        const avgSpeedKmh = (ego.distance / Math.max(0.1, ego.ticks / 60)) * 3.6;
+        const rmsJerk = Math.sqrt(ego.jerkSqSum / Math.max(1, ego.ticks));
+        this.pushEvent(
+          buildMissionPassedEvent({
+            id: `evt-${++this.eventSeq}`,
+            tick: this.tick,
+            timeSec: this.timeSec,
+            policy: ego.policy,
+            distanceM: ego.s,
+            avgSpeedKmh,
+            rmsJerk,
+            minTtc: ego.minTtc,
+          })
+        );
       }
+    }
+  }
+
+  private pushEvent(ev: SimulationEvent): void {
+    this.events.push(ev);
+    if (this.events.length > 40) {
+      this.events.shift();
     }
   }
 
@@ -542,9 +822,12 @@ export class HighwaySimulation {
     return {
       tick: this.tick,
       timeSec: this.timeSec,
+      seed: this.config.seed,
       corridorId: this.config.corridorId,
       weather: this.config.weather,
       baseMu: this.getBaseMu(),
+      durationMeters: this.config.durationMeters,
+      endless: Boolean(this.config.endless),
       egos: this.egos.map((e) => ({
         ...e,
         rayDists: [...e.rayDists],
@@ -555,6 +838,7 @@ export class HighwaySimulation {
       })),
       actors: this.actors.map((a) => ({ ...a })),
       chaosEventsFired: this.chaosEventsFired,
+      events: this.events.slice(-8),
       finished: this.isFinished,
     };
   }

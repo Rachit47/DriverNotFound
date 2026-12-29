@@ -1,3 +1,5 @@
+import type { SimulationEvent } from './events.ts';
+
 export type PolicyId = 'math' | 'neat' | 'clone' | 'rl' | 'manual';
 
 export type LensMode = 'plain' | 'engineer';
@@ -179,17 +181,23 @@ export interface SimConfig {
   sensorDropoutRate: number;
   latencyTicks: number;
   activePolicies: PolicyId[];
+  /** When true, traffic continuously recycles ahead so the run only ends on crash or manual stop. */
+  endless?: boolean;
 }
 
 export interface SimSnapshot {
   tick: number;
   timeSec: number;
+  seed: number;
   corridorId: CorridorId;
   weather: WeatherId;
   baseMu: number;
+  durationMeters: number;
+  endless: boolean;
   egos: VehicleState[];
   actors: TrafficActor[];
   chaosEventsFired: number;
+  events: SimulationEvent[];
   finished: boolean;
 }
 
@@ -237,30 +245,30 @@ export const POLICY_META: Record<PolicyId, PolicyMeta> = {
   math: {
     id: 'math',
     label: 'Classical Math (A* + IDM)',
-    shortLabel: 'Math A*',
+    shortLabel: 'Math Rules',
     color: '#38bdf8',
-    description: 'Explicit Frenet lattice + IDM/TTC safety shield + Pure Pursuit/Stanley control.',
+    description: 'Explicit multi-lane scoring + IDM car-following + Pure Pursuit steering + TTC safety shield.',
   },
   neat: {
     id: 'neat',
     label: 'Evolved NEAT DAG',
-    shortLabel: 'NEAT DAG',
+    shortLabel: 'NEAT Brain',
     color: '#a78bfa',
-    description: 'Speciated neural graph evolved over 100× fast-forward highway rollouts.',
+    description: 'Acyclic neural graph evolved across fast-forward highway rollouts (no backprop).',
   },
   clone: {
     id: 'clone',
-    label: 'Your AI Twin (Clone)',
+    label: 'Your AI Twin (Clone MLP)',
     shortLabel: 'AI Twin',
     color: '#f4f7fb',
-    description: 'Behavioral Cloning Float32Array MLP trained on your manual drives via Adam + DAgger.',
+    description: 'Float32Array 2-layer neural network trained in Clone Lab via Backprop + Adam + DAgger.',
   },
   rl: {
     id: 'rl',
-    label: 'PPO Policy (WebGPU / JS)',
-    shortLabel: 'PPO RL',
+    label: 'PPO-Style Heuristic (No ONNX Loaded)',
+    shortLabel: 'Risk Heuristic',
     color: '#2dd4bf',
-    description: 'Clipped trust-region actor-critic policy with hybrid TTC safety guard.',
+    description: 'Hand-written risk-aware steering & speed controller — NOT a trained PPO network yet. Upgrades to ONNX PPO when a trained model is placed in public/models/ppo_policy.onnx.',
   },
   manual: {
     id: 'manual',

@@ -1,5 +1,6 @@
 import {
   cloneGenome,
+  compatibilityDistance,
   createInnovationCounter,
   createMinimalGenome,
   crossoverGenomes,
@@ -10,6 +11,7 @@ import {
 } from '../ai/neatEngine.ts';
 import { makeNeatPolicy } from '../ai/starterChampion.ts';
 import { Mulberry32 } from '../core/prng.ts';
+import { CORRIDORS } from '../core/roadSpline.ts';
 import { HighwaySimulation } from '../core/simulation.ts';
 import type { CorridorId, WeatherId } from '../core/types.ts';
 
@@ -20,9 +22,27 @@ interface EvolveRequest {
   popSize: number;
   corridorId: CorridorId;
   weather: WeatherId;
+  dynamicSeed?: boolean;
+}
+
+/** Group population honestly by NEAT compatibility distance threshold. */
+function countSpecies(pop: readonly NeatGenome[], threshold = 1.15): number {
+  const reps: NeatGenome[] = [];
+  for (const g of pop) {
+    let matched = false;
+    for (const r of reps) {
+      if (compatibilityDistance(g, r) < threshold) {
+        matched = true;
+        break;
+      }
+    }
+    if (!matched) reps.push(g);
+  }
+  return Math.max(1, reps.length);
 }
 
 function evaluateGenomeFitness(genome: NeatGenome, seed: number, corridorId: CorridorId, weather: WeatherId): number {
+  const corridor = CORRIDORS[corridorId];
   const sim = new HighwaySimulation(
     {
       seed,
@@ -32,8 +52,8 @@ function evaluateGenomeFitness(genome: NeatGenome, seed: number, corridorId: Cor
       targetSpeedKmh: 72,
       durationMeters: 300,
       trafficCount: 10,
-      laneCount: 3,
-      laneWidth: 3.5,
+      laneCount: corridor.lanes,
+      laneWidth: corridor.laneWidth,
       chaosRate: 0.28,
       sensorNoiseStd: weather === 'fog' ? 0.55 : 0.14,
       sensorDropoutRate: weather === 'fog' ? 0.1 : 0.02,
@@ -66,10 +86,14 @@ self.onmessage = (ev: MessageEvent<EvolveRequest>) => {
     pop.push(g);
   }
 
-  let bestEver: NeatGenome = pop[0];
+  // Save an untrained Generation-0 sample for side-by-side comparison
+  const gen0SampleGenome = cloneGenome(pop[0]);
+  gen0SampleGenome.generation = 0;
+
+  let bestEver: NeatGenome = cloneGenome(pop[0]);
 
   for (let gen = 1; gen <= generations; gen++) {
-    const genSeed = msg.seed + gen * 19;
+    const genSeed = msg.dynamicSeed === false ? msg.seed : msg.seed + gen * 19;
     let sumFit = 0;
     for (const g of pop) {
       g.fitness = evaluateGenomeFitness(g, genSeed, msg.corridorId, msg.weather);
@@ -81,12 +105,22 @@ self.onmessage = (ev: MessageEvent<EvolveRequest>) => {
       bestEver = cloneGenome(pop[0]);
     }
 
+    const meanFitness = Number((sumFit / pop.length).toFixed(2));
+    const speciesCount = countSpecies(pop);
+    const championHiddenNodes = bestEver.nodes.filter((n) => n.kind === 'hidden').length;
+    const championEnabledConns = bestEver.connections.filter((c) => c.enabled).length;
+
     self.postMessage({
       type: 'generation',
       generation: gen,
       totalGenerations: generations,
       bestFitness: pop[0].fitness,
-      avgFitness: Number((sumFit / pop.length).toFixed(2)),
+      meanFitness,
+      avgFitness: meanFitness,
+      speciesCount,
+      championHiddenNodes,
+      championEnabledConns,
+      gen0SampleGenome: gen === 1 ? cloneGenome(gen0SampleGenome) : undefined,
       champion: cloneGenome(bestEver),
     });
 
@@ -108,5 +142,9 @@ self.onmessage = (ev: MessageEvent<EvolveRequest>) => {
     pop = nextPop;
   }
 
-  self.postMessage({ type: 'done', champion: cloneGenome(bestEver) });
+  self.postMessage({
+    type: 'done',
+    champion: cloneGenome(bestEver),
+    gen0SampleGenome: cloneGenome(gen0SampleGenome),
+  });
 };

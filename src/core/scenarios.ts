@@ -1,4 +1,5 @@
-import { getDailyUtcSeed } from './prng.ts';
+import { Mulberry32, getDailyUtcSeed } from './prng.ts';
+import { CORRIDORS } from './roadSpline.ts';
 import type { CorridorId, MissionDef, SimConfig, WeatherId } from './types.ts';
 
 export const WEATHER_META: Record<
@@ -12,7 +13,17 @@ export const WEATHER_META: Record<
 };
 
 /**
- * 10-Mission Campaign ("Certify Unit 404") spanning all 7 Indian corridors (zero Kanpur refs).
+ * Deterministic next-seed generator for Dynamic Traffic mode.
+ * Keeps src/core 100% free of Math.random() so every drive remains replayable via its seed #.
+ */
+export function nextDynamicSeed(previousSeed: number, salt = 1): number {
+  const rng = new Mulberry32((previousSeed >>> 0) ^ Math.imul(salt + 17, 0x9e3779b1));
+  return 100000 + rng.int(0, 899999);
+}
+
+/**
+ * 10-Mission Campaign ("Certify Unit 404") spanning all 7 Indian corridors.
+ * Varied distances from quick 550 m sprints to 1,100 m endurance corridors.
  */
 export const CAMPAIGN_MISSIONS: MissionDef[] = [
   {
@@ -21,16 +32,16 @@ export const CAMPAIGN_MISSIONS: MissionDef[] = [
     title: 'First Merge on Hyderabad ORR',
     corridorId: 'hyderabad-orr',
     weather: 'dry',
-    targetSpeedKmh: 76,
-    durationMeters: 520,
-    trafficCount: 14,
-    chaosRate: 0.1,
+    targetSpeedKmh: 82,
+    durationMeters: 550,
+    trafficCount: 15,
+    chaosRate: 0.12,
     maxJerkTarget: 12,
-    minAvgKmhTarget: 55,
+    minAvgKmhTarget: 58,
     seed: 10401,
     briefing: 'Hold smooth lane pace and clear merging traffic on the sweeping Outer Ring Road.',
     linkedUnit: '/academy/module-1?unit=1.1',
-    hazardTag: 'Merging Traffic',
+    hazardTag: 'Quick Sprint · 550m',
   },
   {
     id: 'm2',
@@ -38,16 +49,16 @@ export const CAMPAIGN_MISSIONS: MissionDef[] = [
     title: 'Chai-Cup Comfort Run',
     corridorId: 'indore-corridor',
     weather: 'dry',
-    targetSpeedKmh: 70,
-    durationMeters: 500,
-    trafficCount: 12,
-    chaosRate: 0.08,
+    targetSpeedKmh: 72,
+    durationMeters: 640,
+    trafficCount: 13,
+    chaosRate: 0.1,
     maxJerkTarget: 7.5,
     minAvgKmhTarget: 52,
     seed: 10402,
     briefing: 'Keep acceleration transitions silky so your passenger chai cup never spills.',
     linkedUnit: '/academy/module-1?unit=1.2',
-    hazardTag: 'Low Jerk Goal',
+    hazardTag: 'Low Jerk · 640m',
   },
   {
     id: 'm3',
@@ -55,16 +66,16 @@ export const CAMPAIGN_MISSIONS: MissionDef[] = [
     title: 'Stalled Truck Braking Test',
     corridorId: 'agra-lucknow',
     weather: 'dry',
-    targetSpeedKmh: 92,
-    durationMeters: 580,
-    trafficCount: 13,
-    chaosRate: 0.25,
+    targetSpeedKmh: 96,
+    durationMeters: 860,
+    trafficCount: 16,
+    chaosRate: 0.28,
     maxJerkTarget: 16,
-    minAvgKmhTarget: 62,
+    minAvgKmhTarget: 64,
     seed: 10403,
     briefing: 'High-speed expressway approach with dead-stopped trucks demanding clean TTC margin.',
     linkedUnit: '/academy/module-1?unit=1.3',
-    hazardTag: 'Stalled Trucks',
+    hazardTag: 'High Speed · 860m',
   },
   {
     id: 'm4',
@@ -73,15 +84,15 @@ export const CAMPAIGN_MISSIONS: MissionDef[] = [
     corridorId: 'mumbai-sea-link',
     weather: 'wet',
     targetSpeedKmh: 68,
-    durationMeters: 560,
-    trafficCount: 14,
-    chaosRate: 0.2,
+    durationMeters: 740,
+    trafficCount: 18,
+    chaosRate: 0.24,
     maxJerkTarget: 14,
     minAvgKmhTarget: 46,
     seed: 10404,
     briefing: 'Stay inside the shrinking Friction Circle along sweeping wet coastal bends.',
     linkedUnit: '/academy/module-1?unit=1.5',
-    hazardTag: 'Wet Grip μ=0.56',
+    hazardTag: 'Wet Grip · 740m',
   },
   {
     id: 'm5',
@@ -90,15 +101,15 @@ export const CAMPAIGN_MISSIONS: MissionDef[] = [
     corridorId: 'bengaluru-orr',
     weather: 'dry',
     targetSpeedKmh: 64,
-    durationMeters: 540,
-    trafficCount: 18,
-    chaosRate: 0.3,
+    durationMeters: 680,
+    trafficCount: 22,
+    chaosRate: 0.32,
     maxJerkTarget: 15,
     minAvgKmhTarget: 42,
     seed: 10405,
     briefing: 'Navigate around tall buses hiding scooters inside pitch-black LiDAR shadow cones.',
     linkedUnit: '/academy/module-2?unit=2.1',
-    hazardTag: 'Occlusion Blind Spot',
+    hazardTag: 'Occlusion · 680m',
   },
   {
     id: 'm6',
@@ -106,16 +117,16 @@ export const CAMPAIGN_MISSIONS: MissionDef[] = [
     title: 'Winter Fog Ghost Filtering',
     corridorId: 'agra-lucknow',
     weather: 'fog',
-    targetSpeedKmh: 72,
-    durationMeters: 580,
-    trafficCount: 15,
-    chaosRate: 0.22,
+    targetSpeedKmh: 76,
+    durationMeters: 920,
+    trafficCount: 20,
+    chaosRate: 0.25,
     maxJerkTarget: 15,
-    minAvgKmhTarget: 46,
+    minAvgKmhTarget: 48,
     seed: 10406,
     briefing: 'Trust Kalman-filtered tracks through 18% sensor dropouts and dense Gaussian jitter.',
     linkedUnit: '/academy/module-2?unit=2.4',
-    hazardTag: 'Fog Dropouts',
+    hazardTag: 'Fog Endurance · 920m',
   },
   {
     id: 'm7',
@@ -123,16 +134,16 @@ export const CAMPAIGN_MISSIONS: MissionDef[] = [
     title: 'Silk Board Phantom Wave',
     corridorId: 'bengaluru-orr',
     weather: 'wet',
-    targetSpeedKmh: 62,
-    durationMeters: 560,
-    trafficCount: 22,
-    chaosRate: 0.35,
+    targetSpeedKmh: 60,
+    durationMeters: 780,
+    trafficCount: 26,
+    chaosRate: 0.36,
     maxJerkTarget: 16,
-    minAvgKmhTarget: 36,
+    minAvgKmhTarget: 35,
     seed: 10407,
     briefing: 'Thread through dense stop-and-go waves without triggering rear-end chain reactions.',
     linkedUnit: '/academy/module-3?unit=3.2',
-    hazardTag: 'Dense IDM Wave',
+    hazardTag: 'Dense Wave · 780m',
   },
   {
     id: 'm8',
@@ -140,16 +151,16 @@ export const CAMPAIGN_MISSIONS: MissionDef[] = [
     title: 'Sector-09 Chicane Lattice',
     corridorId: 'sector-09',
     weather: 'dry',
-    targetSpeedKmh: 68,
-    durationMeters: 600,
-    trafficCount: 16,
-    chaosRate: 0.38,
+    targetSpeedKmh: 70,
+    durationMeters: 840,
+    trafficCount: 20,
+    chaosRate: 0.4,
     maxJerkTarget: 16,
     minAvgKmhTarget: 44,
     seed: 10408,
     briefing: 'Beat the tight proving loop using decisive Frenet lane changes and apex tracking.',
     linkedUnit: '/academy/module-3?unit=3.6',
-    hazardTag: 'Tight Chicane',
+    hazardTag: 'Tight Chicane · 840m',
   },
   {
     id: 'm9',
@@ -158,15 +169,15 @@ export const CAMPAIGN_MISSIONS: MissionDef[] = [
     corridorId: 'mumbai-sea-link',
     weather: 'monsoon',
     targetSpeedKmh: 60,
-    durationMeters: 600,
-    trafficCount: 18,
-    chaosRate: 0.45,
+    durationMeters: 960,
+    trafficCount: 24,
+    chaosRate: 0.46,
     maxJerkTarget: 17,
     minAvgKmhTarget: 36,
     seed: 10409,
     briefing: 'Survive standing puddles (μ=0.38), wiper blur, and sudden auto-rickshaw cut-ins.',
     linkedUnit: '/academy/module-5?unit=5.4',
-    hazardTag: 'Hydroplane Puddles',
+    hazardTag: 'Monsoon · 960m',
   },
   {
     id: 'm10',
@@ -174,40 +185,49 @@ export const CAMPAIGN_MISSIONS: MissionDef[] = [
     title: 'NH-909 Certification Final',
     corridorId: 'nh-909',
     weather: 'monsoon',
-    targetSpeedKmh: 76,
-    durationMeters: 680,
-    trafficCount: 22,
-    chaosRate: 0.55,
+    targetSpeedKmh: 78,
+    durationMeters: 1100,
+    trafficCount: 30,
+    chaosRate: 0.56,
     maxJerkTarget: 18,
     minAvgKmhTarget: 44,
     seed: 10410,
-    briefing: 'The Chief Autonomy exam: stalled trucks, auto cut-ins, wrong-way scooters & rain.',
+    briefing: 'The Chief Autonomy endurance run: stalled trucks, auto cut-ins, wrong-way scooters & rain.',
     linkedUnit: '/academy/module-5?unit=5.7',
-    hazardTag: 'Full Indian Chaos',
+    hazardTag: 'Endurance · 1100m',
   },
 ];
 
-export function buildMissionConfig(mission: MissionDef, policies: SimConfig['activePolicies']): SimConfig {
+export function buildMissionConfig(
+  mission: MissionDef,
+  policies: SimConfig['activePolicies'],
+  overrides?: { seed?: number; endless?: boolean }
+): SimConfig {
   const wm = WEATHER_META[mission.weather];
+  const corridor = CORRIDORS[mission.corridorId];
   return {
-    seed: mission.seed,
+    seed: overrides?.seed ?? mission.seed,
     corridorId: mission.corridorId,
     weather: mission.weather,
     mode: 'campaign',
     targetSpeedKmh: mission.targetSpeedKmh,
     durationMeters: mission.durationMeters,
     trafficCount: mission.trafficCount,
-    laneCount: 4,
-    laneWidth: 3.5,
+    laneCount: corridor.lanes,
+    laneWidth: corridor.laneWidth,
     chaosRate: mission.chaosRate,
     sensorNoiseStd: wm.noiseStd,
     sensorDropoutRate: wm.dropout,
     latencyTicks: mission.weather === 'fog' ? 9 : 4,
     activePolicies: policies,
+    endless: Boolean(overrides?.endless),
   };
 }
 
-export function buildDailyConfig(policies: SimConfig['activePolicies'], date: Date = new Date()): {
+export function buildDailyConfig(
+  policies: SimConfig['activePolicies'],
+  date: Date = new Date()
+): {
   config: SimConfig;
   dateKey: string;
 } {
@@ -225,6 +245,7 @@ export function buildDailyConfig(policies: SimConfig['activePolicies'], date: Da
   const corridorId = corridors[seed % corridors.length];
   const weather = weathers[(seed >>> 4) % weathers.length];
   const wm = WEATHER_META[weather];
+  const corridor = CORRIDORS[corridorId];
   return {
     dateKey,
     config: {
@@ -233,15 +254,16 @@ export function buildDailyConfig(policies: SimConfig['activePolicies'], date: Da
       weather,
       mode: 'daily',
       targetSpeedKmh: 66 + (seed % 20),
-      durationMeters: 580,
-      trafficCount: 14 + (seed % 10),
-      laneCount: 4,
-      laneWidth: 3.5,
+      durationMeters: 720 + (seed % 5) * 80,
+      trafficCount: 16 + (seed % 12),
+      laneCount: corridor.lanes,
+      laneWidth: corridor.laneWidth,
       chaosRate: 0.25 + ((seed % 30) / 100),
       sensorNoiseStd: wm.noiseStd,
       sensorDropoutRate: wm.dropout,
       latencyTicks: weather === 'fog' ? 8 : 4,
       activePolicies: policies,
+      endless: false,
     },
   };
 }

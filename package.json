@@ -13,8 +13,9 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@types/katex": "^0.16.8",
+    "katex": "^0.19.5",
     "lucide-react": "^0.511.0",
-    "pixi.js": "^8.9.2",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "react-router-dom": "^7.6.0",

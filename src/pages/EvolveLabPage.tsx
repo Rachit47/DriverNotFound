@@ -1,92 +1,235 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { GitBranch, Play, ArrowRight } from 'lucide-react';
-import type { NeatGenome } from '../ai/neatEngine.ts';
-import { STARTER_NEAT_CHAMPION } from '../ai/starterChampion.ts';
+import {
+  GitBranch,
+  Play,
+  ArrowRight,
+  ChevronDown,
+  Shuffle,
+  Lock,
+  AlertTriangle,
+  BarChart3,
+} from 'lucide-react';
+import {
+  createInnovationCounter,
+  createMinimalGenome,
+  mutateWeights,
+  type NeatConnection,
+  type NeatGenome,
+} from '../ai/neatEngine.ts';
+import { makeNeatPolicy, STARTER_NEAT_CHAMPION } from '../ai/starterChampion.ts';
+import { MiniTestTrack } from '../components/MiniTestTrack.tsx';
 import { TopBar } from '../components/TopBar.tsx';
 import { TermBadge } from '../components/TermRefresherModal.tsx';
+import { Mulberry32 } from '../core/prng.ts';
+import { CORRIDOR_LIST } from '../core/roadSpline.ts';
+import { nextDynamicSeed } from '../core/scenarios.ts';
+import type { CorridorId, WeatherId } from '../core/types.ts';
 import { useAppStore } from '../store/useAppStore.ts';
+import { useDocumentTitle } from '../hooks/useDocumentTitle.ts';
 import { audioEngine } from '../audio/audioEngine.ts';
 
-function GenomeSvg({ genome }: { genome: NeatGenome }) {
-  const byLayer = (l: number) => genome.nodes.filter((n) => (l === 0 ? n.kind === 'input' : l === 2 ? n.kind === 'output' : n.kind === 'hidden'));
-  const ins = byLayer(0);
-  const hids = byLayer(1);
-  const outs = byLayer(2);
+const INPUT_LABELS = ['Far L', 'Near L', 'Centre', 'Near R', 'Far R', 'Speed', 'Offset', 'Yaw', 'Grip'];
+const OUTPUT_LABELS = ['Steer', 'Pedal'];
+
+function makeDefaultGen0(): NeatGenome {
+  const rng = new Mulberry32(40488);
+  const counter = createInnovationCounter();
+  const g = createMinimalGenome(9, 2, rng, counter, 'gen0-default');
+  mutateWeights(g, rng, 0.9, 0.55);
+  g.generation = 0;
+  return g;
+}
+
+const EVOLUTION_GLOSSARY = [
+  { term: 'Population', plain: 'A group of tiny driving brains tested together each round.' },
+  { term: 'Generation', plain: 'One full round of driving tests, keeping the best brains and mutating copies.' },
+  { term: 'Genome', plain: 'The wiring blueprint (nodes and weighted connections) for one car brain.' },
+  { term: 'Mutation', plain: 'A tiny random tweak to a wire weight, or adding a brand-new wire or neuron.' },
+  { term: 'Species', plain: 'Brains grouped by similar wiring so brand-new experiments get a fair chance.' },
+  { term: 'Fitness', plain: 'Scorecard rewarding distance + clean driving minus a heavy crash penalty.' },
+];
+
+function AnnotatedGenomeSvg({ genome }: { genome: NeatGenome }) {
+  const [selectedConn, setSelectedConn] = useState<NeatConnection | null>(null);
+
+  const ins = genome.nodes.filter((n) => n.kind === 'input');
+  const hids = genome.nodes.filter((n) => n.kind === 'hidden');
+  const outs = genome.nodes.filter((n) => n.kind === 'output');
 
   const pos = new Map<number, { x: number; y: number }>();
-  ins.forEach((n, i) => pos.set(n.id, { x: 48, y: 20 + ((i + 0.5) / Math.max(1, ins.length)) * 180 }));
-  hids.forEach((n, i) => pos.set(n.id, { x: 200, y: 24 + ((i + 0.5) / Math.max(1, hids.length)) * 172 }));
-  outs.forEach((n, i) => pos.set(n.id, { x: 352, y: 55 + ((i + 0.5) / Math.max(1, outs.length)) * 110 }));
+  ins.forEach((n, i) => pos.set(n.id, { x: 76, y: 18 + ((i + 0.5) / Math.max(1, ins.length)) * 214 }));
+  hids.forEach((n, i) => pos.set(n.id, { x: 240, y: 26 + ((i + 0.5) / Math.max(1, hids.length)) * 198 }));
+  outs.forEach((n, i) => pos.set(n.id, { x: 400, y: 60 + ((i + 0.5) / Math.max(1, outs.length)) * 130 }));
+
+  const nodeLabel = (id: number, kind: string) => {
+    if (kind === 'input') return INPUT_LABELS[id] ?? `In ${id}`;
+    if (kind === 'output') return OUTPUT_LABELS[id - genome.inputCount] ?? `Out ${id}`;
+    return `H${id}`;
+  };
 
   return (
-    <svg viewBox="0 0 400 220" className="w-full h-[220px]">
-      {genome.connections
-        .filter((c) => c.enabled)
-        .map((c) => {
-          const a = pos.get(c.from);
-          const b = pos.get(c.to);
-          if (!a || !b) return null;
+    <div className="flex flex-col gap-2">
+      <svg viewBox="0 0 476 250" className="w-full h-auto block bg-[#090d13] border border-[rgba(180,194,214,0.16)] rounded-[6px]" role="img" aria-label="Annotated NEAT neural genome graph">
+        {genome.connections
+          .filter((c) => c.enabled)
+          .map((c) => {
+            const a = pos.get(c.from);
+            const b = pos.get(c.to);
+            if (!a || !b) return null;
+            const isSel = selectedConn?.innovation === c.innovation;
+            const col = c.weight >= 0 ? '#34d399' : '#f43f5e';
+            return (
+              <g key={c.innovation} className="cursor-pointer" onMouseEnter={() => setSelectedConn(c)} onClick={() => setSelectedConn(c)}>
+                <line
+                  x1={a.x}
+                  y1={a.y}
+                  x2={b.x}
+                  y2={b.y}
+                  stroke={col}
+                  strokeOpacity={isSel ? 1 : 0.48}
+                  strokeWidth={isSel ? 3.8 : Math.min(3.2, Math.max(1.0, Math.abs(c.weight) * 1.5))}
+                />
+                {/* Subtle animated signal pulse flowing left -> right */}
+                <line
+                  x1={a.x}
+                  y1={a.y}
+                  x2={b.x}
+                  y2={b.y}
+                  stroke="#f2f4f8"
+                  strokeOpacity={isSel ? 0.85 : 0.25}
+                  strokeWidth={1.2}
+                  className="anim-dash-flow"
+                />
+              </g>
+            );
+          })}
+
+        {genome.nodes.map((n) => {
+          const p = pos.get(n.id);
+          if (!p) return null;
+          const col = n.kind === 'input' ? '#38bdf8' : n.kind === 'output' ? '#34d399' : '#a78bfa';
           return (
-            <line
-              key={c.innovation}
-              x1={a.x}
-              y1={a.y}
-              x2={b.x}
-              y2={b.y}
-              stroke={c.weight >= 0 ? 'rgba(52,211,153,0.58)' : 'rgba(244,63,94,0.55)'}
-              strokeWidth={Math.min(3.5, Math.max(0.8, Math.abs(c.weight) * 1.6))}
-            />
+            <g key={n.id}>
+              <circle cx={p.x} cy={p.y} r={n.kind === 'hidden' ? 9 : 7} fill="#090d13" stroke={col} strokeWidth={2.2} />
+              {n.kind === 'input' && (
+                <text x={p.x - 13} y={p.y + 4} textAnchor="end" fill="#b6c2d4" fontSize="10" fontFamily="JetBrains Mono, monospace">
+                  {nodeLabel(n.id, n.kind)}
+                </text>
+              )}
+              {n.kind === 'output' && (
+                <text x={p.x + 14} y={p.y + 4} textAnchor="start" fill="#f2f4f8" fontSize="11.5" fontWeight="600" fontFamily="Inter, sans-serif">
+                  {nodeLabel(n.id, n.kind)}
+                </text>
+              )}
+              {n.kind === 'hidden' && (
+                <text x={p.x} y={p.y + 3} textAnchor="middle" fill="#e9d5ff" fontSize="8.5" fontFamily="JetBrains Mono, monospace">
+                  {nodeLabel(n.id, n.kind)}
+                </text>
+              )}
+            </g>
           );
         })}
-      {genome.nodes.map((n) => {
-        const p = pos.get(n.id);
-        if (!p) return null;
-        const col = n.kind === 'input' ? '#38bdf8' : n.kind === 'output' ? '#34d399' : '#a78bfa';
-        return (
-          <g key={n.id}>
-            <circle cx={p.x} cy={p.y} r={n.kind === 'hidden' ? 8 : 6.5} fill="#070b12" stroke={col} strokeWidth={2} />
-          </g>
-        );
-      })}
-    </svg>
+      </svg>
+
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] bg-[#090d13] border border-[rgba(180,194,214,0.14)] rounded-[5px] px-3 py-2">
+        <div className="flex items-center gap-3 text-[11.5px]">
+          <span className="text-[#34d399]">● Positive Push</span>
+          <span className="text-[#fda4af]">● Negative Pull</span>
+        </div>
+        {selectedConn ? (
+          <span className="font-mono-tab text-[11px] text-[#f2f4f8]">
+            Inn #{selectedConn.innovation}: {nodeLabel(selectedConn.from, genome.nodes.find((x) => x.id === selectedConn.from)?.kind ?? 'input')} →{' '}
+            {nodeLabel(selectedConn.to, genome.nodes.find((x) => x.id === selectedConn.to)?.kind ?? 'output')}{' '}
+            ({selectedConn.weight >= 0 ? 'pushes +' : 'pulls '}
+            {selectedConn.weight.toFixed(2)})
+          </span>
+        ) : (
+          <span className="text-[#8e9cb2]">Tap or hover any wire to inspect its weight</span>
+        )}
+      </div>
+    </div>
   );
 }
 
+interface GenPoint {
+  gen: number;
+  best: number;
+  mean: number;
+  species: number;
+  hiddenNodes: number;
+  enabledConns: number;
+}
+
 export function EvolveLabPage() {
+  useDocumentTitle('Evolution Lab — DriverNotFound');
   const savedChamp = useAppStore((s) => s.neatChampion);
   const setNeatChampion = useAppStore((s) => s.setNeatChampion);
 
+  const [guideOpen, setGuideOpen] = useState(true);
   const [generations, setGenerations] = useState(14);
   const [popSize, setPopSize] = useState(18);
+  const [corridorId, setCorridorId] = useState<CorridorId>('sector-09');
+  const [weather, setWeather] = useState<WeatherId>('dry');
+  const [dynamicSeed, setDynamicSeed] = useState(true);
+  const [seed, setSeed] = useState(40488);
+
   const [running, setRunning] = useState(false);
-  const [history, setHistory] = useState<{ gen: number; best: number; avg: number }[]>([]);
+  const [workerError, setWorkerError] = useState('');
+  const [history, setHistory] = useState<GenPoint[]>([]);
   const [champion, setChampion] = useState<NeatGenome>(savedChamp ?? STARTER_NEAT_CHAMPION);
+  const [gen0Genome, setGen0Genome] = useState<NeatGenome>(() => makeDefaultGen0());
+  const [watchTarget, setWatchTarget] = useState<'gen0' | 'champ'>('champ');
   const workerRef = useRef<Worker | null>(null);
+  const saltRef = useRef(1);
 
   useEffect(() => () => workerRef.current?.terminate(), []);
 
   const startEvolution = () => {
     audioEngine.unlock();
     audioEngine.playClick();
+    setWorkerError('');
     workerRef.current?.terminate();
     const w = new Worker(new URL('../workers/evolution.worker.ts', import.meta.url), { type: 'module' });
     workerRef.current = w;
     setRunning(true);
     setHistory([]);
 
+    w.onerror = (err) => {
+      setRunning(false);
+      setWorkerError(err.message || 'Evolution worker failed unexpectedly. Please try again.');
+      w.terminate();
+    };
+
     w.onmessage = (ev: MessageEvent) => {
       const msg = ev.data as {
         type: string;
         generation?: number;
         bestFitness?: number;
+        meanFitness?: number;
         avgFitness?: number;
+        speciesCount?: number;
+        championHiddenNodes?: number;
+        championEnabledConns?: number;
+        gen0SampleGenome?: NeatGenome;
         champion?: NeatGenome;
       };
       if (msg.type === 'generation' && msg.generation && msg.champion) {
-        setHistory((h) => [...h, { gen: msg.generation!, best: msg.bestFitness ?? 0, avg: msg.avgFitness ?? 0 }]);
+        if (msg.gen0SampleGenome) setGen0Genome(msg.gen0SampleGenome);
+        setHistory((h) => [
+          ...h,
+          {
+            gen: msg.generation!,
+            best: msg.bestFitness ?? 0,
+            mean: msg.meanFitness ?? msg.avgFitness ?? 0,
+            species: msg.speciesCount ?? 1,
+            hiddenNodes: msg.championHiddenNodes ?? 0,
+            enabledConns: msg.championEnabledConns ?? 0,
+          },
+        ]);
         setChampion(msg.champion);
       } else if (msg.type === 'done' && msg.champion) {
+        if (msg.gen0SampleGenome) setGen0Genome(msg.gen0SampleGenome);
         setChampion(msg.champion);
         setNeatChampion(msg.champion);
         setRunning(false);
@@ -97,120 +240,297 @@ export function EvolveLabPage() {
 
     w.postMessage({
       type: 'start',
-      seed: 40488,
+      seed,
       generations,
       popSize,
-      corridorId: 'sector-09',
-      weather: 'dry',
+      corridorId,
+      weather,
+      dynamicSeed,
     });
   };
 
-  const maxFit = Math.max(200, ...history.map((h) => h.best));
+  const gen0Policy = useMemo(() => makeNeatPolicy(gen0Genome), [gen0Genome]);
+  const champPolicy = useMemo(() => makeNeatPolicy(champion), [champion]);
+
+  const maxFit = Math.max(220, ...history.map((h) => h.best));
+  const minFit = Math.min(0, ...history.map((h) => h.mean));
+  const fitSpan = Math.max(100, maxFit - minFit);
+  const lastGen = history[history.length - 1];
 
   return (
-    <div className="min-h-screen bg-[#05080d] grid-bg text-[#eef3fa]">
-      <TopBar subtitle="NEAT Evolution Lab · Speciated DAG Worker" />
-      <main className="max-w-[1100px] mx-auto px-4 py-8 flex flex-col gap-6">
+    <div className="min-h-screen grid-bg text-[#f2f4f8]">
+      <TopBar subtitle="NEAT Evolution Lab · Speciated DAG Arena" />
+      <main className="max-w-[1140px] mx-auto px-4 sm:px-6 py-7 flex flex-col gap-6">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <div className="font-mono-tab text-[10px] text-[#a78bfa] uppercase tracking-[0.1em] flex items-center gap-1.5 mb-2">
-              <GitBranch className="w-3.5 h-3.5" /> Acyclic Graph NeuroEvolution <TermBadge termId="neat" />
+            <div className="font-mono-tab text-[10.5px] text-[#c4b5fd] uppercase tracking-[0.09em] flex items-center gap-1.5 mb-2">
+              <GitBranch className="w-3.5 h-3.5" /> Acyclic Neuroevolution (No Backprop) <TermBadge termId="neat" />
             </div>
-            <h1 className="font-display text-[30px] font-bold tracking-[-0.02em] m-0">
-              Speciated DAG NEAT Arena (100× Fast-Forward)
+            <h1 className="font-display text-[28px] sm:text-[34px] font-bold tracking-[-0.025em] m-0">
+              Evolve a Driving Brain (NEAT Lab)
             </h1>
-            <p className="text-[#9fb0c7] text-[14px] max-w-[60ch] mt-1.5 mb-0">
-              Runs deterministic highway rollouts off the main thread inside a Web Worker. Every new wire passes strict DFS acyclicity verification.
+            <p className="prose-workshop max-w-[62ch] mt-1.5 mb-0">
+              Instead of copying examples, NEAT evolves neural wiring through trial and survival across deterministic highway rollouts — every new connection guarded against cycles.
             </p>
           </div>
-          <Link to="/play?mode=battle&focus=neat" className="dnf-btn dnf-btn-violet">
-            Race Champion in /play <ArrowRight className="w-3.5 h-3.5" />
+          <Link to="/exam" className="dnf-btn dnf-btn-warm">
+            <BarChart3 className="w-4 h-4" /> Test Champion in 100-Road Exam →
           </Link>
         </div>
 
-        <div className="grid md:grid-cols-2 gap-4">
-          <div className="reticle p-4 flex flex-col gap-4">
-            <div className="font-mono-tab text-[10.5px] text-[#a78bfa] uppercase font-bold">
-              Worker Controls
+        {/* Collapsible Plain-English Guided Walkthrough */}
+        <div className="workshop-card overflow-hidden">
+          <button
+            type="button"
+            onClick={() => setGuideOpen((v) => !v)}
+            className="w-full flex items-center justify-between px-4 py-3 bg-transparent border-0 text-[#f2f4f8] text-[14px] font-semibold cursor-pointer"
+          >
+            <span>Plain-English Walkthrough: 6 Evolution Ideas Before You Press Start</span>
+            <ChevronDown className={`w-4 h-4 text-[#8e9cb2] transition-transform duration-200 ${guideOpen ? 'rotate-180' : ''}`} />
+          </button>
+          <div className="dnf-accordion" data-open={guideOpen ? 'true' : 'false'}>
+            <div>
+              <div className="px-4 pb-4 grid sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                {EVOLUTION_GLOSSARY.map((g) => (
+                  <div key={g.term} className="bg-[#090d13] border border-[rgba(180,194,214,0.12)] rounded-[6px] p-3">
+                    <div className="font-mono-tab text-[11px] font-bold text-[#c4b5fd] mb-1">{g.term}</div>
+                    <p className="text-[13px] text-[#b6c2d4] m-0 leading-snug">{g.plain}</p>
+                  </div>
+                ))}
+              </div>
             </div>
-            <label className="block">
-              <div className="flex justify-between font-mono-tab text-[10.5px] text-[#9fb0c7]">
-                <span>Generations</span>
-                <strong className="text-[#eef3fa]">{generations}</strong>
-              </div>
-              <input type="range" className="dnf-dial" min={5} max={40} step={1} value={generations} onChange={(e) => setGenerations(Number(e.target.value))} />
-            </label>
-            <label className="block">
-              <div className="flex justify-between font-mono-tab text-[10.5px] text-[#9fb0c7]">
-                <span>Population Size</span>
-                <strong className="text-[#eef3fa]">{popSize}</strong>
-              </div>
-              <input type="range" className="dnf-dial" min={10} max={32} step={2} value={popSize} onChange={(e) => setPopSize(Number(e.target.value))} />
-            </label>
-            <button type="button" onClick={startEvolution} disabled={running} className="dnf-btn dnf-btn-violet">
-              <Play className="w-4 h-4 fill-current" />
-              {running ? `Evolving Gen ${history.length}/${generations}...` : 'Evolve New NEAT Champion'}
-            </button>
+          </div>
+        </div>
 
-            <div className="bg-[#070b12] border border-[rgba(148,163,184,0.16)] rounded-[2px] p-3 h-[180px]">
-              <svg viewBox="0 0 380 140" className="w-full h-full">
-                <line x1="20" y1="126" x2="370" y2="126" stroke="rgba(148,163,184,0.28)" />
-                {history.length > 1 && (
+        <div className="grid lg:grid-cols-2 gap-4">
+          {/* Controls + Fitness Chart */}
+          <div className="reticle p-4 flex flex-col gap-4">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <span className="font-mono-tab text-[10.5px] text-[#c4b5fd] uppercase font-bold">
+                Evolution Training Arena
+              </span>
+              <span className="font-mono-tab text-[10.5px] text-[#8e9cb2]">
+                Seed #{seed}
+              </span>
+            </div>
+
+            <div className="grid sm:grid-cols-2 gap-2.5">
+              <label className="block text-[12px] text-[#b6c2d4]">
+                <span className="block mb-1">Training Corridor</span>
+                <select
+                  value={corridorId}
+                  onChange={(e) => setCorridorId(e.target.value as CorridorId)}
+                  className="w-full px-2.5 py-2 bg-[#090d13] border border-[rgba(180,194,214,0.22)] rounded-[5px] text-[13px] text-[#f2f4f8]"
+                >
+                  {CORRIDOR_LIST.map((c) => (
+                    <option key={c.id} value={c.id}>{c.name}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="block text-[12px] text-[#b6c2d4]">
+                <span className="block mb-1">Weather</span>
+                <select
+                  value={weather}
+                  onChange={(e) => setWeather(e.target.value as WeatherId)}
+                  className="w-full px-2.5 py-2 bg-[#090d13] border border-[rgba(180,194,214,0.22)] rounded-[5px] text-[13px] text-[#f2f4f8]"
+                >
+                  <option value="dry">Dry Clear</option>
+                  <option value="wet">Wet Asphalt</option>
+                  <option value="fog">Winter Fog</option>
+                  <option value="monsoon">Heavy Monsoon</option>
+                </select>
+              </label>
+            </div>
+
+            <div className="grid sm:grid-cols-2 gap-3">
+              <label className="block">
+                <div className="flex justify-between text-[12.5px] text-[#b6c2d4]">
+                  <span>Generations</span>
+                  <strong className="font-mono-tab text-[#f2f4f8]">{generations}</strong>
+                </div>
+                <input type="range" className="dnf-dial" min={5} max={40} step={1} value={generations} onChange={(e) => setGenerations(Number(e.target.value))} />
+              </label>
+              <label className="block">
+                <div className="flex justify-between text-[12.5px] text-[#b6c2d4]">
+                  <span>Population Size</span>
+                  <strong className="font-mono-tab text-[#f2f4f8]">{popSize}</strong>
+                </div>
+                <input type="range" className="dnf-dial" min={10} max={32} step={2} value={popSize} onChange={(e) => setPopSize(Number(e.target.value))} />
+              </label>
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  const next = !dynamicSeed;
+                  setDynamicSeed(next);
+                  if (next) {
+                    saltRef.current += 1;
+                    setSeed(nextDynamicSeed(seed, saltRef.current));
+                  }
+                }}
+                className={`dnf-btn flex-1 ${dynamicSeed ? 'dnf-btn-cyan' : ''}`}
+              >
+                {dynamicSeed ? <Shuffle className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
+                {dynamicSeed ? 'Dynamic Traffic per Gen' : 'Fixed Seed'}
+              </button>
+              <button type="button" onClick={startEvolution} disabled={running} className="dnf-btn dnf-btn-violet flex-1">
+                <Play className="w-4 h-4 fill-current" />
+                {running ? `Gen ${history.length}/${generations}...` : 'Evolve New Champion'}
+              </button>
+            </div>
+
+            {workerError && (
+              <div className="bg-[#f43f5e]/12 border border-[#f43f5e]/45 text-[#fecdd3] text-[12.5px] p-3 rounded-[6px] flex items-start gap-2">
+                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                <div>{workerError}</div>
+              </div>
+            )}
+
+            {/* Fitness Chart */}
+            <div className="bg-[#090d13] border border-[rgba(180,194,214,0.16)] rounded-[6px] p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] mb-1.5">
+                <span className="font-mono-tab uppercase text-[#8e9cb2]">Fitness = Distance + Clean − Crash</span>
+                <div className="flex items-center gap-3">
+                  <span className="text-[#c4b5fd]">— Best</span>
+                  <span className="text-[#7dd3fc]">-- Mean</span>
+                </div>
+              </div>
+              <svg viewBox="0 0 400 155" className="w-full h-auto block" role="img" aria-label="Best and average fitness over generations">
+                <line x1="36" y1="128" x2="388" y2="128" stroke="rgba(180,194,214,0.28)" />
+                <line x1="36" y1="12" x2="36" y2="128" stroke="rgba(180,194,214,0.28)" />
+                <text x="31" y="18" textAnchor="end" fill="#8e9cb2" fontSize="9.5" fontFamily="JetBrains Mono, monospace">
+                  {Math.round(maxFit)}
+                </text>
+                <text x="31" y="128" textAnchor="end" fill="#8e9cb2" fontSize="9.5" fontFamily="JetBrains Mono, monospace">
+                  {Math.round(minFit)}
+                </text>
+                <text x="212" y="146" textAnchor="middle" fill="#8e9cb2" fontSize="9.5" fontFamily="Inter, sans-serif">
+                  Generation (1 → {generations})
+                </text>
+                {history.length > 1 ? (
                   <>
                     <polyline
                       fill="none"
                       stroke="#a78bfa"
                       strokeWidth="2.5"
                       points={history
-                        .map((h, i) => `${20 + (i / Math.max(1, history.length - 1)) * 348},${124 - (Math.max(0, h.best) / maxFit) * 108}`)
+                        .map((h, i) => `${36 + (i / Math.max(1, history.length - 1)) * 350},${126 - ((h.best - minFit) / fitSpan) * 110}`)
                         .join(' ')}
                     />
                     <polyline
                       fill="none"
                       stroke="#38bdf8"
-                      strokeWidth="1.5"
+                      strokeWidth="1.8"
                       strokeDasharray="4 4"
                       points={history
-                        .map((h, i) => `${20 + (i / Math.max(1, history.length - 1)) * 348},${124 - (Math.max(0, h.avg) / maxFit) * 108}`)
+                        .map((h, i) => `${36 + (i / Math.max(1, history.length - 1)) * 350},${126 - ((h.mean - minFit) / fitSpan) * 110}`)
                         .join(' ')}
                     />
                   </>
-                )}
-                {history.length === 0 && (
-                  <text x="190" y="74" fill="#64748b" fontSize="10.5" fontFamily="monospace" textAnchor="middle">
-                    Purple = Best Fitness · Cyan = Population Avg
+                ) : (
+                  <text x="212" y="72" fill="#8e9cb2" fontSize="11" fontFamily="Inter, sans-serif" textAnchor="middle">
+                    Press &quot;Evolve New Champion&quot; to watch fitness climb
                   </text>
                 )}
               </svg>
             </div>
           </div>
 
+          {/* Interactive Annotated Genome */}
           <div className="reticle p-4 flex flex-col gap-3">
             <div className="flex items-center justify-between font-mono-tab text-[10.5px] uppercase">
-              <span className="text-[#34d399] font-bold">Live Champion Topology</span>
-              <span className="text-[#9fb0c7]">Gen {champion.generation} · Fit {champion.fitness.toFixed(1)}</span>
+              <span className="text-[#4ade80] font-bold">Interactive Champion Genome</span>
+              <span className="text-[#b6c2d4]">Gen {champion.generation} · Fit {champion.fitness.toFixed(1)}</span>
             </div>
-            <div className="bg-[#070b12] border border-[rgba(148,163,184,0.16)] rounded-[2px] p-2">
-              <GenomeSvg genome={champion} />
-            </div>
-            <div className="grid grid-cols-3 gap-2 font-mono-tab">
-              <div className="bg-[#070b12] border border-[rgba(148,163,184,0.14)] p-2.5 rounded-[2px]">
-                <div className="text-[9px] text-[#64748b] uppercase">Nodes</div>
-                <div className="text-[14px] font-bold text-[#a78bfa]">{champion.nodes.length}</div>
+
+            <AnnotatedGenomeSvg genome={champion} />
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono-tab">
+              <div className="bg-[#090d13] border border-[rgba(180,194,214,0.14)] p-2.5 rounded-[5px]">
+                <div className="text-[10px] text-[#8e9cb2] uppercase">Hidden</div>
+                <div className="text-[14.5px] font-bold text-[#c4b5fd]">
+                  {champion.nodes.filter((n) => n.kind === 'hidden').length}
+                </div>
               </div>
-              <div className="bg-[#070b12] border border-[rgba(148,163,184,0.14)] p-2.5 rounded-[2px]">
-                <div className="text-[9px] text-[#64748b] uppercase">Active Wires</div>
-                <div className="text-[14px] font-bold text-[#34d399]">
+              <div className="bg-[#090d13] border border-[rgba(180,194,214,0.14)] p-2.5 rounded-[5px]">
+                <div className="text-[10px] text-[#8e9cb2] uppercase">Wires</div>
+                <div className="text-[14.5px] font-bold text-[#4ade80]">
                   {champion.connections.filter((c) => c.enabled).length}
                 </div>
               </div>
-              <div className="bg-[#070b12] border border-[rgba(148,163,184,0.14)] p-2.5 rounded-[2px]">
-                <div className="text-[9px] text-[#64748b] uppercase">DFS Cycles</div>
-                <div className="text-[14px] font-bold text-[#34d399]">0 ✓</div>
+              <div className="bg-[#090d13] border border-[rgba(180,194,214,0.14)] p-2.5 rounded-[5px]">
+                <div className="text-[10px] text-[#8e9cb2] uppercase">Species</div>
+                <div className="text-[14.5px] font-bold text-[#7dd3fc]">
+                  {lastGen ? lastGen.species : '—'}
+                </div>
+              </div>
+              <div className="bg-[#090d13] border border-[rgba(180,194,214,0.14)] p-2.5 rounded-[5px]">
+                <div className="text-[10px] text-[#8e9cb2] uppercase">Cycles</div>
+                <div className="text-[14.5px] font-bold text-[#4ade80]">0 ✓</div>
               </div>
             </div>
           </div>
         </div>
+
+        {/* Live Gen-0 vs Evolved Champion Mini-Track */}
+        <section className="flex flex-col gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="font-display text-[21px] font-bold m-0">
+                Compare Gen 0 (Untrained) vs. Evolved Champion Live
+              </h2>
+              <p className="text-[13px] text-[#b6c2d4] m-0 mt-0.5">
+                Watch both brains drive the exact same real physics road.
+              </p>
+            </div>
+            <div className="dnf-seg">
+              <button
+                type="button"
+                onClick={() => setWatchTarget('gen0')}
+                className={`dnf-seg-btn ${watchTarget === 'gen0' ? 'active' : ''}`}
+              >
+                Watch Gen 0 (Untrained)
+              </button>
+              <button
+                type="button"
+                onClick={() => setWatchTarget('champ')}
+                className={`dnf-seg-btn ${watchTarget === 'champ' ? 'active' : ''}`}
+              >
+                Watch Evolved Champion
+              </button>
+            </div>
+          </div>
+
+          <MiniTestTrack
+            policyId="neat"
+            policyFn={watchTarget === 'gen0' ? gen0Policy : champPolicy}
+            corridorId={corridorId}
+            weather={weather}
+            label={
+              watchTarget === 'gen0'
+                ? 'Generation 0 (Random Untrained Wiring)'
+                : `Evolved Champion (Gen ${champion.generation})`
+            }
+            accentColor={watchTarget === 'gen0' ? '#f59e0b' : '#a78bfa'}
+            resetKey={`${watchTarget}-${champion.generation}-${champion.id}`}
+          />
+
+          <div className="bg-[#090d13] border border-[#d98a4a]/35 rounded-[8px] p-4 flex flex-wrap items-center justify-between gap-3">
+            <p className="text-[13.5px] text-[#dbe6f5] m-0 flex-1 min-w-[240px]">
+              <strong className="text-[#f5b982]">Honesty check:</strong> Surviving one corridor shows progress, not full mastery — test your Champion on 100 unseen roads in the Exam!
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <Link to="/play?mode=battle&focus=neat" className="dnf-btn dnf-btn-violet">
+                Race in Proving Ground
+              </Link>
+              <Link to="/exam" className="dnf-btn dnf-btn-warm">
+                Test Champion in 100-Road Exam <ArrowRight className="w-4 h-4" />
+              </Link>
+            </div>
+          </div>
+        </section>
       </main>
     </div>
   );

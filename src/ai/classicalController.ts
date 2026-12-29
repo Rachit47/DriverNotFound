@@ -3,6 +3,7 @@ import { getLaneCenters, getRoadHalfWidth, sampleRoad } from '../core/roadSpline
 import type { PolicyDecisionFn } from '../core/simulation.ts';
 import { computeIdmAccel } from '../core/trafficIdmMobil.ts';
 import type { SimConfig, TrafficActor, VehicleState } from '../core/types.ts';
+import { computePerturbationSaliency } from './saliency.ts';
 
 /**
  * Classical Autonomous Driving Stack:
@@ -168,20 +169,28 @@ export const classicalMathPolicy: PolicyDecisionFn = (
     stateLabel = 'HYDROPLANE';
   }
 
-  // Compute interpretable saliency over 9 sensor features
-  const sArr = [
-    clamp(1 - features[0], 0.05, 1),
-    clamp(1 - features[1], 0.08, 1),
-    clamp(1 - features[2], 0.12, 1),
-    clamp(1 - features[3], 0.08, 1),
-    clamp(1 - features[4], 0.05, 1),
-    clamp(features[5] * 0.45, 0.05, 0.8),
-    clamp(Math.abs(features[6]) * 0.55, 0.05, 0.9),
-    clamp(Math.abs(features[7]) * 0.55, 0.05, 0.9),
-    clamp((1 - features[8]) * 0.9, 0.06, 0.9),
-  ];
-  const sSum = sArr.reduce((acc, x) => acc + x, 0) || 1;
-  const saliency = sArr.map((x) => Number((x / sSum).toFixed(3)));
+  // Compute real perturbation saliency against the classical surrogate (lane clearances, speed, offset, yaw, grip)
+  const evalClassicalProxy = (x: Float32Array): [number, number] => {
+    const lClr = Math.min(x[0], x[1]) * 110;
+    const cClr = x[2] * 110;
+    const rClr = Math.min(x[3], x[4]) * 110;
+    const pref = cClr < 48 ? (rClr - lClr) * 0.012 : 0;
+    const st = clamp(pref - x[6] * 0.35 - x[7] * 0.62, -0.44, 0.44);
+    const vNow = x[5] * 32;
+    const muNow = clamp(x[8], 0.2, 1.0);
+    const targetEff = Math.min(targetV, muNow < 0.5 ? 14 : targetV);
+    const gapEff = Math.max(0.5, x[2] * 68);
+    const a = computeIdmAccel(vNow, gapEff, Math.max(0, vNow - 10), {
+      v0: targetEff,
+      s0: 3.4,
+      T: muNow < 0.58 ? 1.9 : 1.35,
+      a: 2.4,
+      b: 3.8,
+      delta: 4,
+    });
+    return [st, clamp(a / 5.5, -1, 1)];
+  };
+  const saliency = computePerturbationSaliency(features, evalClassicalProxy);
 
   let counterfactual = `Cruising at ${(ego.v * 3.6).toFixed(0)} km/h on Lane ${bestLaneIdx + 1} (clear ${Math.min(99, curLaneGap).toFixed(0)} m).`;
   if (shieldActive) {

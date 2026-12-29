@@ -1,17 +1,15 @@
+import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Volume2, VolumeX, Compass, ArrowLeft } from 'lucide-react';
+import { Volume2, VolumeX, Compass, ArrowLeft, ChevronDown, Menu, X } from 'lucide-react';
+import { ALL_MODULES } from '../academy/curriculum.ts';
+import { GlossaryPassportDrawer } from './GlossaryPassportDrawer.tsx';
 import { useAppStore } from '../store/useAppStore.ts';
 
-const NAV_ITEMS = [
-  { to: '/academy/module-1', label: 'M1', full: 'M1 Physics' },
-  { to: '/academy/module-2', label: 'M2', full: 'M2 Sensors' },
-  { to: '/academy/module-3', label: 'M3', full: 'M3 Planning' },
-  { to: '/academy/module-4', label: 'M4', full: 'M4 AI' },
-  { to: '/academy/module-5', label: 'M5', full: 'M5 Trust' },
-  { to: '/play', label: 'Play', full: 'Proving Ground' },
-  { to: '/clone', label: 'Clone', full: 'Clone Lab' },
-  { to: '/evolve', label: 'Evolve', full: 'NEAT Lab' },
-  { to: '/exam', label: 'Exam', full: '100-Road Exam' },
+const PRIMARY_LINKS = [
+  { to: '/play', label: 'Proving Ground', short: 'Play' },
+  { to: '/clone', label: 'Clone Lab', short: 'Clone' },
+  { to: '/evolve', label: 'Evolution Lab', short: 'Evolve' },
+  { to: '/exam', label: '100-Road Exam', short: 'Exam' },
 ];
 
 export function TopBar({ subtitle }: { subtitle?: string }) {
@@ -20,35 +18,70 @@ export function TopBar({ subtitle }: { subtitle?: string }) {
   const toggleLens = useAppStore((s) => s.toggleLens);
   const muted = useAppStore((s) => s.muted);
   const toggleMute = useAppStore((s) => s.toggleMute);
-  const completedCount = useAppStore((s) => s.completedUnits.length);
+  const completedUnits = useAppStore((s) => s.completedUnits);
+  const completedCount = completedUnits.length;
   const breadcrumb = useAppStore((s) => s.returnBreadcrumb);
   const setReturnBreadcrumb = useAppStore((s) => s.setReturnBreadcrumb);
 
+  const [acadOpen, setAcadOpen] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [glossaryOpen, setGlossaryOpen] = useState(false);
+  const popRef = useRef<HTMLDivElement | null>(null);
+
+  const onAcademy = location.pathname.startsWith('/academy');
+
+  useEffect(() => {
+    setAcadOpen(false);
+    setMobileOpen(false);
+  }, [location.pathname, location.search]);
+
+  useEffect(() => {
+    const onDocClick = (e: MouseEvent) => {
+      if (popRef.current && !popRef.current.contains(e.target as Node)) {
+        setAcadOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setAcadOpen(false);
+        setMobileOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onDocClick);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDocClick);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, []);
+
   return (
-    <header className="sticky top-0 z-[90] h-[52px] bg-[#05080d]/95 border-b border-[rgba(148,163,184,0.16)] backdrop-blur-md flex items-center justify-between gap-2 px-3 sm:px-4 pt-safe">
+    <header className="sticky top-0 z-[90] h-[54px] bg-[#07090d]/92 border-b border-[rgba(180,194,214,0.14)] backdrop-blur-md flex items-center justify-between gap-2 px-3 sm:px-5 pt-safe">
       <div className="flex items-center gap-2.5 min-w-0">
         <Link
           to="/"
-          className="inline-flex items-center gap-2 no-underline text-[#eef3fa] shrink-0"
+          className="inline-flex items-center gap-2 no-underline text-[#f2f4f8] shrink-0"
           aria-label="DriverNotFound Home"
         >
-          <span className="w-7 h-7 rounded-[2px] bg-[#38bdf8]/12 border border-[#38bdf8]/50 flex items-center justify-center text-[#38bdf8] font-mono-tab text-[10px] font-bold">
+          <span className="w-7 h-7 rounded-[4px] bg-[#d98a4a]/15 border border-[#d98a4a]/50 flex items-center justify-center text-[#f5b982] font-mono-tab text-[10.5px] font-bold">
             404
           </span>
-          <span className="font-display font-bold text-[15px] tracking-[-0.02em] hidden sm:inline">
+          <span className="font-display font-bold text-[15px] tracking-[-0.02em]">
             DriverNotFound
           </span>
         </Link>
+
         {subtitle && (
-          <span className="font-mono-tab text-[10px] text-[#9fb0c7] truncate hidden lg:inline border-l border-[rgba(148,163,184,0.2)] pl-2.5">
+          <span className="font-mono-tab text-[10.5px] text-[#8e9cb2] truncate hidden xl:inline border-l border-[rgba(180,194,214,0.18)] pl-2.5">
             {subtitle}
           </span>
         )}
+
         {breadcrumb && (
           <Link
             to={breadcrumb.path}
             onClick={() => setReturnBreadcrumb(null)}
-            className="inline-flex items-center gap-1 px-2 py-1 rounded-[2px] bg-[#f59e0b]/12 border border-[#f59e0b]/45 text-[#fcd34d] font-mono-tab text-[10px] no-underline whitespace-nowrap"
+            className="inline-flex items-center gap-1 px-2 py-1 rounded-[4px] bg-[#d98a4a]/14 border border-[#d98a4a]/45 text-[#f5b982] font-mono-tab text-[10.5px] no-underline whitespace-nowrap shrink-0"
           >
             <ArrowLeft className="w-3 h-3" />
             <span className="hidden md:inline">{breadcrumb.label}</span>
@@ -57,42 +90,92 @@ export function TopBar({ subtitle }: { subtitle?: string }) {
         )}
       </div>
 
-      <nav
-        className="flex items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden min-w-0"
-        aria-label="Primary navigation"
-      >
-        {NAV_ITEMS.map((item) => {
+      {/* Desktop: 5 clean destinations */}
+      <nav className="hidden md:flex items-center gap-1" aria-label="Primary navigation">
+        <div className="relative" ref={popRef}>
+          <button
+            type="button"
+            onClick={() => setAcadOpen((v) => !v)}
+            aria-expanded={acadOpen}
+            className={`inline-flex items-center gap-1 px-3 py-1.5 min-h-[34px] rounded-[5px] text-[12.5px] font-medium whitespace-nowrap border cursor-pointer transition-colors ${
+              onAcademy
+                ? 'bg-[#171f2c] text-[#f2f4f8] border-[rgba(180,194,214,0.3)]'
+                : 'bg-transparent text-[#b6c2d4] border-transparent hover:text-[#f2f4f8] hover:bg-white/[0.045]'
+            }`}
+          >
+            Academy
+            <ChevronDown className={`w-3.5 h-3.5 transition-transform ${acadOpen ? 'rotate-180' : ''}`} />
+          </button>
+
+          {acadOpen && (
+            <div className="anim-modal absolute left-0 top-[calc(100%+8px)] w-[320px] bg-[#121822] border border-[rgba(180,194,214,0.24)] rounded-[8px] shadow-2xl p-2 flex flex-col gap-1 z-[110]">
+              {ALL_MODULES.map((m) => {
+                const done = m.units.filter((u) => completedUnits.includes(u.id)).length;
+                const active = location.pathname === `/academy/${m.slug}`;
+                return (
+                  <Link
+                    key={m.slug}
+                    to={`/academy/${m.slug}`}
+                    className={`flex items-center justify-between gap-3 px-3 py-2.5 rounded-[6px] no-underline border transition-colors ${
+                      active
+                        ? 'bg-[#171f2c] border-[#d98a4a]/50'
+                        : 'border-transparent hover:bg-white/[0.04]'
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono-tab text-[10.5px] font-bold" style={{ color: m.accent }}>
+                          M{m.num}
+                        </span>
+                        <span className="text-[13px] font-semibold text-[#f2f4f8] truncate">
+                          {m.title}
+                        </span>
+                      </div>
+                      <div className="text-[11.5px] text-[#8e9cb2] truncate">{m.subtitle}</div>
+                    </div>
+                    <span className="font-mono-tab text-[10.5px] text-[#4ade80] shrink-0">
+                      {done}/7
+                    </span>
+                  </Link>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {PRIMARY_LINKS.map((item) => {
           const active = location.pathname === item.to;
           return (
             <Link
               key={item.to}
               to={item.to}
-              className={`px-2 sm:px-2.5 py-1.5 rounded-[2px] text-[11.5px] font-medium whitespace-nowrap no-underline border transition-colors ${
+              className={`px-3 py-1.5 rounded-[5px] text-[12.5px] font-medium whitespace-nowrap no-underline border transition-colors ${
                 active
-                  ? 'bg-[#121c2d] text-[#eef3fa] border-[rgba(148,163,184,0.34)]'
-                  : 'text-[#9fb0c7] border-transparent hover:text-[#eef3fa] hover:bg-white/[0.04]'
+                  ? 'bg-[#171f2c] text-[#f2f4f8] border-[rgba(180,194,214,0.3)]'
+                  : 'text-[#b6c2d4] border-transparent hover:text-[#f2f4f8] hover:bg-white/[0.045]'
               }`}
             >
-              <span className="lg:hidden">{item.label}</span>
-              <span className="hidden lg:inline">{item.full}</span>
+              {item.label}
             </Link>
           );
         })}
       </nav>
 
+      {/* Right utility strip */}
       <div className="flex items-center gap-1.5 shrink-0">
-        <Link
-          to="/academy/module-5?tab=passport"
-          className="hidden sm:inline-flex items-center gap-1.5 px-2 py-1 rounded-[2px] bg-[#070b12] border border-[rgba(148,163,184,0.18)] font-mono-tab text-[10px] text-[#34d399] no-underline"
-          title="Academy Progress Passport"
+        <button
+          type="button"
+          onClick={() => setGlossaryOpen(true)}
+          className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 min-h-[32px] rounded-[4px] bg-[#090d13] border border-[rgba(180,194,214,0.16)] font-mono-tab text-[10.5px] text-[#4ade80] cursor-pointer hover:border-[#d98a4a]/60 transition-colors"
+          title="Open Searchable Glossary & Progress Passport"
         >
           <Compass className="w-3 h-3" />
           {completedCount}/35
-        </Link>
+        </button>
         <button
           type="button"
           onClick={toggleLens}
-          className="px-2 py-1 min-h-[30px] rounded-[2px] bg-[#0c131f] border border-[rgba(148,163,184,0.28)] font-mono-tab text-[10px] text-[#eef3fa] cursor-pointer whitespace-nowrap"
+          className="px-2.5 py-1 min-h-[32px] rounded-[4px] bg-[#121822] border border-[rgba(180,194,214,0.24)] font-mono-tab text-[10.5px] text-[#f2f4f8] cursor-pointer whitespace-nowrap hover:border-[#d98a4a]/60 transition-colors"
           title="Toggle Plain English / Engineer Lens (Hotkey E)"
         >
           {lens === 'plain' ? 'PLAIN' : 'ENG'}
@@ -100,13 +183,85 @@ export function TopBar({ subtitle }: { subtitle?: string }) {
         <button
           type="button"
           onClick={toggleMute}
-          className="w-[30px] h-[30px] rounded-[2px] bg-[#0c131f] border border-[rgba(148,163,184,0.28)] flex items-center justify-center text-[#9fb0c7] hover:text-[#eef3fa] cursor-pointer"
+          className="w-[32px] h-[32px] rounded-[4px] bg-[#121822] border border-[rgba(180,194,214,0.24)] flex items-center justify-center text-[#b6c2d4] hover:text-[#f2f4f8] cursor-pointer transition-colors"
           aria-label={muted ? 'Unmute audio' : 'Mute audio'}
-          title={muted ? 'Unmute Web Audio DSP' : 'Mute Web Audio DSP'}
+          title={muted ? 'Unmute audio cues' : 'Mute audio cues'}
         >
           {muted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
         </button>
+        <button
+          type="button"
+          onClick={() => setMobileOpen((v) => !v)}
+          className="md:hidden w-[34px] h-[34px] rounded-[4px] bg-[#121822] border border-[rgba(180,194,214,0.24)] flex items-center justify-center text-[#f2f4f8] cursor-pointer"
+          aria-label={mobileOpen ? 'Close menu' : 'Open menu'}
+        >
+          {mobileOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
+        </button>
       </div>
+
+      {/* Mobile Navigation Drawer */}
+      {mobileOpen && (
+        <div
+          className="md:hidden fixed inset-x-0 top-[54px] bottom-0 z-[105] bg-black/70 backdrop-blur-[2px]"
+          onClick={() => setMobileOpen(false)}
+        >
+          <div
+            className="bg-[#0c1017] border-b border-[rgba(180,194,214,0.2)] p-4 flex flex-col gap-3 max-h-[85dvh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="font-mono-tab text-[10px] uppercase tracking-[0.08em] text-[#d98a4a]">
+              Academy Modules ({completedCount}/35)
+            </div>
+            <div className="flex flex-col gap-1.5">
+              {ALL_MODULES.map((m) => {
+                const done = m.units.filter((u) => completedUnits.includes(u.id)).length;
+                return (
+                  <Link
+                    key={m.slug}
+                    to={`/academy/${m.slug}`}
+                    className="flex items-center justify-between px-3 py-2.5 min-h-[44px] rounded-[6px] bg-[#121822] border border-[rgba(180,194,214,0.14)] no-underline text-[#f2f4f8]"
+                  >
+                    <span className="text-[13.5px] font-medium truncate">
+                      <span className="font-mono-tab font-bold mr-2" style={{ color: m.accent }}>
+                        M{m.num}
+                      </span>
+                      {m.title}
+                    </span>
+                    <span className="font-mono-tab text-[11px] text-[#4ade80]">{done}/7</span>
+                  </Link>
+                );
+              })}
+            </div>
+
+            <div className="font-mono-tab text-[10px] uppercase tracking-[0.08em] text-[#8e9cb2] pt-2 border-t border-[rgba(180,194,214,0.12)]">
+              Labs &amp; Arena
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              {PRIMARY_LINKS.map((item) => (
+                <Link
+                  key={item.to}
+                  to={item.to}
+                  className="dnf-btn w-full"
+                >
+                  {item.label}
+                </Link>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setMobileOpen(false);
+                setGlossaryOpen(true);
+              }}
+              className="dnf-btn dnf-btn-warm w-full"
+            >
+              <Compass className="w-4 h-4" /> Glossary &amp; Passport ({completedCount}/35)
+            </button>
+          </div>
+        </div>
+      )}
+
+      <GlossaryPassportDrawer open={glossaryOpen} onClose={() => setGlossaryOpen(false)} />
     </header>
   );
 }
