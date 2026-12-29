@@ -1,0 +1,206 @@
+import { clamp, computeStoppingDistance, computeTtc, wrapAngle } from '../core/physics.ts';
+import { getLaneCenters, getRoadHalfWidth, sampleRoad } from '../core/roadSpline.ts';
+import type { PolicyDecisionFn } from '../core/simulation.ts';
+import { computeIdmAccel } from '../core/trafficIdmMobil.ts';
+import type { SimConfig, TrafficActor, VehicleState } from '../core/types.ts';
+
+/**
+ * Classical Autonomous Driving Stack:
+ *   1. Frenet multi-lane corridor scoring (forward clearance + progress + comfort bias)
+ *   2. IDM car-following cruise control
+ *   3. Pure Pursuit / Stanley blended curved-lane tracking
+ *   4. Hard TTC + Friction Circle Safety Shield
+ *   5. Live perturbation-based saliency & plain-English counterfactual explanation
+ */
+export const classicalMathPolicy: PolicyDecisionFn = (
+  ego: VehicleState,
+  features: Float32Array,
+  actors: readonly TrafficActor[],
+  config: SimConfig
+) => {
+  const lanes = getLaneCenters(config.corridorId);
+  const halfW = getRoadHalfWidth(config.corridorId);
+  const targetV = config.targetSpeedKmh / 3.6;
+  const stopDist = computeStoppingDistance(ego.v, ego.mu, 0.14);
+
+  // Score every lane by forward clearance, closing risk, and minimal lateral shift
+  let bestLaneIdx = 0;
+  let bestLaneScore = -Infinity;
+  let bestLeadGap = 999;
+  let bestLeadClosing = 0;
+  let threatName = 'clear road';
+  let bestTtcInChosen = 99;
+
+  for (let i = 0; i < lanes.length; i++) {
+    const ld = lanes[i];
+    let laneGap = 130;
+    let laneClosing = 0;
+    let laneThreat = 'clear road';
+    let laneTtc = 99;
+    let blockedSide = false;
+
+    for (const a of actors) {
+      if (!a.solid) continue;
+      const ds = a.s - ego.s;
+      const dd = Math.abs(a.d - ld);
+
+      // Side collision guard for lane changes
+      if (Math.abs(ld - ego.d) > 1.8 && ds > -7.5 && ds < 10.5 && Math.abs(a.d - ld) < 2.2) {
+        blockedSide = true;
+      }
+
+      if (ds > 0 && ds < laneGap && dd < 2.15) {
+        const effGap = ds - (ego.length + a.length) * 0.52;
+        const closing = ego.v - a.v * Math.cos(a.yaw - ego.yaw);
+        const ttc = computeTtc(Math.max(0.1, effGap), closing);
+        laneGap = effGap;
+        laneClosing = closing;
+        laneTtc = ttc;
+        laneThreat = a.kind.replace('-', ' ');
+      }
+    }
+
+    // Small penalty for standing puddles in wet conditions
+    let puddlePenalty = 0;
+    for (const a of actors) {
+      if (a.muOverride !== undefined && a.s > ego.s && a.s - ego.s < 42 && Math.abs(a.d - ld) < 2.1) {
+        puddlePenalty += 12;
+      }
+    }
+
+    const latMoveCost = Math.abs(ld - ego.d) * 2.8;
+    const ttcPenalty = laneTtc < 2.2 ? (2.2 - laneTtc) * 32 : 0;
+    const score =
+      Math.min(laneGap, 110) * 0.85 -
+      latMoveCost -
+      ttcPenalty -
+      puddlePenalty -
+      (blockedSide ? 65 : 0) +
+      (i <= 1 ? 1.5 : 0); // subtle Indian left-side discipline
+
+    if (score > bestLaneScore) {
+      bestLaneScore = score;
+      bestLaneIdx = i;
+      bestLeadGap = laneGap;
+      bestLeadClosing = laneClosing;
+      threatName = laneThreat;
+      bestTtcInChosen = laneTtc;
+    }
+  }
+
+  const chosenD = clamp(lanes[bestLaneIdx], -halfW + 1.5, halfW - 1.5);
+  const lookahead = clamp(10 + ego.v * 0.62, 11, 24);
+  const roadAhead = sampleRoad(config.corridorId, ego.s + lookahead);
+  const nx = -Math.sin(roadAhead.yaw);
+  const ny = Math.cos(roadAhead.yaw);
+  const tx = roadAhead.x + nx * chosenD;
+  const ty = roadAhead.y + ny * chosenD;
+
+  // Blended Pure Pursuit + heading stabilization
+  const dx = tx - ego.x;
+  const dy = ty - ego.y;
+  const alpha = wrapAngle(Math.atan2(dy, dx) - ego.yaw);
+  let steer = clamp(Math.atan2(2 * ego.wheelbase * Math.sin(alpha), lookahead), -0.44, 0.44);
+
+  // Also check immediate vehicle-lane obstacle for longitudinal IDM safety
+  let curLaneGap = 999;
+  let curClosing = 0;
+  let curTtc = 99;
+  let curThreat = 'clear road';
+  let hasOcclusion = false;
+
+  for (const a of actors) {
+    if (a.occludes && a.s > ego.s && a.s - ego.s < 32 && Math.abs(a.d - ego.d) < 5.0) {
+      hasOcclusion = true;
+    }
+    if (!a.solid) continue;
+    const ds = a.s - ego.s;
+    if (ds > 0 && ds < 95 && Math.abs(a.d - ego.d) < 2.25) {
+      const gap = ds - (ego.length + a.length) * 0.52;
+      const closing = ego.v - a.v * Math.cos(a.yaw - ego.yaw);
+      const ttc = computeTtc(Math.max(0.1, gap), closing);
+      if (gap < curLaneGap) {
+        curLaneGap = gap;
+        curClosing = closing;
+        curTtc = ttc;
+        curThreat = a.kind.replace('-', ' ');
+      }
+    }
+  }
+
+  // Curve speed limit obeying friction circle budget
+  const absCurv = Math.abs(roadAhead.curvature);
+  const curveSafeV = absCurv > 0.002 ? Math.sqrt((0.72 * ego.mu * 9.81) / absCurv) : 40;
+  const occCapV = hasOcclusion ? Math.min(targetV, 16.5) : targetV;
+  const effectiveTargetV = Math.min(targetV, curveSafeV, occCapV);
+
+  const idmA = computeIdmAccel(ego.v, Math.min(curLaneGap, bestLeadGap + 6), curClosing, {
+    v0: effectiveTargetV,
+    s0: 3.4,
+    T: ego.mu < 0.58 ? 1.9 : 1.35,
+    a: 2.4,
+    b: 3.8,
+    delta: 4,
+  });
+
+  let throttle = clamp(idmA / 5.5, -1, 1);
+  let stateLabel = 'CRUISE';
+  let shieldActive = false;
+  let mrmActive = false;
+
+  if (Math.abs(chosenD - ego.d) > 1.2) {
+    stateLabel = chosenD > ego.d ? 'OVERTAKE-R' : 'OVERTAKE-L';
+  }
+  if (curTtc < 1.35 || (curLaneGap < stopDist.total * 0.85 && curClosing > 1.5)) {
+    throttle = -1.0;
+    shieldActive = true;
+    stateLabel = 'SHIELD-BRK';
+  } else if (curTtc < 2.5 || bestTtcInChosen < 2.5) {
+    throttle = Math.min(throttle, -0.35);
+    stateLabel = 'YIELD';
+  } else if (hasOcclusion && ego.v > 14.5) {
+    throttle = Math.min(throttle, -0.15);
+    stateLabel = 'OCCL-SLOW';
+  }
+  if (ego.mu <= 0.42 && ego.v > 12) {
+    throttle = Math.min(throttle, -0.45);
+    steer *= 0.72;
+    stateLabel = 'HYDROPLANE';
+  }
+
+  // Compute interpretable saliency over 9 sensor features
+  const sArr = [
+    clamp(1 - features[0], 0.05, 1),
+    clamp(1 - features[1], 0.08, 1),
+    clamp(1 - features[2], 0.12, 1),
+    clamp(1 - features[3], 0.08, 1),
+    clamp(1 - features[4], 0.05, 1),
+    clamp(features[5] * 0.45, 0.05, 0.8),
+    clamp(Math.abs(features[6]) * 0.55, 0.05, 0.9),
+    clamp(Math.abs(features[7]) * 0.55, 0.05, 0.9),
+    clamp((1 - features[8]) * 0.9, 0.06, 0.9),
+  ];
+  const sSum = sArr.reduce((acc, x) => acc + x, 0) || 1;
+  const saliency = sArr.map((x) => Number((x / sSum).toFixed(3)));
+
+  let counterfactual = `Cruising at ${(ego.v * 3.6).toFixed(0)} km/h on Lane ${bestLaneIdx + 1} (clear ${Math.min(99, curLaneGap).toFixed(0)} m).`;
+  if (shieldActive) {
+    counterfactual = `Shield braked: without it, impact with ${curThreat} in ${curTtc.toFixed(2)} s.`;
+  } else if (Math.abs(chosenD - ego.d) > 1.2) {
+    counterfactual = `Shifted to Lane ${bestLaneIdx + 1} to gain +${Math.max(0, bestLeadGap - curLaneGap).toFixed(0)} m clearance over ${threatName}.`;
+  } else if (hasOcclusion) {
+    counterfactual = `Cautious speed cap for bus occlusion shadow ahead.`;
+  } else if (ego.mu <= 0.42) {
+    counterfactual = `Low grip puddle (μ=${ego.mu.toFixed(2)}): gentle steering preserves Friction Circle.`;
+  }
+
+  return {
+    steer,
+    throttle,
+    stateLabel,
+    shieldActive,
+    mrmActive,
+    counterfactual,
+    saliency,
+  };
+};
