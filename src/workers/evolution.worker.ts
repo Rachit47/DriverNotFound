@@ -1,12 +1,9 @@
 import {
   cloneGenome,
-  compatibilityDistance,
   createInnovationCounter,
   createMinimalGenome,
-  crossoverGenomes,
-  mutateAddConnection,
-  mutateAddNode,
   mutateWeights,
+  NeatSpeciator,
   type NeatGenome,
 } from '../ai/neatEngine.ts';
 import { makeNeatPolicy } from '../ai/starterChampion.ts';
@@ -23,22 +20,6 @@ interface EvolveRequest {
   corridorId: CorridorId;
   weather: WeatherId;
   dynamicSeed?: boolean;
-}
-
-/** Group population honestly by NEAT compatibility distance threshold. */
-function countSpecies(pop: readonly NeatGenome[], threshold = 1.15): number {
-  const reps: NeatGenome[] = [];
-  for (const g of pop) {
-    let matched = false;
-    for (const r of reps) {
-      if (compatibilityDistance(g, r) < threshold) {
-        matched = true;
-        break;
-      }
-    }
-    if (!matched) reps.push(g);
-  }
-  return Math.max(1, reps.length);
 }
 
 function evaluateGenomeFitness(genome: NeatGenome, seed: number, corridorId: CorridorId, weather: WeatherId): number {
@@ -76,6 +57,7 @@ self.onmessage = (ev: MessageEvent<EvolveRequest>) => {
 
   const rng = new Mulberry32(msg.seed);
   const counter = createInnovationCounter();
+  const speciator = new NeatSpeciator(1.05, 4, 8);
   const popSize = Math.max(8, Math.min(40, msg.popSize));
   const generations = Math.max(1, Math.min(60, msg.generations));
 
@@ -86,7 +68,6 @@ self.onmessage = (ev: MessageEvent<EvolveRequest>) => {
     pop.push(g);
   }
 
-  // Save an untrained Generation-0 sample for side-by-side comparison
   const gen0SampleGenome = cloneGenome(pop[0]);
   gen0SampleGenome.generation = 0;
 
@@ -100,13 +81,16 @@ self.onmessage = (ev: MessageEvent<EvolveRequest>) => {
       g.generation = gen;
       sumFit += g.fitness;
     }
-    pop.sort((a, b) => b.fitness - a.fitness);
-    if (pop[0].fitness >= bestEver.fitness || gen === 1) {
-      bestEver = cloneGenome(pop[0]);
+
+    // Genuine NEAT speciation with explicit fitness sharing & stagnation tracking
+    const speciesBreakdown = speciator.speciate(pop);
+
+    const sorted = [...pop].sort((a, b) => b.fitness - a.fitness);
+    if (sorted[0].fitness >= bestEver.fitness || gen === 1) {
+      bestEver = cloneGenome(sorted[0]);
     }
 
     const meanFitness = Number((sumFit / pop.length).toFixed(2));
-    const speciesCount = countSpecies(pop);
     const championHiddenNodes = bestEver.nodes.filter((n) => n.kind === 'hidden').length;
     const championEnabledConns = bestEver.connections.filter((c) => c.enabled).length;
 
@@ -114,32 +98,20 @@ self.onmessage = (ev: MessageEvent<EvolveRequest>) => {
       type: 'generation',
       generation: gen,
       totalGenerations: generations,
-      bestFitness: pop[0].fitness,
+      bestFitness: sorted[0].fitness,
       meanFitness,
       avgFitness: meanFitness,
-      speciesCount,
+      speciesCount: speciesBreakdown.length,
+      speciesBreakdown,
+      deltaThreshold: Number(speciator.deltaThreshold.toFixed(2)),
       championHiddenNodes,
       championEnabledConns,
       gen0SampleGenome: gen === 1 ? cloneGenome(gen0SampleGenome) : undefined,
       champion: cloneGenome(bestEver),
     });
 
-    // Next generation with elitism + cycle-safe mutations
-    const elites = Math.max(2, Math.floor(popSize * 0.25));
-    const nextPop: NeatGenome[] = [];
-    for (let i = 0; i < elites; i++) {
-      nextPop.push(cloneGenome(pop[i]));
-    }
-    while (nextPop.length < popSize) {
-      const p1 = pop[rng.int(0, Math.min(pop.length - 1, elites + 2))];
-      const p2 = pop[rng.int(0, Math.min(pop.length - 1, elites + 3))];
-      const child = crossoverGenomes(p1, p2, rng, `g-${gen}-${nextPop.length}`);
-      mutateWeights(child, rng, 0.82, 0.34);
-      if (rng.chance(0.28)) mutateAddConnection(child, rng, counter);
-      if (rng.chance(0.18)) mutateAddNode(child, rng, counter);
-      nextPop.push(child);
-    }
-    pop = nextPop;
+    // Speciated reproduction (intra-species crossover, quotas, champion elitism)
+    pop = speciator.reproduce(pop, popSize, gen, rng, counter);
   }
 
   self.postMessage({

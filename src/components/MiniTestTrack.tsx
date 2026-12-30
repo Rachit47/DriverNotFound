@@ -171,7 +171,7 @@ export function MiniTestTrack({
         </div>
       </div>
 
-      <div className="relative h-[260px] sm:h-[290px] bg-[#07090d]">
+      <div className="relative h-[240px] sm:h-[290px] bg-[#07090d]">
         <HighwayCanvas
           snapshot={snapshot}
           focusPolicyId={policyId}
@@ -194,8 +194,8 @@ export function MiniTestTrack({
         </div>
 
         {debrief && (
-          <div className="absolute inset-0 bg-[#07090d]/72 backdrop-blur-[2px] flex items-center justify-center p-3">
-            <div className="anim-modal bg-[#121822] border border-[rgba(180,194,214,0.28)] rounded-[8px] p-3.5 max-w-[380px] w-full">
+          <div className="absolute inset-0 bg-[#07090d]/78 backdrop-blur-[2px] flex items-center justify-center p-2.5 overflow-y-auto">
+            <div className="anim-modal bg-[#121822] border border-[rgba(180,194,214,0.28)] rounded-[8px] p-3.5 max-w-[380px] w-full max-h-full overflow-y-auto">
               <div
                 className="font-mono-tab text-[10.5px] font-bold uppercase flex items-center gap-1.5 mb-1"
                 style={{ color: debrief.severity === 'success' ? '#4ade80' : '#fda4af' }}

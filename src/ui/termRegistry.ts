@@ -42,7 +42,7 @@ export const TERM_REGISTRY: Record<string, TermEntry> = {
     label: 'Time-to-Collision (TTC)',
     plain: 'Seconds left before Unit 404 reaches the vehicle ahead if neither car changes speed.',
     example: 'At 20 m behind a stalled truck doing 72 km/h (20 m/s), TTC is just 1.0 second.',
-    confusion: 'Judging safety in metres alone—20 m feels long at city pace but dangerously short at 100 km/h.',
+    confusion: 'Judging safety in metres alone—20 m feels long at city pace but dangerously short at 100 km/h. Also never confuse TTC (Time-to-Collision) with TTL (Time To Live, a networking term).',
     engineer: 'TTC = d / Δv closing. Safe > 2.4 s (green), Caution 1.0–2.4 s (amber), Critical < 1.0 s (red).',
     modulePath: '/academy/module-1',
     unitId: '1.3',

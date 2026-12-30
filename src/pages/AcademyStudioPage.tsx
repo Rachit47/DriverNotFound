@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import {
   Check,
@@ -12,6 +12,8 @@ import {
   Sparkles,
   ChevronDown,
   RotateCcw,
+  Maximize2,
+  Minimize2,
 } from 'lucide-react';
 import { ALL_MODULES, getModuleBySlug } from '../academy/curriculum.ts';
 import { BenchCanvas, type BenchTelemetry } from '../academy/BenchCanvas.tsx';
@@ -26,7 +28,9 @@ import { useDocumentTitle } from '../hooks/useDocumentTitle.ts';
 import { audioEngine } from '../audio/audioEngine.ts';
 import { useAppStore } from '../store/useAppStore.ts';
 import { decodePassport, encodePassport } from '../storage/localVault.ts';
+import { buildContextualCoachTip, buildRevisionQueue, computeSkillMastery } from '../storage/masteryTracker.ts';
 import { downloadLicencePng } from '../utils/licenceCard.ts';
+import { downloadSafetyCaseReport } from '../utils/safetyCaseReport.ts';
 
 const BEATS = ['1. Story', '2. Examples', '3. Bench', '4. Formula', '5. Check'];
 
@@ -149,10 +153,23 @@ export function AcademyStudioPage() {
   const [passportMsg, setPassportMsg] = useState('');
   const [passportInput, setPassportInput] = useState('');
   const [showPassport, setShowPassport] = useState(searchParams.get('tab') === 'passport');
+  const [benchExpanded, setBenchExpanded] = useState(false);
+  const [predictionPin, setPredictionPin] = useState<string | null>(null);
+  const unitTabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+
+  const DUAL_PANEL_UNITS = new Set(['1.1', '1.5', '2.2', '2.4', '3.5', '3.6', '4.1', '4.5', '5.1', '5.2']);
 
   const unit = mod.units[Math.min(mod.units.length - 1, Math.max(0, unitIdx))];
   const deep = unit.deepLesson;
   useDocumentTitle(`Unit ${unit.id}: ${unit.shortTitle} — DriverNotFound`);
+
+  // Auto-center active unit pill inside horizontal strip
+  useEffect(() => {
+    const el = unitTabRefs.current[unit.id];
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+    }
+  }, [unit.id]);
 
   // Reset bench controls and progressive state whenever unit changes
   useEffect(() => {
@@ -165,6 +182,7 @@ export function AcademyStudioPage() {
     setHintsOpen({});
     setRevealedSteps({ 0: 1, 1: 1 });
     setMistakesOpen(false);
+    setPredictionPin(null);
     // For deep pilot lessons, begin on Story & Intuition; for compact units, Bench keeps pace lively
     setBeat(unit.deepLesson ? 0 : 2);
   }, [unit.id]);
@@ -213,6 +231,10 @@ export function AcademyStudioPage() {
     learnerName: storeState.learnerName,
     cloneModel: null,
     neatChampion: null,
+    ppoModel: null,
+    recordedSessions: [],
+    customScenarios: [],
+    notebookEntries: [],
     dailyBestScore: storeState.dailyBestScore,
     dailyBestDate: storeState.dailyBestDate,
     lens: storeState.lens,
@@ -280,8 +302,11 @@ export function AcademyStudioPage() {
     <div className="dnf-studio-shell bg-[#07090d] text-[#f2f4f8]">
       <TopBar subtitle={`Module ${mod.num} · ${mod.title}`} />
 
-      {/* 7-Unit Strip */}
-      <div className="bg-[#0c1017] border-b border-[rgba(180,194,214,0.14)] flex items-center justify-between gap-2 px-3 py-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      {/* 7-Unit Strip with gradient edge scroll affordance */}
+      <div className="relative bg-[#0c1017] border-b border-[rgba(180,194,214,0.14)]">
+      <div className="pointer-events-none absolute inset-y-0 left-0 w-5 bg-gradient-to-r from-[#0c1017] to-transparent z-10 sm:hidden" aria-hidden="true" />
+      <div className="pointer-events-none absolute inset-y-0 right-0 w-5 bg-gradient-to-l from-[#0c1017] to-transparent z-10 sm:hidden" aria-hidden="true" />
+      <div className="flex items-center justify-between gap-2 px-3 py-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         <div className="flex items-center gap-1 shrink-0">
           {mod.units.map((u, idx) => {
             const done = completedUnits.includes(u.id);
@@ -289,12 +314,15 @@ export function AcademyStudioPage() {
             return (
               <button
                 key={u.id}
+                ref={(el) => {
+                  unitTabRefs.current[u.id] = el;
+                }}
                 type="button"
                 onClick={() => {
                   setUnitIdx(idx);
                   setSearchParams({ unit: u.id });
                 }}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 min-h-[34px] rounded-[5px] border text-[12px] whitespace-nowrap cursor-pointer transition-colors ${
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 min-h-[38px] sm:min-h-[34px] rounded-[5px] border text-[12px] whitespace-nowrap cursor-pointer transition-colors ${
                   active
                     ? 'bg-[#171f2c] text-[#f2f4f8]'
                     : 'bg-transparent text-[#b6c2d4] border-transparent hover:bg-white/[0.04]'
@@ -330,6 +358,7 @@ export function AcademyStudioPage() {
           </button>
         </div>
       </div>
+      </div>
 
       {/* Main Split Workspace */}
       <div className="dnf-studio-workspace">
@@ -364,15 +393,33 @@ export function AcademyStudioPage() {
             </div>
           </div>
 
-          <div className="relative h-[270px] sm:h-[330px] lg:flex-1 lg:min-h-[290px] bg-[#07090d] border border-[rgba(180,194,214,0.22)] rounded-[8px] overflow-hidden">
-            <AppErrorBoundary scopeLabel={`Bench ${unit.id}`}>
-              <BenchCanvas
-                unit={unit}
-                params={params}
-                onParamChange={handleParamChange}
-                onTelemetry={handleTelemetry}
-              />
-            </AppErrorBoundary>
+          <div
+            className={
+              benchExpanded
+                ? 'fixed inset-0 z-[120] bg-[#07090d] p-3 pt-safe pb-safe flex flex-col gap-2'
+                : `relative ${DUAL_PANEL_UNITS.has(unit.id) ? 'h-[350px] sm:h-[340px]' : 'h-[280px] sm:h-[330px]'} lg:flex-1 lg:min-h-[290px] bg-[#07090d] border border-[rgba(180,194,214,0.22)] rounded-[8px] overflow-hidden`
+            }
+          >
+            <button
+              type="button"
+              onClick={() => setBenchExpanded((v) => !v)}
+              className="absolute top-2 right-2 z-20 inline-flex items-center gap-1 px-2 py-1 min-h-[36px] min-w-[36px] justify-center rounded-[5px] bg-[#090d13]/88 border border-[rgba(180,194,214,0.3)] text-[#f2f4f8] font-mono-tab text-[10.5px] cursor-pointer hover:border-[#d98a4a]"
+              aria-label={benchExpanded ? 'Exit fullscreen bench' : 'Expand bench fullscreen'}
+              title={benchExpanded ? 'Exit fullscreen' : 'Expand fullscreen'}
+            >
+              {benchExpanded ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
+              <span className="hidden sm:inline">{benchExpanded ? 'Close' : 'Expand'}</span>
+            </button>
+            <div className={benchExpanded ? 'flex-1 min-h-0 border border-[rgba(180,194,214,0.22)] rounded-[8px] overflow-hidden' : 'w-full h-full'}>
+              <AppErrorBoundary scopeLabel={`Bench ${unit.id}`}>
+                <BenchCanvas
+                  unit={unit}
+                  params={params}
+                  onParamChange={handleParamChange}
+                  onTelemetry={handleTelemetry}
+                />
+              </AppErrorBoundary>
+            </div>
           </div>
 
           {/* 2x2 Mobile / 4-col Desktop Telemetry Strip */}
@@ -452,21 +499,59 @@ export function AcademyStudioPage() {
                   className="mt-2 w-full max-w-xs px-3 py-2 bg-[#090d13] border border-[rgba(180,194,214,0.24)] rounded-[5px] text-[#f2f4f8] text-[14px]"
                 />
               </div>
-              <button
-                type="button"
-                onClick={() => {
-                  audioEngine.playCertificationChord();
-                  downloadLicencePng({
-                    learnerName,
-                    unitsDone: completedUnits.length,
-                    totalUnits: 35,
-                    missionStars: totalStars,
-                  });
-                }}
-                className="dnf-btn dnf-btn-amber"
-              >
-                <Download className="w-4 h-4" /> Download Licence PNG
-              </button>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    audioEngine.playCertificationChord();
+                    downloadLicencePng({
+                      learnerName,
+                      unitsDone: completedUnits.length,
+                      totalUnits: 35,
+                      missionStars: totalStars,
+                    });
+                  }}
+                  className="dnf-btn dnf-btn-amber"
+                >
+                  <Download className="w-4 h-4" /> Download Licence PNG
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    downloadSafetyCaseReport({
+                      learnerName,
+                      completedUnitsCount: completedUnits.length,
+                      missionStarsTotal: totalStars,
+                      hasCloneModel: Boolean(storeState.cloneModel),
+                      hasNeatChampion: Boolean(storeState.neatChampion),
+                      hasPpoModel: Boolean(storeState.ppoModel),
+                      recordedSessionsCount: storeState.recordedSessions.length,
+                      summaries: [],
+                      notebookEntries: storeState.notebookEntries,
+                    });
+                  }}
+                  className="dnf-btn dnf-btn-cyan"
+                >
+                  <Download className="w-4 h-4" /> Download Safety Case Report (.html)
+                </button>
+              </div>
+              <p className="w-full text-[11.5px] text-[#8e9cb2] m-0">
+                {buildContextualCoachTip(
+                  null,
+                  buildRevisionQueue(
+                    computeSkillMastery({
+                      completedUnits,
+                      missionStars,
+                      hasCloneModel: Boolean(storeState.cloneModel),
+                      hasNeatChampion: Boolean(storeState.neatChampion),
+                      hasPpoModel: Boolean(storeState.ppoModel),
+                      recordedSessionsCount: storeState.recordedSessions.length,
+                      notebookCount: storeState.notebookEntries.length,
+                    }),
+                    1
+                  )[0] ?? null
+                )}
+              </p>
             </div>
           )}
         </section>
@@ -796,6 +881,48 @@ export function AcademyStudioPage() {
                         );
                       })}
                     </div>
+
+                    {/* Prediction → Run → Compare Pin */}
+                    {deep && deep.checks.find((c) => c.type === 'predict') && (() => {
+                      const predCheck = deep.checks.find((c) => c.type === 'predict')!;
+                      return (
+                        <div className="bg-[#090d13] border border-[#a78bfa]/35 rounded-[6px] p-3.5 flex flex-col gap-2">
+                          <div className="font-mono-tab text-[10px] uppercase tracking-[0.07em] text-[#c4b5fd] font-bold">
+                            Predict → Experiment → Compare
+                          </div>
+                          <p className="text-[13px] text-[#dbe6f5] m-0 leading-snug">{predCheck.prompt}</p>
+                          <div className="flex flex-wrap gap-1.5">
+                            {predCheck.options.map((opt) => {
+                              const picked = predictionPin === opt.label;
+                              return (
+                                <button
+                                  key={opt.label}
+                                  type="button"
+                                  onClick={() => setPredictionPin(opt.label)}
+                                  className={`px-2.5 py-1.5 min-h-[36px] rounded-[5px] border text-[12px] cursor-pointer transition-colors ${
+                                    picked
+                                      ? 'bg-[#a78bfa]/20 border-[#a78bfa] text-[#f2f4f8]'
+                                      : 'bg-[#121822] border-[rgba(180,194,214,0.18)] text-[#b6c2d4] hover:border-[rgba(180,194,214,0.38)]'
+                                  }`}
+                                >
+                                  {opt.label}
+                                </button>
+                              );
+                            })}
+                          </div>
+                          {predictionPin && (
+                            <div className="text-[12px] text-[#f5b982] bg-[#d98a4a]/10 border border-[#d98a4a]/30 rounded-[5px] p-2.5 leading-snug">
+                              <strong>Your locked guess:</strong> {predictionPin}
+                              {telemetry.items[0] && (
+                                <span className="block mt-1 text-[#6ee7b7] font-mono-tab text-[11px]">
+                                  Live measured now → {telemetry.items.slice(0, 2).map((it) => `${it.k}: ${it.v}`).join(' · ')}
+                                </span>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
 
                     {deep && (
                       <div className="bg-[#090d13] border border-[#d98a4a]/35 rounded-[6px] p-3.5 text-[13.5px] text-[#dbe6f5]">

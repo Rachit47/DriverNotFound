@@ -1,8 +1,9 @@
 import { computeStoppingDistance, computeTtc, turningRadius, ttcColor, stepPid } from '../../core/physics.ts';
-import type { BenchFrameArgs, BenchTelemetry } from './drawHelpers.ts';
+import { drawClampedText, getBenchLayout, type BenchFrameArgs, type BenchTelemetry } from './drawHelpers.ts';
 
 export function renderModule1Bench(args: BenchFrameArgs): BenchTelemetry {
   const { unitId, ctx, w, h, t, p, state, onParamChange, drawCarTop } = args;
+  const layout = getBenchLayout(w, h);
   let items: { k: string; v: string; c?: string }[] = [];
   const goalsHit: string[] = [];
   void onParamChange;
@@ -14,43 +15,53 @@ export function renderModule1Bench(args: BenchFrameArgs): BenchTelemetry {
         const tgtV = p.targetSpeed ?? 60;
         const ang = ((p.headingDeg ?? 0) * Math.PI) / 180;
         const rel = egoV - tgtV * Math.cos(ang);
-        const half = w * 0.5;
+        const stacked = layout.stackVertically;
+        const halfW = stacked ? w : w * 0.5;
+        const halfH = stacked ? h * 0.5 : h;
+
         // Divider
         ctx.strokeStyle = 'rgba(148,163,184,0.28)';
         ctx.beginPath();
-        ctx.moveTo(half, 0);
-        ctx.lineTo(half, h);
+        if (stacked) {
+          ctx.moveTo(0, halfH);
+          ctx.lineTo(w, halfH);
+        } else {
+          ctx.moveTo(halfW, 0);
+          ctx.lineTo(halfW, h);
+        }
         ctx.stroke();
 
-        // Left: World Frame
+        // Panel A: World Frame
         ctx.fillStyle = '#38bdf8';
-        ctx.font = '600 10px ui-monospace, monospace';
+        ctx.font = `600 ${Math.round(10 * layout.fontScale)}px ui-monospace, monospace`;
         ctx.textAlign = 'left';
-        ctx.fillText('WORLD MAP FRAME (DRONE)', 12, 20);
-        const laneY = h * 0.5;
+        drawClampedText(ctx, stacked ? 'WORLD FRAME (DRONE)' : 'WORLD MAP FRAME (DRONE)', layout.pad, 20, halfW - layout.pad * 2);
+        const laneY = halfH * 0.54;
         ctx.strokeStyle = 'rgba(148,163,184,0.18)';
         ctx.setLineDash([8, 8]);
         ctx.beginPath();
-        ctx.moveTo(12, laneY);
-        ctx.lineTo(half - 12, laneY);
+        ctx.moveTo(layout.pad, laneY);
+        ctx.lineTo(halfW - layout.pad, laneY);
         ctx.stroke();
         ctx.setLineDash([]);
-        const egoX = 36 + ((t * egoV * 0.9) % (half - 72));
-        const tgtX = 36 + (((t * Math.abs(tgtV) * 0.9) * (tgtV >= 0 ? 1 : -1) + 9000) % (half - 72));
-        drawCarTop(egoX, laneY + 28, 0, 38, 18, '#38bdf8', '404');
-        drawCarTop(tgtX, laneY - 26, tgtV >= 0 ? ang : Math.PI + ang, 38, 18, tgtV < 0 ? '#f43f5e' : '#f59e0b', 'TGT');
+        const spanW = Math.max(80, halfW - 72);
+        const egoX = 36 + ((t * egoV * 0.9) % spanW);
+        const tgtX = 36 + (((t * Math.abs(tgtV) * 0.9) * (tgtV >= 0 ? 1 : -1) + 9000) % spanW);
+        drawCarTop(egoX, laneY + 22, 0, 36, 17, '#38bdf8', '404');
+        drawCarTop(tgtX, laneY - 22, tgtV >= 0 ? ang : Math.PI + ang, 36, 17, tgtV < 0 ? '#f43f5e' : '#f59e0b', 'TGT');
 
-        // Right: Ego Frame
+        // Panel B: Ego Frame
+        const ox = stacked ? 0 : halfW;
+        const oy = stacked ? halfH : 0;
         ctx.fillStyle = '#34d399';
-        ctx.fillText('EGO BUMPER FRAME (LOCKED)', half + 12, 20);
-        const cx = half + half * 0.34;
-        const cy = h * 0.54;
-        drawCarTop(cx, cy, 0, 44, 21, '#38bdf8', 'UNIT 404');
-        const tx = half + half * 0.72;
-        const ty = cy - 38;
-        drawCarTop(tx, ty, tgtV >= 0 ? ang : Math.PI + ang, 40, 19, rel > 40 ? '#f43f5e' : '#f59e0b', 'TARGET');
-        // Relative velocity arrow
-        const arrowLen = Math.max(-75, Math.min(75, -rel * 0.55));
+        drawClampedText(ctx, stacked ? 'EGO BUMPER (LOCKED)' : 'EGO BUMPER FRAME (LOCKED)', ox + layout.pad, oy + 20, halfW - layout.pad * 2);
+        const cx = ox + halfW * 0.30;
+        const cy = oy + halfH * 0.56;
+        drawCarTop(cx, cy, 0, 40, 19, '#38bdf8', 'UNIT 404');
+        const tx = ox + halfW * 0.72;
+        const ty = cy - (stacked ? 24 : 34);
+        drawCarTop(tx, ty, tgtV >= 0 ? ang : Math.PI + ang, 36, 18, rel > 40 ? '#f43f5e' : '#f59e0b', 'TARGET');
+        const arrowLen = Math.max(-68, Math.min(68, -rel * 0.5));
         ctx.strokeStyle = Math.abs(rel) < 5 ? '#34d399' : rel > 45 ? '#f43f5e' : '#38bdf8';
         ctx.lineWidth = 3;
         ctx.beginPath();
@@ -170,9 +181,14 @@ export function renderModule1Bench(args: BenchFrameArgs): BenchTelemetry {
         ctx.stroke();
 
         ctx.fillStyle = '#eef3fa';
-        ctx.font = '600 11px ui-monospace, monospace';
+        ctx.font = `600 ${Math.round(10.5 * layout.fontScale)}px ui-monospace, monospace`;
         ctx.textAlign = 'left';
-        ctx.fillText(`Reaction: ${sd.reaction.toFixed(1)} m  |  Braking (v²/2μg): ${sd.braking.toFixed(1)} m  |  Total: ${sd.total.toFixed(1)} m`, 32, h * 0.78);
+        if (layout.isCompact) {
+          drawClampedText(ctx, `React: ${sd.reaction.toFixed(1)} m  |  Brake: ${sd.braking.toFixed(1)} m`, layout.pad, h * 0.76, w - layout.pad * 2);
+          drawClampedText(ctx, `Total Stopping: ${sd.total.toFixed(1)} m`, layout.pad, h * 0.76 + 16, w - layout.pad * 2);
+        } else {
+          drawClampedText(ctx, `Reaction: ${sd.reaction.toFixed(1)} m  |  Braking (v²/2μg): ${sd.braking.toFixed(1)} m  |  Total: ${sd.total.toFixed(1)} m`, 32, h * 0.78, w - 52);
+        }
 
         if ((p.speedKmh ?? 80) >= 100 && sd.total > 45) goalsHit.push('quad');
         if (ttc < 1.0) goalsHit.push('crit');
@@ -252,9 +268,10 @@ export function renderModule1Bench(args: BenchFrameArgs): BenchTelemetry {
         const skid = total > cap;
 
         // Draw Friction Circle
-        const cx = w * 0.34;
-        const cy = h * 0.52;
-        const maxR = Math.min(w * 0.25, h * 0.36);
+        const stacked = layout.stackVertically;
+        const cx = stacked ? w * 0.5 : w * 0.34;
+        const cy = stacked ? h * 0.28 : h * 0.52;
+        const maxR = stacked ? Math.min(w * 0.28, h * 0.21) : Math.min(w * 0.25, h * 0.36);
         const pxPerG = maxR / 10;
         ctx.strokeStyle = 'rgba(148,163,184,0.22)';
         ctx.beginPath();
@@ -278,24 +295,26 @@ export function renderModule1Bench(args: BenchFrameArgs): BenchTelemetry {
         ctx.stroke();
         ctx.fillStyle = skid ? '#f43f5e' : '#eef3fa';
         ctx.beginPath();
-        ctx.arc(dotX, dotY, 7, 0, Math.PI * 2);
+        ctx.arc(dotX, dotY, 6, 0, Math.PI * 2);
         ctx.fill();
 
-        // Curved Sea Link mini-track on right
-        const tx = w * 0.72;
+        // Curved Sea Link mini-track (right on desktop, bottom when stacked)
+        const trackCx = stacked ? w * 0.5 : w * 0.72 - 18;
+        const trackCy = stacked ? h * 1.02 : h * 0.85;
+        const trackR = stacked ? h * 0.34 : h * 0.55;
         ctx.strokeStyle = 'rgba(148,163,184,0.3)';
-        ctx.lineWidth = 28;
+        ctx.lineWidth = stacked ? 22 : 28;
         ctx.beginPath();
-        ctx.arc(tx - 18, h * 0.85, h * 0.55, -Math.PI * 0.8, -Math.PI * 0.2);
+        ctx.arc(trackCx, trackCy, trackR, -Math.PI * 0.8, -Math.PI * 0.2);
         ctx.stroke();
         const carAng = -Math.PI * 0.75 + ((t * 0.75) % 1) * (Math.PI * 0.5);
-        const driftOut = skid ? 18 : 0;
+        const driftOut = skid ? 14 : 0;
         drawCarTop(
-          tx - 18 + Math.cos(carAng) * (h * 0.55 + driftOut),
-          h * 0.85 + Math.sin(carAng) * (h * 0.55 + driftOut),
+          trackCx + Math.cos(carAng) * (trackR + driftOut),
+          trackCy + Math.sin(carAng) * (trackR + driftOut),
           carAng + Math.PI / 2,
-          36,
-          17,
+          stacked ? 30 : 36,
+          stacked ? 14 : 17,
           skid ? '#f43f5e' : '#34d399'
         );
 

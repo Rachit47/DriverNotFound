@@ -2,10 +2,12 @@ import { makeClonePolicy, Float32Mlp, type SerializedMlp } from '../ai/behaviora
 import { classicalMathPolicy } from '../ai/classicalController.ts';
 import type { NeatGenome } from '../ai/neatEngine.ts';
 import { ppoActorPolicy } from '../ai/ppoPolicy.ts';
+import { makeTrainedPpoPolicy, type SerializedPpoCheckpoint } from '../ai/ppoTrainer.ts';
 import { makeNeatPolicy, STARTER_NEAT_CHAMPION } from '../ai/starterChampion.ts';
 import { WEATHER_META, generateBenchmarkSeedList } from '../core/scenarios.ts';
 import { HighwaySimulation } from '../core/simulation.ts';
-import type { BenchmarkSeedResult, BenchmarkSummary, PolicyId } from '../core/types.ts';
+import { wilsonInterval95 } from '../core/stats.ts';
+import type { BenchmarkSeedResult, BenchmarkSummary, BreakdownStat, PolicyId, WorstSeedEntry } from '../core/types.ts';
 
 interface BenchmarkRequest {
   type: 'run';
@@ -13,6 +15,7 @@ interface BenchmarkRequest {
   seedCount?: number;
   neatChampion?: NeatGenome | null;
   cloneModel?: SerializedMlp | null;
+  ppoModel?: SerializedPpoCheckpoint | null;
 }
 
 function summarize(policy: PolicyId, results: BenchmarkSeedResult[], elapsedMs: number): BenchmarkSummary {
@@ -31,11 +34,52 @@ function summarize(policy: PolicyId, results: BenchmarkSeedResult[], elapsedMs: 
   }
 
   const failureBreakdown: Record<string, number> = {};
+  const weatherAgg: Record<string, { total: number; survived: number }> = {};
+  const corridorAgg: Record<string, { total: number; survived: number }> = {};
+  let excessiveStopCount = 0;
+
   for (const r of results) {
     if (r.crashed) {
       failureBreakdown[r.failureCause] = (failureBreakdown[r.failureCause] ?? 0) + 1;
     }
+    if (r.avgSpeedKmh < 12) excessiveStopCount += 1;
+
+    const wEntry = weatherAgg[r.weather] ?? { total: 0, survived: 0 };
+    wEntry.total += 1;
+    if (!r.crashed) wEntry.survived += 1;
+    weatherAgg[r.weather] = wEntry;
+
+    const cEntry = corridorAgg[r.corridorId] ?? { total: 0, survived: 0 };
+    cEntry.total += 1;
+    if (!r.crashed) cEntry.survived += 1;
+    corridorAgg[r.corridorId] = cEntry;
   }
+
+  const finalizeBreakdown = (agg: Record<string, { total: number; survived: number }>): Record<string, BreakdownStat> => {
+    const out: Record<string, BreakdownStat> = {};
+    for (const [k, v] of Object.entries(agg)) {
+      out[k] = {
+        total: v.total,
+        survived: v.survived,
+        survivalPct: Number(((v.survived / Math.max(1, v.total)) * 100).toFixed(1)),
+      };
+    }
+    return out;
+  };
+
+  const worstSeeds: WorstSeedEntry[] = [...results]
+    .sort((a, b) => Number(b.crashed) - Number(a.crashed) || a.minTtc - b.minTtc)
+    .slice(0, 5)
+    .map((r) => ({
+      seed: r.seed,
+      corridorId: r.corridorId,
+      weather: r.weather,
+      policy: r.policy,
+      crashed: r.crashed,
+      minTtc: r.minTtc,
+      avgSpeedKmh: r.avgSpeedKmh,
+      failureCause: r.failureCause,
+    }));
 
   return {
     policy,
@@ -48,6 +92,12 @@ function summarize(policy: PolicyId, results: BenchmarkSeedResult[], elapsedMs: 
     elapsedMs: Math.round(elapsedMs),
     ttcCdf,
     failureBreakdown,
+    survivalCi95: wilsonInterval95(survived, results.length),
+    completionCi95: wilsonInterval95(finished, results.length),
+    excessiveStopPct: Number(((excessiveStopCount / n) * 100).toFixed(1)),
+    weatherBreakdown: finalizeBreakdown(weatherAgg),
+    corridorBreakdown: finalizeBreakdown(corridorAgg),
+    worstSeeds,
   };
 }
 
@@ -65,7 +115,7 @@ self.onmessage = (ev: MessageEvent<BenchmarkRequest>) => {
     math: classicalMathPolicy,
     neat: neatPolicy,
     clone: clonePolicy,
-    rl: ppoActorPolicy,
+    rl: msg.ppoModel ? makeTrainedPpoPolicy(msg.ppoModel) : ppoActorPolicy,
   };
 
   const resultsByPolicy: Record<string, BenchmarkSeedResult[]> = {};

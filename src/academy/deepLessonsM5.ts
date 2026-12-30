@@ -224,8 +224,9 @@ export const DEEP_LESSONS_M5: Record<string, DeepLessonContent> = {
       latex: '\\text{Area}(\\text{Unknown-Unsafe}) \\xrightarrow{\\text{Testing}} \\text{Known-Safe}',
       plainReading: 'Systematic zero-shot testing discovers unknown hazards and mitigates them inside the Known-Safe quadrant.',
       symbols: [
-        { symbolLatex: '\\text{Unknown-Unsafe}', name: 'Hidden traps', meaning: 'Undiscovered dangerous edge cases.', unit: '% share', color: '#f43f5e' },
-        { symbolLatex: '\\text{Known-Safe}', name: 'Verified margin', meaning: 'Scenarios with proven safe response.', unit: '% share', color: '#34d399' },
+        { symbolLatex: '\\text{Unknown-Unsafe}', name: 'Hidden traps', meaning: 'Undiscovered dangerous edge cases.', unit: 'ratio (%)', color: '#f43f5e' },
+        { symbolLatex: '\\text{Testing}', name: 'Zero-shot discovery', meaning: 'Sweeps, fuzzing, and unseen seed runs exposing flaws.', unit: 'runs', color: '#d98a4a' },
+        { symbolLatex: '\\text{Known-Safe}', name: 'Verified margin', meaning: 'Scenarios with proven safe response.', unit: 'ratio (%)', color: '#34d399' },
       ],
       assumptions: 'Testing corpus covers diverse weather, lighting, and actor behaviours.',
       liveLinkNote: 'Raise Test Coverage and ODD Guard sliders to watch the crimson Unknown-Unsafe box shrink.',
@@ -401,8 +402,10 @@ export const DEEP_LESSONS_M5: Record<string, DeepLessonContent> = {
       latex: 'F(t) = P(\\text{MinTTC} \\le t) = \\frac{1}{100}\\sum_{i=1}^{100}\\mathbf{1}\\!\\left(\\text{MinTTC}_i \\le t\\right)',
       plainReading: 'The CDF at time t equals the fraction of 100 unseen roads whose closest call was t seconds or tighter.',
       symbols: [
-        { symbolLatex: 'F(t)', name: 'CDF share', meaning: 'Lower at 1.0 s means strictly safer.', unit: '%', color: '#38bdf8' },
-        { symbolLatex: '\\text{MinTTC}_i', name: 'Closest call on road i', meaning: 'Tightest TTC recorded on seed i.', unit: 's', color: '#f43f5e' },
+        { symbolLatex: 'F(t)', name: 'CDF share', meaning: 'Lower at 1.0 s means strictly safer.', unit: 'ratio (%)', color: '#38bdf8' },
+        { symbolLatex: 't', name: 'TTC threshold', meaning: 'Time margin being inspected (e.g. 1.0 s danger line).', unit: 's', color: '#d98a4a' },
+        { symbolLatex: '\\text{MinTTC}_i', name: 'Closest call on road i', meaning: 'Tightest Time-to-Collision recorded on seed i.', unit: 's', color: '#f43f5e' },
+        { symbolLatex: '\\mathbf{1}(\\cdot)', name: 'Indicator count', meaning: 'Equals 1 if road i dipped at or below t, else 0.', unit: 'ratio (0/1)', color: '#34d399' },
       ],
       assumptions: 'Deterministic reproducible seeds spanning varied corridors and weather.',
       liveLinkNote: 'Slide Fleet Safety Margin to see how safer fleets hug the bottom-right corner — then run real seeds in /exam!',
@@ -563,6 +566,7 @@ export const DEEP_LESSONS_M5: Record<string, DeepLessonContent> = {
       latex: '\\text{Verified} = \\sum_{m=1}^{5} \\frac{\\text{Units}_{m}}{7} \\quad \\Longrightarrow \\quad 35/35\\text{ Certified}',
       plainReading: 'Total certification combines your verified completion across all five seven-unit modules.',
       symbols: [
+        { symbolLatex: '\\text{Verified}', name: 'Total stack score', meaning: 'Summed module completion toward 35/35 units.', unit: 'ratio', color: '#38bdf8' },
         { symbolLatex: '\\text{Units}_m', name: 'Completed units in module m', meaning: 'Verified by completing each lesson check.', unit: '0 to 7', color: '#34d399' },
         { symbolLatex: 'm', name: 'Module index', meaning: '1 Physics, 2 Sensors, 3 Planning, 4 AI, 5 Safety.', unit: '1 to 5', color: '#d98a4a' },
       ],

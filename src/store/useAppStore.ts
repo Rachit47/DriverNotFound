@@ -1,8 +1,19 @@
 import { create } from 'zustand';
 import type { NeatGenome } from '../ai/neatEngine.ts';
 import type { SerializedMlp } from '../ai/behavioralCloning.ts';
+import type { SerializedPpoCheckpoint } from '../ai/ppoTrainer.ts';
 import { audioEngine } from '../audio/audioEngine.ts';
-import { loadVault, saveVault, type VaultProgress } from '../storage/localVault.ts';
+import {
+  loadVault,
+  MAX_CUSTOM_SCENARIOS,
+  MAX_NOTEBOOK_ENTRIES,
+  MAX_RECORDED_SESSIONS,
+  saveVault,
+  type NotebookEntry,
+  type RecordedDriveSession,
+  type VaultProgress,
+} from '../storage/localVault.ts';
+import type { CustomScenario } from '../core/scenarioForge.ts';
 import type { LensMode } from '../core/types.ts';
 
 interface ReturnBreadcrumb {
@@ -17,6 +28,12 @@ interface AppState {
   learnerName: string;
   cloneModel: SerializedMlp | null;
   neatChampion: NeatGenome | null;
+  ppoModel: SerializedPpoCheckpoint | null;
+  recordedSessions: RecordedDriveSession[];
+  customScenarios: CustomScenario[];
+  notebookEntries: NotebookEntry[];
+  notebookOpen: boolean;
+  notebookPrefill: Partial<NotebookEntry> | null;
   dailyBestScore: number;
   dailyBestDate: string;
   lens: LensMode;
@@ -30,6 +47,15 @@ interface AppState {
   setLearnerName: (name: string) => void;
   setCloneModel: (model: SerializedMlp | null) => void;
   setNeatChampion: (genome: NeatGenome | null) => void;
+  setPpoModel: (checkpoint: SerializedPpoCheckpoint | null) => void;
+  addRecordedSession: (session: RecordedDriveSession) => void;
+  deleteRecordedSession: (sessionId: string) => void;
+  saveCustomScenario: (scenario: CustomScenario) => void;
+  deleteCustomScenario: (scenarioId: string) => void;
+  addNotebookEntry: (entry: NotebookEntry) => void;
+  deleteNotebookEntry: (entryId: string) => void;
+  openNotebook: (prefill?: Partial<NotebookEntry> | null) => void;
+  closeNotebook: () => void;
   recordDailyScore: (dateKey: string, score: number) => void;
   toggleLens: () => void;
   setLens: (lens: LensMode) => void;
@@ -37,7 +63,7 @@ interface AppState {
   openTerm: (termId: string) => void;
   closeTerm: () => void;
   setReturnBreadcrumb: (b: ReturnBreadcrumb | null) => void;
-  importProgress: (partial: Partial<VaultProgress>) => void;
+  importProgress: (partial: Partial<VaultProgress>, mode?: 'merge' | 'replace') => void;
   resetProgress: () => void;
 }
 
@@ -48,6 +74,10 @@ function persist(s: AppState): void {
     learnerName: s.learnerName,
     cloneModel: s.cloneModel,
     neatChampion: s.neatChampion,
+    ppoModel: s.ppoModel,
+    recordedSessions: s.recordedSessions,
+    customScenarios: s.customScenarios,
+    notebookEntries: s.notebookEntries,
     dailyBestScore: s.dailyBestScore,
     dailyBestDate: s.dailyBestDate,
     lens: s.lens,
@@ -63,6 +93,12 @@ export const useAppStore = create<AppState>((set, get) => ({
   learnerName: 'Cadet Unit-404',
   cloneModel: null,
   neatChampion: null,
+  ppoModel: null,
+  recordedSessions: [],
+  customScenarios: [],
+  notebookEntries: [],
+  notebookOpen: false,
+  notebookPrefill: null,
   dailyBestScore: 0,
   dailyBestDate: '',
   lens: 'plain',
@@ -80,6 +116,10 @@ export const useAppStore = create<AppState>((set, get) => ({
       learnerName: v.learnerName,
       cloneModel: v.cloneModel,
       neatChampion: v.neatChampion,
+      ppoModel: v.ppoModel ?? null,
+      recordedSessions: v.recordedSessions ?? [],
+      customScenarios: v.customScenarios ?? [],
+      notebookEntries: v.notebookEntries ?? [],
       dailyBestScore: v.dailyBestScore,
       dailyBestDate: v.dailyBestDate,
       lens: v.lens,
@@ -132,6 +172,72 @@ export const useAppStore = create<AppState>((set, get) => ({
     });
   },
 
+  setPpoModel: (checkpoint) => {
+    set((s) => {
+      const next = { ...s, ppoModel: checkpoint };
+      persist(next);
+      return { ppoModel: checkpoint };
+    });
+  },
+
+  addRecordedSession: (session) => {
+    set((s) => {
+      const nextSessions = [session, ...s.recordedSessions].slice(0, MAX_RECORDED_SESSIONS);
+      const next = { ...s, recordedSessions: nextSessions };
+      persist(next);
+      return { recordedSessions: nextSessions };
+    });
+  },
+
+  deleteRecordedSession: (sessionId) => {
+    set((s) => {
+      const nextSessions = s.recordedSessions.filter((x) => x.id !== sessionId);
+      const next = { ...s, recordedSessions: nextSessions };
+      persist(next);
+      return { recordedSessions: nextSessions };
+    });
+  },
+
+  saveCustomScenario: (scenario) => {
+    set((s) => {
+      const rest = s.customScenarios.filter((x) => x.id !== scenario.id);
+      const nextList = [scenario, ...rest].slice(0, MAX_CUSTOM_SCENARIOS);
+      const next = { ...s, customScenarios: nextList };
+      persist(next);
+      return { customScenarios: nextList };
+    });
+  },
+
+  deleteCustomScenario: (scenarioId) => {
+    set((s) => {
+      const nextList = s.customScenarios.filter((x) => x.id !== scenarioId);
+      const next = { ...s, customScenarios: nextList };
+      persist(next);
+      return { customScenarios: nextList };
+    });
+  },
+
+  addNotebookEntry: (entry) => {
+    set((s) => {
+      const nextNotes = [entry, ...s.notebookEntries].slice(0, MAX_NOTEBOOK_ENTRIES);
+      const next = { ...s, notebookEntries: nextNotes };
+      persist(next);
+      return { notebookEntries: nextNotes };
+    });
+  },
+
+  deleteNotebookEntry: (entryId) => {
+    set((s) => {
+      const nextNotes = s.notebookEntries.filter((x) => x.id !== entryId);
+      const next = { ...s, notebookEntries: nextNotes };
+      persist(next);
+      return { notebookEntries: nextNotes };
+    });
+  },
+
+  openNotebook: (prefill = null) => set({ notebookOpen: true, notebookPrefill: prefill }),
+  closeNotebook: () => set({ notebookOpen: false, notebookPrefill: null }),
+
   recordDailyScore: (dateKey, score) => {
     set((s) => {
       const best = s.dailyBestDate === dateKey ? Math.max(s.dailyBestScore, score) : score;
@@ -180,8 +286,60 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   setReturnBreadcrumb: (b) => set({ returnBreadcrumb: b }),
 
-  importProgress: (partial) => {
+  importProgress: (partial, mode = 'merge') => {
     set((s) => {
+      if (mode === 'replace') {
+        const next = {
+          ...s,
+          learnerName: partial.learnerName ?? 'Cadet Unit-404',
+          completedUnits: Array.from(new Set(partial.completedUnits ?? [])),
+          missionStars: partial.missionStars ? { ...partial.missionStars } : {},
+          cloneModel: partial.cloneModel !== undefined ? partial.cloneModel : s.cloneModel,
+          neatChampion: partial.neatChampion !== undefined ? partial.neatChampion : s.neatChampion,
+          ppoModel: partial.ppoModel !== undefined ? partial.ppoModel : s.ppoModel,
+          recordedSessions:
+            partial.recordedSessions !== undefined
+              ? partial.recordedSessions.slice(0, MAX_RECORDED_SESSIONS)
+              : s.recordedSessions,
+          customScenarios:
+            partial.customScenarios !== undefined
+              ? partial.customScenarios.slice(0, MAX_CUSTOM_SCENARIOS)
+              : s.customScenarios,
+          notebookEntries:
+            partial.notebookEntries !== undefined
+              ? partial.notebookEntries.slice(0, MAX_NOTEBOOK_ENTRIES)
+              : s.notebookEntries,
+          dailyBestDate: partial.dailyBestDate ?? '',
+          dailyBestScore: partial.dailyBestScore ?? 0,
+          lens: partial.lens ?? s.lens,
+          muted: partial.muted ?? s.muted,
+        };
+        audioEngine.setMuted(next.muted);
+        persist(next);
+        return {
+          learnerName: next.learnerName,
+          completedUnits: next.completedUnits,
+          missionStars: next.missionStars,
+          cloneModel: next.cloneModel,
+          neatChampion: next.neatChampion,
+          ppoModel: next.ppoModel,
+          recordedSessions: next.recordedSessions,
+          customScenarios: next.customScenarios,
+          notebookEntries: next.notebookEntries,
+          dailyBestDate: next.dailyBestDate,
+          dailyBestScore: next.dailyBestScore,
+          lens: next.lens,
+          muted: next.muted,
+        };
+      }
+
+      const mergeById = <T extends { id: string }>(existing: T[], incoming: T[] | undefined, cap: number): T[] => {
+        if (!incoming || incoming.length === 0) return existing;
+        const seen = new Set(existing.map((x) => x.id));
+        const extra = incoming.filter((x) => !seen.has(x.id));
+        return [...extra, ...existing].slice(0, cap);
+      };
+
       const mergedUnits = Array.from(new Set([...s.completedUnits, ...(partial.completedUnits ?? [])]));
       const mergedStars = { ...s.missionStars };
       if (partial.missionStars) {
@@ -194,7 +352,13 @@ export const useAppStore = create<AppState>((set, get) => ({
         learnerName: partial.learnerName ?? s.learnerName,
         completedUnits: mergedUnits,
         missionStars: mergedStars,
-        dailyBestDate: partial.dailyBestDate ?? s.dailyBestDate,
+        cloneModel: partial.cloneModel ?? s.cloneModel,
+        neatChampion: partial.neatChampion ?? s.neatChampion,
+        ppoModel: partial.ppoModel ?? s.ppoModel,
+        recordedSessions: mergeById(s.recordedSessions, partial.recordedSessions, MAX_RECORDED_SESSIONS),
+        customScenarios: mergeById(s.customScenarios, partial.customScenarios, MAX_CUSTOM_SCENARIOS),
+        notebookEntries: mergeById(s.notebookEntries, partial.notebookEntries, MAX_NOTEBOOK_ENTRIES),
+        dailyBestDate: partial.dailyBestDate || s.dailyBestDate,
         dailyBestScore: Math.max(s.dailyBestScore, partial.dailyBestScore ?? 0),
       };
       persist(next);
@@ -202,6 +366,12 @@ export const useAppStore = create<AppState>((set, get) => ({
         learnerName: next.learnerName,
         completedUnits: next.completedUnits,
         missionStars: next.missionStars,
+        cloneModel: next.cloneModel,
+        neatChampion: next.neatChampion,
+        ppoModel: next.ppoModel,
+        recordedSessions: next.recordedSessions,
+        customScenarios: next.customScenarios,
+        notebookEntries: next.notebookEntries,
         dailyBestDate: next.dailyBestDate,
         dailyBestScore: next.dailyBestScore,
       };
@@ -215,6 +385,10 @@ export const useAppStore = create<AppState>((set, get) => ({
       learnerName: 'Cadet Unit-404',
       cloneModel: null,
       neatChampion: null,
+      ppoModel: null,
+      recordedSessions: [] as RecordedDriveSession[],
+      customScenarios: [] as CustomScenario[],
+      notebookEntries: [] as NotebookEntry[],
       dailyBestScore: 0,
       dailyBestDate: '',
     };

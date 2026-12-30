@@ -1,5 +1,15 @@
-import { Float32Mlp, splitCloneDataset, type CloneSample } from '../ai/behavioralCloning.ts';
+import {
+  Float32Mlp,
+  makeClonePolicy,
+  splitCloneDataset,
+  type CloneSample,
+  type SerializedMlp,
+} from '../ai/behavioralCloning.ts';
+import { classicalMathPolicy } from '../ai/classicalController.ts';
+import { clamp } from '../core/physics.ts';
 import { Mulberry32 } from '../core/prng.ts';
+import { CORRIDORS } from '../core/roadSpline.ts';
+import { HighwaySimulation } from '../core/simulation.ts';
 
 interface TrainRequest {
   type: 'train';
@@ -12,8 +22,82 @@ interface TrainRequest {
   seed: number;
 }
 
-self.onmessage = (ev: MessageEvent<TrainRequest>) => {
+interface DaggerRolloutRequest {
+  type: 'dagger-rollout';
+  model: SerializedMlp;
+  seeds: number[];
+  maxSamples?: number;
+}
+
+type WorkerRequest = TrainRequest | DaggerRolloutRequest;
+
+self.onmessage = (ev: MessageEvent<WorkerRequest>) => {
   const msg = ev.data;
+
+  if (msg.type === 'dagger-rollout') {
+    const net = Float32Mlp.deserialize(msg.model);
+    const studentPolicy = makeClonePolicy(net);
+    const collected: CloneSample[] = [];
+    const maxSamples = Math.max(12, Math.min(80, msg.maxSamples ?? 36));
+    let survivedCount = 0;
+    let totalDistance = 0;
+
+    for (const seed of msg.seeds) {
+      const corridor = CORRIDORS['hyderabad-orr'];
+      const sim = new HighwaySimulation(
+        {
+          seed,
+          corridorId: 'hyderabad-orr',
+          weather: 'wet',
+          mode: 'battle',
+          targetSpeedKmh: 76,
+          durationMeters: 380,
+          trafficCount: 12,
+          laneCount: corridor.lanes,
+          laneWidth: corridor.laneWidth,
+          chaosRate: 0.3,
+          sensorNoiseStd: 0.14,
+          sensorDropoutRate: 0.02,
+          latencyTicks: 3,
+          activePolicies: ['clone'],
+        },
+        { clone: studentPolicy }
+      );
+
+      for (let t = 0; t < 780 && !sim.isFinished; t++) {
+        sim.step();
+        const ego = sim.egos[0];
+        if (!ego || ego.crashed) break;
+        // Sample visited states every 18 ticks OR immediately when drifting/low TTC
+        const risky = Math.abs(ego.d) > 2.2 || ego.frontTtc < 2.4;
+        if ((t % 18 === 0 || (risky && t % 6 === 0)) && collected.length < maxSamples) {
+          const feats = sim.extractFeatures(ego);
+          const expert = classicalMathPolicy(ego, feats, sim.actors, sim.config, sim.timeSec);
+          collected.push({
+            features: Array.from(feats),
+            steer: clamp(expert.steer / 0.44, -1, 1),
+            throttle: clamp(expert.throttle, -1, 1),
+            source: 'dagger-expert',
+          });
+        }
+      }
+      const ego = sim.egos[0];
+      if (ego) {
+        totalDistance += ego.s;
+        if (!ego.crashed) survivedCount += 1;
+      }
+    }
+
+    self.postMessage({
+      type: 'dagger-done',
+      samples: collected,
+      seedsTested: msg.seeds.length,
+      survivedCount,
+      avgDistanceM: Math.round(totalDistance / Math.max(1, msg.seeds.length)),
+    });
+    return;
+  }
+
   if (msg.type !== 'train') return;
 
   const rng = new Mulberry32(msg.seed);

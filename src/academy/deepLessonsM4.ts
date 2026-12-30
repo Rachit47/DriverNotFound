@@ -239,10 +239,12 @@ export const DEEP_LESSONS_M4: Record<string, DeepLessonContent> = {
     },
     experimentGuide: {
       whatControlsDo: [
+        { controlId: 'hiddenSize', effect: 'Grows or shrinks hidden layer capacity (4 to 24 neurons).' },
+        { controlId: 'l2', effect: 'Independently scales L2 weight decay penalty λ.' },
+        { controlId: 'mirrorOn', effect: 'Independently toggles 2× Left↔Right mirroring on the training split only.' },
         { controlId: 'epochs', effect: 'Runs more real training passes through the noisy dataset.' },
-        { controlId: 'l2', effect: 'Adds real L2 decay and enables 2× training mirroring at ≥ 5.' },
       ],
-      whatToWatch: 'Watch the dashed rose Unseen Val MSE pull away from cyan Train MSE when unregularised.',
+      whatToWatch: 'Compare raising L2 alone vs. turning on Mirroring alone vs. combining both.',
       takeaway: 'Never celebrate falling training error without checking a locked unseen test set.',
     },
     commonMistakes: [

@@ -41,14 +41,14 @@ export function ShortcutsModal() {
 
   return (
     <div
-      className="fixed inset-0 z-[130] flex items-center justify-center bg-black/75 p-4 backdrop-blur-[2px]"
+      className="fixed inset-0 z-[130] flex items-end sm:items-center justify-center bg-black/75 p-0 sm:p-4 backdrop-blur-[2px]"
       onClick={() => setOpen(false)}
       role="dialog"
       aria-modal="true"
       aria-label="Keyboard shortcuts"
     >
       <div
-        className="anim-modal reticle w-full max-w-md bg-[#121822] border border-[rgba(180,194,214,0.28)] p-5"
+        className="anim-modal reticle w-full sm:max-w-md bg-[#121822] border border-[rgba(180,194,214,0.28)] p-5 pb-safe max-h-[90dvh] overflow-y-auto overscroll-contain"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-3 mb-4">

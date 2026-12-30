@@ -5,7 +5,7 @@ import { makeNeatPolicy, STARTER_NEAT_CHAMPION } from '../../ai/starterChampion.
 import { Mulberry32 } from '../../core/prng.ts';
 import { HighwaySimulation } from '../../core/simulation.ts';
 import { POLICY_META, type PolicyId } from '../../core/types.ts';
-import type { BenchFrameArgs, BenchTelemetry } from './drawHelpers.ts';
+import { drawClampedText, getBenchLayout, type BenchFrameArgs, type BenchTelemetry } from './drawHelpers.ts';
 import {
   createAdamVsGdState,
   ravineLoss,
@@ -15,6 +15,7 @@ import {
 
 export function renderModule4Bench(args: BenchFrameArgs): BenchTelemetry {
   const { unitId, ctx, w, h, t, p, state, onParamChange, drawCarTop } = args;
+  const layout = getBenchLayout(w, h);
   let items: { k: string; v: string; c?: string }[] = [];
   const goalsHit: string[] = [];
   void onParamChange;
@@ -129,12 +130,12 @@ export function renderModule4Bench(args: BenchFrameArgs): BenchTelemetry {
     ctx.arc(aDot.px, aDot.py, 8, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.font = '600 10.5px ui-monospace, monospace';
+    ctx.font = `600 ${Math.round(10.5 * layout.fontScale)}px ui-monospace, monospace`;
     ctx.textAlign = 'left';
     ctx.fillStyle = '#38bdf8';
-    ctx.fillText('● True Adam (bias-corrected)', 18, 22);
+    drawClampedText(ctx, '● True Adam', layout.pad, 22, w * 0.55);
     ctx.fillStyle = '#fda4af';
-    ctx.fillText('● Plain GD', 225, 22);
+    drawClampedText(ctx, '● Plain GD', layout.isCompact ? layout.pad : 148, layout.isCompact ? 38 : 22, w * 0.45);
 
     const adamLoss = ravineLoss(st.adamX, st.adamY);
     const gdLoss = ravineLoss(st.gdX, st.gdY);
@@ -148,23 +149,27 @@ export function renderModule4Bench(args: BenchFrameArgs): BenchTelemetry {
       { k: '√v̂ (Scale)', v: st.vHatSqrtX.toFixed(3), c: '#34d399' },
     ];
   } else if (unitId === '4.3') {
-    // Real live Float32Mlp training & overfitting curves on deterministic 80/20 split
+    // Real live Float32Mlp training & overfitting curves with independent Hidden / L2 / Mirroring controls
     const ep = Math.round(p.epochs ?? 55);
     const l2 = Math.round(p.l2 ?? 3);
-    const key = `${ep}-${l2}-16`;
+    const hiddenSize = Math.round(p.hiddenSize ?? 16);
+    const mirrorOn = (p.mirrorOn ?? 0) >= 0.5;
+    const key = `${ep}-${l2}-${hiddenSize}-${mirrorOn ? 1 : 0}`;
     if (!state.overfitCache || state.overfitCache.key !== key) {
-      state.overfitCache = runMiniMlpOverfitExperiment(ep, l2, 16);
+      state.overfitCache = runMiniMlpOverfitExperiment(ep, l2, hiddenSize, mirrorOn);
     }
     const res = state.overfitCache;
     const maxL = Math.max(0.28, ...res.trainCurve, ...res.valCurve);
 
     // Axes
+    const axL = layout.isTiny ? 22 : 42;
+    const axR = w - layout.pad;
     ctx.strokeStyle = 'rgba(180,194,214,0.28)';
     ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.moveTo(42, 24);
-    ctx.lineTo(42, h - 38);
-    ctx.lineTo(w - 26, h - 38);
+    ctx.moveTo(axL, layout.isCompact ? 42 : 24);
+    ctx.lineTo(axL, h - 38);
+    ctx.lineTo(axR, h - 38);
     ctx.stroke();
 
     const drawSeries = (arr: number[], col: string, dash: number[] = []) => {
@@ -173,8 +178,8 @@ export function renderModule4Bench(args: BenchFrameArgs): BenchTelemetry {
       ctx.setLineDash(dash);
       ctx.beginPath();
       arr.forEach((v, i) => {
-        const x = 42 + (i / Math.max(1, arr.length - 1)) * (w - 68);
-        const y = h - 40 - Math.min(1, v / maxL) * (h - 78);
+        const x = axL + (i / Math.max(1, arr.length - 1)) * (axR - axL);
+        const y = h - 40 - Math.min(1, v / maxL) * (h - (layout.isCompact ? 96 : 78));
         if (i === 0) ctx.moveTo(x, y);
         else ctx.lineTo(x, y);
       });
@@ -185,17 +190,24 @@ export function renderModule4Bench(args: BenchFrameArgs): BenchTelemetry {
     drawSeries(res.trainCurve, '#38bdf8');
     drawSeries(res.valCurve, '#f43f5e', [5, 4]);
 
-    ctx.font = '600 10.5px ui-monospace, monospace';
+    ctx.font = `600 ${Math.round(10.5 * layout.fontScale)}px ui-monospace, monospace`;
     ctx.textAlign = 'left';
-    ctx.fillStyle = '#38bdf8';
-    ctx.fillText(`REAL TRAIN MSE (${res.trainFinal.toFixed(4)})`, 48, 22);
-    ctx.fillStyle = '#fda4af';
-    ctx.fillText(`UNSEEN VAL MSE (${res.valFinal.toFixed(4)})`, 235, 22);
+    if (layout.isCompact) {
+      ctx.fillStyle = '#38bdf8';
+      drawClampedText(ctx, `TRAIN MSE ${res.trainFinal.toFixed(4)}`, axL + 4, 18, w - axL - 12);
+      ctx.fillStyle = '#fda4af';
+      drawClampedText(ctx, `UNSEEN VAL MSE ${res.valFinal.toFixed(4)}`, axL + 4, 34, w - axL - 12);
+    } else {
+      ctx.fillStyle = '#38bdf8';
+      drawClampedText(ctx, `REAL TRAIN MSE (${res.trainFinal.toFixed(4)})`, axL + 6, 22, 185);
+      ctx.fillStyle = '#fda4af';
+      drawClampedText(ctx, `UNSEEN VAL MSE (${res.valFinal.toFixed(4)})`, axL + 195, 22, w - axL - 205);
+    }
     ctx.fillStyle = '#8e9cb2';
-    ctx.fillText(`Epochs: 1 → ${ep} · Split: ${res.trainCount}/${res.valCount}`, 48, h - 14);
+    drawClampedText(ctx, `Ep 1→${ep} · H=${hiddenSize} · ${res.trainCount}/${res.valCount}`, axL + 4, h - 14, w - axL - 12);
 
-    if (ep >= 85 && l2 === 0) goalsHit.push('overfit');
-    if (l2 >= 7) goalsHit.push('fix');
+    if (ep >= 85 && l2 === 0 && !mirrorOn) goalsHit.push('overfit');
+    if (l2 >= 6 || mirrorOn) goalsHit.push('fix');
 
     items = [
       { k: 'Train MSE', v: res.trainFinal.toFixed(4), c: '#38bdf8' },

@@ -16,7 +16,14 @@ import {
   mutateWeights,
   type NeatConnection,
   type NeatGenome,
+  type SpeciesMemberSummary,
 } from '../ai/neatEngine.ts';
+import {
+  DEFAULT_PPO_REWARDS,
+  makeTrainedPpoPolicy,
+  type PpoIterationMetrics,
+  type PpoRewardWeights,
+} from '../ai/ppoTrainer.ts';
 import { makeNeatPolicy, STARTER_NEAT_CHAMPION } from '../ai/starterChampion.ts';
 import { MiniTestTrack } from '../components/MiniTestTrack.tsx';
 import { TopBar } from '../components/TopBar.tsx';
@@ -165,7 +172,10 @@ export function EvolveLabPage() {
   useDocumentTitle('Evolution Lab — DriverNotFound');
   const savedChamp = useAppStore((s) => s.neatChampion);
   const setNeatChampion = useAppStore((s) => s.setNeatChampion);
+  const ppoModel = useAppStore((s) => s.ppoModel);
+  const setPpoModel = useAppStore((s) => s.setPpoModel);
 
+  const [labTab, setLabTab] = useState<'neat' | 'ppo'>('neat');
   const [guideOpen, setGuideOpen] = useState(true);
   const [generations, setGenerations] = useState(14);
   const [popSize, setPopSize] = useState(18);
@@ -177,13 +187,68 @@ export function EvolveLabPage() {
   const [running, setRunning] = useState(false);
   const [workerError, setWorkerError] = useState('');
   const [history, setHistory] = useState<GenPoint[]>([]);
+  const [speciesBreakdown, setSpeciesBreakdown] = useState<SpeciesMemberSummary[]>([]);
+  const [deltaThreshold, setDeltaThreshold] = useState<number>(1.05);
   const [champion, setChampion] = useState<NeatGenome>(savedChamp ?? STARTER_NEAT_CHAMPION);
   const [gen0Genome, setGen0Genome] = useState<NeatGenome>(() => makeDefaultGen0());
   const [watchTarget, setWatchTarget] = useState<'gen0' | 'champ'>('champ');
   const workerRef = useRef<Worker | null>(null);
   const saltRef = useRef(1);
 
-  useEffect(() => () => workerRef.current?.terminate(), []);
+  // Real Browser PPO Lab state
+  const [ppoRewards, setPpoRewards] = useState<PpoRewardWeights>({ ...DEFAULT_PPO_REWARDS });
+  const [ppoIterations, setPpoIterations] = useState(24);
+  const [ppoClipEps, setPpoClipEps] = useState(0.2);
+  const [ppoRunning, setPpoRunning] = useState(false);
+  const [ppoHistory, setPpoHistory] = useState<PpoIterationMetrics[]>([]);
+  const [ppoError, setPpoError] = useState('');
+  const ppoWorkerRef = useRef<Worker | null>(null);
+
+  useEffect(() => () => {
+    workerRef.current?.terminate();
+    ppoWorkerRef.current?.terminate();
+  }, []);
+
+  const startPpoTraining = () => {
+    audioEngine.unlock();
+    audioEngine.playClick();
+    setPpoError('');
+    ppoWorkerRef.current?.terminate();
+    const w = new Worker(new URL('../workers/ppo.worker.ts', import.meta.url), { type: 'module' });
+    ppoWorkerRef.current = w;
+    setPpoRunning(true);
+    setPpoHistory([]);
+
+    w.onerror = (err) => {
+      setPpoRunning(false);
+      setPpoError(err.message || 'PPO worker failed unexpectedly.');
+      w.terminate();
+    };
+    w.onmessage = (ev: MessageEvent) => {
+      const msg = ev.data as {
+        type: string;
+        history?: PpoIterationMetrics[];
+        checkpoint?: Parameters<typeof setPpoModel>[0];
+      };
+      if (msg.type === 'progress' && msg.history) {
+        setPpoHistory(msg.history);
+      } else if (msg.type === 'done' && msg.checkpoint) {
+        if (msg.history) setPpoHistory(msg.history);
+        setPpoModel(msg.checkpoint);
+        setPpoRunning(false);
+        audioEngine.playGoalChime();
+        w.terminate();
+      }
+    };
+    w.postMessage({
+      type: 'train',
+      seed: 404600,
+      iterations: ppoIterations,
+      rolloutSteps: 128,
+      clipEps: ppoClipEps,
+      rewards: ppoRewards,
+    });
+  };
 
   const startEvolution = () => {
     audioEngine.unlock();
@@ -209,6 +274,8 @@ export function EvolveLabPage() {
         meanFitness?: number;
         avgFitness?: number;
         speciesCount?: number;
+        speciesBreakdown?: SpeciesMemberSummary[];
+        deltaThreshold?: number;
         championHiddenNodes?: number;
         championEnabledConns?: number;
         gen0SampleGenome?: NeatGenome;
@@ -216,6 +283,8 @@ export function EvolveLabPage() {
       };
       if (msg.type === 'generation' && msg.generation && msg.champion) {
         if (msg.gen0SampleGenome) setGen0Genome(msg.gen0SampleGenome);
+        if (msg.speciesBreakdown) setSpeciesBreakdown(msg.speciesBreakdown);
+        if (msg.deltaThreshold !== undefined) setDeltaThreshold(msg.deltaThreshold);
         setHistory((h) => [
           ...h,
           {
@@ -251,6 +320,8 @@ export function EvolveLabPage() {
 
   const gen0Policy = useMemo(() => makeNeatPolicy(gen0Genome), [gen0Genome]);
   const champPolicy = useMemo(() => makeNeatPolicy(champion), [champion]);
+  const trainedPpoPolicy = useMemo(() => makeTrainedPpoPolicy(ppoModel), [ppoModel]);
+  const lastPpo = ppoHistory[ppoHistory.length - 1];
 
   const maxFit = Math.max(220, ...history.map((h) => h.best));
   const minFit = Math.min(0, ...history.map((h) => h.mean));
@@ -273,10 +344,170 @@ export function EvolveLabPage() {
               Instead of copying examples, NEAT evolves neural wiring through trial and survival across deterministic highway rollouts — every new connection guarded against cycles.
             </p>
           </div>
-          <Link to="/exam" className="dnf-btn dnf-btn-warm">
-            <BarChart3 className="w-4 h-4" /> Test Champion in 100-Road Exam →
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="dnf-seg">
+              <button
+                type="button"
+                onClick={() => setLabTab('neat')}
+                className={`dnf-seg-btn ${labTab === 'neat' ? 'active' : ''}`}
+              >
+                Speciated NEAT
+              </button>
+              <button
+                type="button"
+                onClick={() => setLabTab('ppo')}
+                className={`dnf-seg-btn ${labTab === 'ppo' ? 'active' : ''}`}
+              >
+                Browser PPO RL Lab
+              </button>
+            </div>
+            <Link to="/exam" className="dnf-btn dnf-btn-warm">
+              <BarChart3 className="w-4 h-4" /> Test in 100-Road Exam →
+            </Link>
+          </div>
         </div>
+
+        {labTab === 'ppo' ? (
+          <section className="flex flex-col gap-4">
+            <div className="workshop-card p-4 border-l-[3px] border-l-[#2dd4bf]">
+              <div className="font-mono-tab text-[10.5px] uppercase text-[#2dd4bf] font-bold mb-1">
+                Real Algorithm · Gaussian Actor-Critic PPO (9→16→2 + Critic 9→16→1 + GAE + Adam)
+              </div>
+              <p className="prose-workshop m-0 text-[13.5px]">
+                Unlike the built-in <strong>Risk-Aware Heuristic</strong> baseline in Proving Ground, this lab trains a genuine continuous-action <strong>PPO neural policy</strong> inside your browser via a Web Worker. Drop <em>Forward Pace</em> to <strong>0.0</strong> to intentionally trigger the <em>Timid Parker</em> reward hack!
+              </p>
+            </div>
+
+            <div className="grid lg:grid-cols-2 gap-4">
+              <div className="reticle p-4 flex flex-col gap-3.5">
+                <div className="font-mono-tab text-[10.5px] text-[#2dd4bf] uppercase font-bold">
+                  Reward Shaping Sliders &amp; Trust Region
+                </div>
+                {([
+                  { key: 'forwardPace' as const, label: 'Forward Pace Reward', min: 0, max: 2.0, step: 0.1 },
+                  { key: 'crashPenalty' as const, label: 'Crash Penalty', min: 0, max: 16, step: 1 },
+                  { key: 'smoothness' as const, label: 'Smoothness (Low Jerk)', min: 0, max: 1.5, step: 0.05 },
+                  { key: 'laneCentering' as const, label: 'Lane Centering', min: 0, max: 1.5, step: 0.05 },
+                ]).map((sl) => (
+                  <label key={sl.key} className="block">
+                    <div className="flex justify-between text-[12.5px] text-[#b6c2d4]">
+                      <span>{sl.label}</span>
+                      <strong className="font-mono-tab text-[#f2f4f8]">{ppoRewards[sl.key].toFixed(2)}</strong>
+                    </div>
+                    <input
+                      type="range"
+                      className="dnf-dial"
+                      min={sl.min}
+                      max={sl.max}
+                      step={sl.step}
+                      value={ppoRewards[sl.key]}
+                      onChange={(e) => setPpoRewards((prev) => ({ ...prev, [sl.key]: Number(e.target.value) }))}
+                    />
+                  </label>
+                ))}
+                <div className="grid sm:grid-cols-2 gap-3">
+                  <label className="block">
+                    <div className="flex justify-between text-[12px] text-[#b6c2d4]">
+                      <span>PPO Clip ε</span>
+                      <strong className="font-mono-tab text-[#f2f4f8]">±{ppoClipEps.toFixed(2)}</strong>
+                    </div>
+                    <input type="range" className="dnf-dial" min={0.05} max={0.5} step={0.05} value={ppoClipEps} onChange={(e) => setPpoClipEps(Number(e.target.value))} />
+                  </label>
+                  <label className="block">
+                    <div className="flex justify-between text-[12px] text-[#b6c2d4]">
+                      <span>Iterations</span>
+                      <strong className="font-mono-tab text-[#f2f4f8]">{ppoIterations}</strong>
+                    </div>
+                    <input type="range" className="dnf-dial" min={8} max={60} step={4} value={ppoIterations} onChange={(e) => setPpoIterations(Number(e.target.value))} />
+                  </label>
+                </div>
+
+                <button type="button" onClick={startPpoTraining} disabled={ppoRunning} className="dnf-btn dnf-btn-emerald">
+                  <Play className="w-4 h-4 fill-current" />
+                  {ppoRunning ? `Training Iter ${ppoHistory.length}/${ppoIterations}…` : 'Train & Save PPO Checkpoint'}
+                </button>
+                {ppoError && (
+                  <div className="text-[12px] text-[#fecdd3] bg-[#f43f5e]/12 border border-[#f43f5e]/45 rounded-[5px] p-2.5">
+                    {ppoError}
+                  </div>
+                )}
+              </div>
+
+              <div className="reticle p-4 flex flex-col gap-3">
+                <div className="flex items-center justify-between font-mono-tab text-[10.5px] uppercase">
+                  <span className="text-[#4ade80] font-bold">Live PPO Training Curves</span>
+                  <span className="text-[#8e9cb2]">
+                    {ppoModel ? `Saved: ${ppoModel.iterationsTrained} iters` : 'Not trained yet'}
+                  </span>
+                </div>
+
+                {lastPpo?.timidParkerDetected && (
+                  <div className="bg-[#f59e0b]/15 border border-[#f59e0b]/55 rounded-[6px] p-2.5 text-[12.5px] text-[#fde68a]">
+                    <strong>Reward Hack Detected (Timid Parker):</strong> Your PPO agent discovered parking near 0 km/h avoids crashes! Raise <em>Forward Pace Reward</em> above 0.5 and retrain.
+                  </div>
+                )}
+
+                <svg viewBox="0 0 400 155" className="w-full h-auto block bg-[#090d13] border border-[rgba(180,194,214,0.16)] rounded-[6px]" role="img" aria-label="PPO average episode reward over training iterations">
+                  <line x1="36" y1="128" x2="388" y2="128" stroke="rgba(180,194,214,0.28)" />
+                  <line x1="36" y1="12" x2="36" y2="128" stroke="rgba(180,194,214,0.28)" />
+                  {ppoHistory.length > 1 ? (() => {
+                    const maxR = Math.max(10, ...ppoHistory.map((h) => h.avgReward));
+                    const minR = Math.min(-10, ...ppoHistory.map((h) => h.avgReward));
+                    const span = Math.max(10, maxR - minR);
+                    return (
+                      <>
+                        <text x="31" y="18" textAnchor="end" fill="#8e9cb2" fontSize="9" fontFamily="JetBrains Mono, monospace">{Math.round(maxR)}</text>
+                        <text x="31" y="128" textAnchor="end" fill="#8e9cb2" fontSize="9" fontFamily="JetBrains Mono, monospace">{Math.round(minR)}</text>
+                        <polyline
+                          fill="none"
+                          stroke="#2dd4bf"
+                          strokeWidth="2.4"
+                          points={ppoHistory
+                            .map((h, i) => `${36 + (i / Math.max(1, ppoHistory.length - 1)) * 350},${126 - ((h.avgReward - minR) / span) * 110}`)
+                            .join(' ')}
+                        />
+                      </>
+                    );
+                  })() : (
+                    <text x="212" y="72" textAnchor="middle" fill="#8e9cb2" fontSize="11" fontFamily="Inter, sans-serif">
+                      Train to stream live GAE rewards &amp; clipped PPO updates
+                    </text>
+                  )}
+                </svg>
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono-tab">
+                  <div className="bg-[#090d13] border border-[rgba(180,194,214,0.14)] p-2 rounded-[5px]">
+                    <div className="text-[10px] text-[#8e9cb2] uppercase">Avg Reward</div>
+                    <div className="text-[13.5px] font-bold text-[#2dd4bf]">{lastPpo ? lastPpo.avgReward.toFixed(1) : '—'}</div>
+                  </div>
+                  <div className="bg-[#090d13] border border-[rgba(180,194,214,0.14)] p-2 rounded-[5px]">
+                    <div className="text-[10px] text-[#8e9cb2] uppercase">Avg Speed</div>
+                    <div className="text-[13.5px] font-bold text-[#f2f4f8]">{lastPpo ? `${lastPpo.avgSpeedKmh.toFixed(0)} km/h` : '—'}</div>
+                  </div>
+                  <div className="bg-[#090d13] border border-[rgba(180,194,214,0.14)] p-2 rounded-[5px]">
+                    <div className="text-[10px] text-[#8e9cb2] uppercase">Policy Loss</div>
+                    <div className="text-[13.5px] font-bold text-[#a78bfa]">{lastPpo ? lastPpo.policyLoss.toFixed(3) : '—'}</div>
+                  </div>
+                  <div className="bg-[#090d13] border border-[rgba(180,194,214,0.14)] p-2 rounded-[5px]">
+                    <div className="text-[10px] text-[#8e9cb2] uppercase">Entropy</div>
+                    <div className="text-[13.5px] font-bold text-[#f5b982]">{lastPpo ? lastPpo.entropy.toFixed(2) : '—'}</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <MiniTestTrack
+              policyId="rl"
+              policyFn={trainedPpoPolicy}
+              corridorId={corridorId}
+              weather={weather}
+              label={ppoModel ? `Trained PPO Checkpoint (${ppoModel.iterationsTrained} iters)` : 'Not Trained Yet — Train PPO Above'}
+              accentColor="#2dd4bf"
+              resetKey={ppoModel?.iterationsTrained ?? 0}
+            />
+          </section>
+        ) : (
+        <>
 
         {/* Collapsible Plain-English Guided Walkthrough */}
         <div className="workshop-card overflow-hidden">
@@ -461,7 +692,7 @@ export function EvolveLabPage() {
                 </div>
               </div>
               <div className="bg-[#090d13] border border-[rgba(180,194,214,0.14)] p-2.5 rounded-[5px]">
-                <div className="text-[10px] text-[#8e9cb2] uppercase">Species</div>
+                <div className="text-[10px] text-[#8e9cb2] uppercase">Species (δ={deltaThreshold.toFixed(2)})</div>
                 <div className="text-[14.5px] font-bold text-[#7dd3fc]">
                   {lastGen ? lastGen.species : '—'}
                 </div>
@@ -471,6 +702,25 @@ export function EvolveLabPage() {
                 <div className="text-[14.5px] font-bold text-[#4ade80]">0 ✓</div>
               </div>
             </div>
+
+            {speciesBreakdown.length > 0 && (
+              <div className="bg-[#090d13] border border-[rgba(180,194,214,0.14)] rounded-[6px] p-2.5 flex flex-col gap-1.5">
+                <div className="font-mono-tab text-[10px] uppercase text-[#7dd3fc] font-bold">
+                  Live Species Breakdown (Fitness Sharing)
+                </div>
+                <div className="flex flex-wrap gap-1.5 font-mono-tab text-[10.5px]">
+                  {speciesBreakdown.slice(0, 8).map((sp) => (
+                    <span
+                      key={sp.speciesId}
+                      className="px-2 py-1 rounded-[4px] bg-[#121822] border border-[rgba(180,194,214,0.16)] text-[#dbe6f5]"
+                    >
+                      S{sp.speciesId} ({sp.size}) · best {sp.bestFitness.toFixed(0)} · adj {sp.avgAdjustedFitness.toFixed(0)}
+                      {sp.stagnantGens > 0 ? ` · stag ${sp.stagnantGens}` : ''}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         </div>
 
@@ -531,6 +781,8 @@ export function EvolveLabPage() {
             </div>
           </div>
         </section>
+        </>
+        )}
       </main>
     </div>
   );

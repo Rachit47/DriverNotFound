@@ -21,18 +21,36 @@ import {
   Zap,
   Eye,
   Info,
+  Maximize2,
+  Minimize2,
+  ChevronDown,
 } from 'lucide-react';
 import { Float32Mlp, makeClonePolicy } from '../ai/behavioralCloning.ts';
 import { classicalMathPolicy } from '../ai/classicalController.ts';
 import { ppoActorPolicy } from '../ai/ppoPolicy.ts';
+import { makeTrainedPpoPolicy } from '../ai/ppoTrainer.ts';
 import { makeNeatPolicy, STARTER_NEAT_CHAMPION } from '../ai/starterChampion.ts';
 import { audioEngine } from '../audio/audioEngine.ts';
+import type { RecordedDriveFrame } from '../storage/localVault.ts';
+import { DecisionRecorderPanel } from '../components/DecisionRecorderPanel.tsx';
+import { ScenarioForgePanel } from '../components/ScenarioForgePanel.tsx';
 import { TermBadge } from '../components/TermRefresherModal.tsx';
 import { TopBar } from '../components/TopBar.tsx';
+import {
+  runCounterfactualComparison,
+  type CounterfactualComparison,
+  type CounterfactualKind,
+} from '../core/counterfactual.ts';
+import { DecisionRecorder, type DecisionPipelineRecord } from '../core/decisionRecorder.ts';
 import { buildMissionPassedEvent, type SimulationEvent } from '../core/events.ts';
 import { FIXED_DT, ttcColor } from '../core/physics.ts';
 import { RingBuffer } from '../core/ringBuffer.ts';
 import { CORRIDORS } from '../core/roadSpline.ts';
+import {
+  decodeScenarioUrlToken,
+  scenarioToSimConfig,
+  type CustomScenario,
+} from '../core/scenarioForge.ts';
 import {
   CAMPAIGN_MISSIONS,
   buildDailyConfig,
@@ -43,6 +61,7 @@ import { HighwaySimulation } from '../core/simulation.ts';
 import {
   POLICY_META,
   type ChaosKind,
+  type PerceptionQualityMode,
   type PolicyId,
   type SimConfig,
   type SimSnapshot,
@@ -53,7 +72,7 @@ import { useDocumentTitle } from '../hooks/useDocumentTitle.ts';
 import { serializeTelemetryCsv, type TelemetryRow } from '../utils/csvCodec.ts';
 import { decodeReplayParams, encodeReplayParams } from '../utils/urlCodec.ts';
 
-type PlayTab = 'missions' | 'battle' | 'daily';
+type PlayTab = 'missions' | 'battle' | 'daily' | 'forge';
 
 const WELCOME_LS_KEY = 'dnf_play_welcomed_v1';
 
@@ -73,7 +92,7 @@ function readWelcomed(): boolean {
   try {
     return localStorage.getItem(WELCOME_LS_KEY) === '1';
   } catch {
-    return true;
+    return false;
   }
 }
 
@@ -96,6 +115,21 @@ export function ProvingGroundPage() {
   const recordDailyScore = useAppStore((s) => s.recordDailyScore);
   const cloneModel = useAppStore((s) => s.cloneModel);
   const neatChampion = useAppStore((s) => s.neatChampion);
+  const ppoModel = useAppStore((s) => s.ppoModel);
+  const addRecordedSession = useAppStore((s) => s.addRecordedSession);
+  const openNotebook = useAppStore((s) => s.openNotebook);
+  const [useTrainedPpo, setUseTrainedPpo] = useState(false);
+  const [recState, setRecState] = useState<'idle' | 'recording' | 'paused'>('idle');
+  const [recFrameCount, setRecFrameCount] = useState(0);
+  const [latestDecision, setLatestDecision] = useState<DecisionPipelineRecord | null>(null);
+  const [cfResult, setCfResult] = useState<CounterfactualComparison | null>(null);
+  const recFramesRef = useRef<RecordedDriveFrame[]>([]);
+  const recStateRef = useRef<'idle' | 'recording' | 'paused'>('idle');
+  recStateRef.current = recState;
+  const decisionRecRef = useRef<DecisionRecorder>(new DecisionRecorder());
+
+  const urlForgeToken = searchParams.get('forge');
+  const urlForgeScenario = urlForgeToken ? decodeScenarioUrlToken(urlForgeToken) : null;
 
   const urlParsed = decodeReplayParams(searchParams.toString());
   const hasUrlSeed = urlParsed.seed !== undefined;
@@ -113,15 +147,21 @@ export function ProvingGroundPage() {
   const [endlessMode, setEndlessMode] = useState(false);
   const [activeSeed, setActiveSeed] = useState<number>(urlParsed.seed ?? CAMPAIGN_MISSIONS[0].seed);
 
-  const [showWelcome, setShowWelcome] = useState<boolean>(() => !hasUrlSeed && !readWelcomed());
-  const [playing, setPlaying] = useState<boolean>(() => hasUrlSeed || readWelcomed());
+  const [showWelcome, setShowWelcome] = useState<boolean>(() => !hasUrlSeed && !urlForgeToken && !readWelcomed());
+  const [playing, setPlaying] = useState<boolean>(() => hasUrlSeed || Boolean(urlForgeToken) || readWelcomed());
   const [slowMoPlayback, setSlowMoPlayback] = useState(false);
 
   const [drawerOpen, setDrawerOpen] = useState(
-    typeof window !== 'undefined' ? window.innerWidth >= 960 : true
+    typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
   );
+  const [stageExpanded, setStageExpanded] = useState(false);
+  const [toolsOpen, setToolsOpen] = useState(false);
+  const [activePedals, setActivePedals] = useState({ left: false, right: false, gas: false, brake: false });
   const [showRays, setShowRays] = useState(true);
   const [showShadows, setShowShadows] = useState(true);
+  const [perceptionMode, setPerceptionMode] = useState<PerceptionQualityMode>('fused-kalman');
+  const [beliefCurtainOn, setBeliefCurtainOn] = useState(false);
+  const [beliefCurtainPct, setBeliefCurtainPct] = useState(50);
   const [compareInfoOpen, setCompareInfoOpen] = useState(false);
   const [focusPolicy, setFocusPolicy] = useState<PolicyId>(urlParsed.focus ?? 'math');
   const [snapshot, setSnapshot] = useState<SimSnapshot | null>(null);
@@ -139,7 +179,7 @@ export function ProvingGroundPage() {
   const seedSaltRef = useRef(1);
   const seenEventsRef = useRef<Set<string>>(new Set());
   const debriefShownRef = useRef(false);
-  const skipAutoResetRef = useRef(false);
+  const skipAutoResetCountRef = useRef(0);
 
   const activeMission = CAMPAIGN_MISSIONS[missionIdx] ?? CAMPAIGN_MISSIONS[0];
 
@@ -174,15 +214,19 @@ export function ProvingGroundPage() {
           latencyTicks: 4,
           activePolicies: battlePolicies,
           endless: useEndless,
+          perceptionMode,
         },
       };
     }
     return {
-      config: buildMissionConfig(
-        activeMission,
-        useManual ? ['manual'] : ['math', 'neat', 'clone', 'rl'],
-        { seed: seedOverride ?? activeSeed, endless: useEndless }
-      ),
+      config: {
+        ...buildMissionConfig(
+          activeMission,
+          useManual ? ['manual'] : ['math', 'neat', 'clone', 'rl'],
+          { seed: seedOverride ?? activeSeed, endless: useEndless }
+        ),
+        perceptionMode,
+      },
     };
   };
 
@@ -211,10 +255,11 @@ export function ProvingGroundPage() {
       math: classicalMathPolicy,
       neat: neatPol,
       clone: clonePol,
-      rl: ppoActorPolicy,
+      rl: useTrainedPpo && ppoModel ? makeTrainedPpoPolicy(ppoModel) : ppoActorPolicy,
     });
     simRef.current = sim;
     ringRef.current.clear();
+    decisionRecRef.current.clear();
     csvRowsRef.current = [];
     seenEventsRef.current.clear();
     debriefShownRef.current = false;
@@ -226,6 +271,8 @@ export function ProvingGroundPage() {
     setDebriefEvent(null);
     setDebriefStars(undefined);
     setInlineToast(null);
+    setCfResult(null);
+    setLatestDecision(null);
     setFocusPolicy(opts?.focus ?? (useManual ? 'manual' : 'math'));
 
     const snap = sim.snapshot();
@@ -235,18 +282,109 @@ export function ProvingGroundPage() {
     setStatusMsg('');
   };
 
+  const launchCustomScenario = (sc: CustomScenario) => {
+    const cfg = scenarioToSimConfig(sc);
+    const neatPol = makeNeatPolicy(neatChampion ?? STARTER_NEAT_CHAMPION);
+    const cloneNet = cloneModel ? Float32Mlp.deserialize(cloneModel) : null;
+    const sim = new HighwaySimulation(cfg, {
+      math: classicalMathPolicy,
+      neat: neatPol,
+      clone: makeClonePolicy(cloneNet),
+      rl: useTrainedPpo && ppoModel ? makeTrainedPpoPolicy(ppoModel) : ppoActorPolicy,
+    });
+    for (const hz of sc.hazards) {
+      sim.injectChaos(hz.kind, hz.offsetM, hz.lane);
+    }
+    simRef.current = sim;
+    ringRef.current.clear();
+    decisionRecRef.current.clear();
+    csvRowsRef.current = [];
+    seenEventsRef.current.clear();
+    debriefShownRef.current = false;
+    const willTriggerAutoReset =
+      tab !== 'missions' || manualMode !== (sc.policy === 'manual') || perceptionMode !== sc.perceptionMode;
+    if (willTriggerAutoReset) skipAutoResetCountRef.current += 1;
+    setTab('missions');
+    setManualMode(sc.policy === 'manual');
+    setPerceptionMode(sc.perceptionMode);
+    setFocusPolicy(sc.policy);
+    setActiveSeed(sc.seed);
+    setDebriefEvent(null);
+    setCfResult(null);
+    setSnapshot(sim.snapshot());
+    setPlaying(true);
+    setStatusMsg(`Launched Forge: "${sc.name}" (#${sc.seed})`);
+  };
+
+  useEffect(() => {
+    if (urlForgeScenario) {
+      markWelcomed();
+      setShowWelcome(false);
+      skipAutoResetCountRef.current += 1; // skip initial mount Effect 2
+      launchCustomScenario(urlForgeScenario);
+    }
+  }, []);
+
+  const handleRunCounterfactual = (kind: CounterfactualKind) => {
+    if (!simRef.current) return;
+    const neatPol = makeNeatPolicy(neatChampion ?? STARTER_NEAT_CHAMPION);
+    const cloneNet = cloneModel ? Float32Mlp.deserialize(cloneModel) : null;
+    const cmp = runCounterfactualComparison({
+      kind,
+      baseConfig: simRef.current.config,
+      focusPolicy,
+      swapToPolicy: focusPolicy === 'math' ? 'neat' : 'math',
+      policyMap: {
+        math: classicalMathPolicy,
+        neat: neatPol,
+        clone: makeClonePolicy(cloneNet),
+        rl: useTrainedPpo && ppoModel ? makeTrainedPpoPolicy(ppoModel) : ppoActorPolicy,
+      },
+    });
+    setCfResult(cmp);
+  };
+
+  const watchCounterfactualLive = () => {
+    if (!cfResult) return;
+    const neatPol = makeNeatPolicy(neatChampion ?? STARTER_NEAT_CHAMPION);
+    const cloneNet = cloneModel ? Float32Mlp.deserialize(cloneModel) : null;
+    const sim = new HighwaySimulation(
+      { ...cfResult.altConfig, activePolicies: [cfResult.altPolicy], endless: false },
+      {
+        math: classicalMathPolicy,
+        neat: neatPol,
+        clone: makeClonePolicy(cloneNet),
+        rl: useTrainedPpo && ppoModel ? makeTrainedPpoPolicy(ppoModel) : ppoActorPolicy,
+      }
+    );
+    simRef.current = sim;
+    ringRef.current.clear();
+    decisionRecRef.current.clear();
+    debriefShownRef.current = false;
+    setDebriefEvent(null);
+    setCfResult(null);
+    const altMode = cfResult.altConfig.perceptionMode ?? 'ground-truth';
+    if (altMode !== perceptionMode) skipAutoResetCountRef.current += 1;
+    setPerceptionMode(altMode);
+    setFocusPolicy(cfResult.altPolicy);
+    setSnapshot(sim.snapshot());
+    setPlaying(true);
+    setStatusMsg(`Watching Counterfactual Live: ${cfResult.changeSummary}`);
+  };
+
   // Re-initialize when key modes change
   useEffect(() => {
-    if (skipAutoResetRef.current) {
-      skipAutoResetRef.current = false;
+    if (skipAutoResetCountRef.current > 0) {
+      skipAutoResetCountRef.current -= 1;
       return;
     }
+    if (tab === 'forge') return;
     const seedForRun =
       tab === 'missions' && !dynamicTraffic
         ? activeMission.seed
         : activeSeed;
     resetSim({ seed: seedForRun, autoStart: !showWelcome });
-  }, [tab, missionIdx, manualMode, endlessMode, cloneModel, neatChampion]);
+  }, [tab, missionIdx, manualMode, endlessMode, perceptionMode, useTrainedPpo, ppoModel, cloneModel, neatChampion]);
 
   // Auto-dismiss subtle inline telemetry toast after 4.5s
   useEffect(() => {
@@ -300,6 +438,7 @@ export function ProvingGroundPage() {
         simRef.current.step({ steer, throttle });
         const snap = simRef.current.snapshot();
         ringRef.current.push(snap);
+        decisionRecRef.current.recordSnapshot(snap, focusPolicy);
 
         // Record sparse telemetry row every 6 ticks (10 Hz CSV log)
         const lead = snap.egos[0];
@@ -318,6 +457,31 @@ export function ProvingGroundPage() {
             mu: Number(lead.mu.toFixed(2)),
             state: lead.stateLabel,
           });
+
+          // Real Manual Drive Recording (10 Hz aligned features + controls, filtering idle frames)
+          const manualEgo = snap.egos.find((e) => e.policy === 'manual');
+          if (
+            manualEgo &&
+            recStateRef.current === 'recording' &&
+            !manualEgo.crashed &&
+            manualEgo.v > 0.8 &&
+            simRef.current
+          ) {
+            const feats = simRef.current.extractFeatures(manualEgo);
+            if (Array.from(feats).every((val) => Number.isFinite(val))) {
+              recFramesRef.current.push({
+                features: Array.from(feats),
+                steer: Math.max(-1, Math.min(1, steer)),
+                throttle: Math.max(-1, Math.min(1, throttle)),
+                speedKmh: Number((manualEgo.v * 3.6).toFixed(1)),
+                mu: Number(manualEgo.mu.toFixed(2)),
+                weather: snap.weather,
+                seed: snap.seed,
+                timestampMs: Math.round(snap.timeSec * 1000),
+              });
+              setRecFrameCount(recFramesRef.current.length);
+            }
+          }
         }
 
         // Check for real causal events emitted for focused vehicle
@@ -395,6 +559,7 @@ export function ProvingGroundPage() {
         const latest = ringRef.current.latest() ?? null;
         setSnapshot(latest);
         setBufferSize(ringRef.current.size);
+        setLatestDecision(decisionRecRef.current.latest());
         const f = latest?.egos.find((e) => e.policy === focusPolicy) ?? latest?.egos[0];
         if (f) {
           audioEngine.updateDriveFoley(f.v, f.slipping, latest?.weather === 'wet' || latest?.weather === 'monsoon');
@@ -411,6 +576,30 @@ export function ProvingGroundPage() {
       audioEngine.silenceDriveFoley();
     };
   }, [playing, showWelcome, activeTermId, scrubIdx, slowMoPlayback, focusPolicy, tab, missionIdx]);
+
+  // Lock body scroll & close mobile inspector drawer on Escape
+  useEffect(() => {
+    const onBlur = () => {
+      keysRef.current = { left: false, right: false, gas: false, brake: false };
+      setActivePedals({ left: false, right: false, gas: false, brake: false });
+    };
+    window.addEventListener('blur', onBlur);
+    return () => window.removeEventListener('blur', onBlur);
+  }, []);
+
+  useEffect(() => {
+    if (!drawerOpen || typeof window === 'undefined' || window.innerWidth >= 1024) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setDrawerOpen(false);
+    };
+    window.addEventListener('keydown', onEsc);
+    return () => {
+      document.body.style.overflow = prev;
+      window.removeEventListener('keydown', onEsc);
+    };
+  }, [drawerOpen]);
 
   // Conflict-free Keyboard Map
   useEffect(() => {
@@ -486,17 +675,17 @@ export function ProvingGroundPage() {
     audioEngine.playClick();
 
     if (choice === 'watch') {
-      skipAutoResetRef.current = tab !== 'missions' || manualMode;
+      if (tab !== 'missions' || manualMode) skipAutoResetCountRef.current += 1;
       setTab('missions');
       setManualMode(false);
       resetSim({ tab: 'missions', manual: false, autoStart: true, focus: 'math', seed: activeSeed });
     } else if (choice === 'manual') {
-      skipAutoResetRef.current = tab !== 'missions' || !manualMode;
+      if (tab !== 'missions' || !manualMode) skipAutoResetCountRef.current += 1;
       setTab('missions');
       setManualMode(true);
       resetSim({ tab: 'missions', manual: true, autoStart: true, focus: 'manual', seed: activeSeed });
     } else {
-      skipAutoResetRef.current = tab !== 'battle' || manualMode;
+      if (tab !== 'battle' || manualMode) skipAutoResetCountRef.current += 1;
       setTab('battle');
       setManualMode(false);
       resetSim({ tab: 'battle', manual: false, autoStart: true, focus: 'math', seed: activeSeed });
@@ -516,7 +705,7 @@ export function ProvingGroundPage() {
     if (!sim) return;
     const qs = encodeReplayParams({
       seed: sim.config.seed,
-      mode: manualMode ? 'manual' : tab === 'missions' ? 'campaign' : tab,
+      mode: manualMode ? 'manual' : tab === 'missions' || tab === 'forge' ? 'campaign' : tab,
       preset: sim.config.corridorId,
       weather: sim.config.weather,
       focus: focusPolicy,
@@ -554,16 +743,19 @@ export function ProvingGroundPage() {
   const setTouchKey = (k: 'left' | 'right' | 'gas' | 'brake', val: boolean) => {
     audioEngine.unlock();
     keysRef.current[k] = val;
+    setActivePedals((prev) => (prev[k] === val ? prev : { ...prev, [k]: val }));
   };
+
+  const showTouchPedals = manualMode && !debriefEvent && !showWelcome;
 
   return (
     <div className="min-h-screen lg:h-dvh flex flex-col bg-[#07090d] text-[#f2f4f8]">
       <TopBar subtitle={`Proving Ground · ${corridorMeta.name}`} />
 
       {/* Top Mode & Variety Controls Bar */}
-      <div className="bg-[#0c1017] border-b border-[rgba(180,194,214,0.14)] px-3 py-2 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2 flex-wrap">
-          <div className="dnf-seg">
+      <div className="bg-[#0c1017] border-b border-[rgba(180,194,214,0.14)] px-2.5 sm:px-3 py-2 flex flex-wrap items-center justify-between gap-2 relative z-40">
+        <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden max-w-full">
+          <div className="dnf-seg shrink-0">
             <button
               type="button"
               onClick={() => setTab('missions')}
@@ -585,12 +777,19 @@ export function ProvingGroundPage() {
             >
               Daily Seed
             </button>
+            <button
+              type="button"
+              onClick={() => setTab('forge')}
+              className={`dnf-seg-btn ${tab === 'forge' ? 'active' : ''}`}
+            >
+              Custom Forge
+            </button>
           </div>
 
           <button
             type="button"
             onClick={() => setManualMode((m) => !m)}
-            className={`dnf-btn !min-h-[32px] !py-1 !px-2.5 !text-[12px] ${
+            className={`dnf-btn !min-h-[44px] sm:!min-h-[34px] !py-1 !px-2.5 !text-[12px] shrink-0 ${
               manualMode ? 'dnf-btn-warm' : ''
             }`}
           >
@@ -611,20 +810,20 @@ export function ProvingGroundPage() {
                     resetSim({ seed: nextDynamicSeed(activeSeed, seedSaltRef.current), autoStart: !showWelcome });
                   }
                 }}
-                className={`dnf-btn !min-h-[32px] !py-1 !px-2.5 !text-[11.5px] ${
+                className={`hidden sm:inline-flex dnf-btn !min-h-[34px] !py-1 !px-2.5 !text-[11.5px] shrink-0 ${
                   dynamicTraffic ? 'dnf-btn-cyan' : ''
                 }`}
                 title="Switch between fresh dynamic traffic seeds and the fixed challenge seed"
               >
                 {dynamicTraffic ? <Shuffle className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
-                <span className="hidden sm:inline">{dynamicTraffic ? 'Dynamic' : 'Fixed Seed'}</span>
+                <span>{dynamicTraffic ? 'Dynamic' : 'Fixed Seed'}</span>
                 <span className="font-mono-tab text-[10.5px] opacity-85">#{activeSeed}</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setEndlessMode((e) => !e)}
-                className={`dnf-btn !min-h-[32px] !py-1 !px-2.5 !text-[11.5px] ${
+                className={`hidden sm:inline-flex dnf-btn !min-h-[34px] !py-1 !px-2.5 !text-[11.5px] shrink-0 ${
                   endlessMode ? 'dnf-btn-emerald' : ''
                 }`}
                 title="Continuously recycle traffic ahead so the run never stops at 24 seconds"
@@ -636,7 +835,7 @@ export function ProvingGroundPage() {
           )}
         </div>
 
-        <div className="flex items-center gap-1.5 flex-wrap">
+        <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
             onClick={() => {
@@ -649,86 +848,186 @@ export function ProvingGroundPage() {
               setScrubIdx(null);
               setPlaying((p) => !p);
             }}
-            className="dnf-btn dnf-btn-cyan !min-h-[32px] !py-1 !px-2.5"
+            className="dnf-btn dnf-btn-cyan !min-h-[44px] !min-w-[44px] sm:!min-h-[34px] sm:!min-w-0 !py-1 !px-2.5"
+            aria-label={playing && scrubIdx === null ? 'Pause simulation' : 'Run simulation'}
           >
-            {playing && scrubIdx === null ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+            {playing && scrubIdx === null ? <Pause className="w-4 h-4 sm:w-3.5 sm:h-3.5" /> : <Play className="w-4 h-4 sm:w-3.5 sm:h-3.5" />}
             <span className="hidden sm:inline">{playing && scrubIdx === null ? 'Pause' : 'Run'}</span>
           </button>
           <button
             type="button"
             onClick={() => (dynamicTraffic ? handleRetryNewTraffic() : handleRetrySameSeed())}
-            className="dnf-btn !min-h-[32px] !py-1 !px-2.5"
+            className="dnf-btn !min-h-[44px] !min-w-[44px] sm:!min-h-[34px] sm:!min-w-0 !py-1 !px-2.5"
             aria-label="Restart simulation"
             title={dynamicTraffic ? 'Restart with fresh traffic seed' : 'Restart same seed'}
           >
-            <RotateCcw className="w-3.5 h-3.5" />
+            <RotateCcw className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
           </button>
           <button
             type="button"
             onClick={handleShare}
-            className="dnf-btn !min-h-[32px] !py-1 !px-2.5"
+            className="hidden sm:inline-flex dnf-btn !min-h-[34px] !py-1 !px-2.5"
             title="Copy Shareable Replay URL"
+            aria-label="Copy Shareable Replay URL"
           >
             <Share2 className="w-3.5 h-3.5" />
           </button>
           <button
             type="button"
             onClick={handleExportCsv}
-            className="dnf-btn !min-h-[32px] !py-1 !px-2.5"
+            className="hidden sm:inline-flex dnf-btn !min-h-[34px] !py-1 !px-2.5"
             title="Export Telemetry CSV"
+            aria-label="Export Telemetry CSV"
           >
             <Download className="w-3.5 h-3.5" />
           </button>
+
+          {/* Compact mobile Tools popover (< 640px) */}
+          <div className="relative sm:hidden">
+            <button
+              type="button"
+              onClick={() => setToolsOpen((v) => !v)}
+              className="dnf-btn !min-h-[44px] !px-2.5 !text-[12px]"
+              aria-expanded={toolsOpen}
+              aria-label="More road tools"
+            >
+              Tools <ChevronDown className="w-3.5 h-3.5" />
+            </button>
+            {toolsOpen && (
+              <div className="anim-modal absolute right-0 top-[calc(100%+6px)] w-[210px] bg-[#121822] border border-[rgba(180,194,214,0.28)] rounded-[8px] shadow-2xl p-2 flex flex-col gap-1.5 z-[110]">
+                {tab !== 'daily' && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const next = !dynamicTraffic;
+                        setDynamicTraffic(next);
+                        if (!next && tab === 'missions') {
+                          resetSim({ seed: activeMission.seed, autoStart: !showWelcome });
+                        } else if (next) {
+                          seedSaltRef.current += 1;
+                          resetSim({ seed: nextDynamicSeed(activeSeed, seedSaltRef.current), autoStart: !showWelcome });
+                        }
+                        setToolsOpen(false);
+                      }}
+                      className={`dnf-btn w-full !justify-start ${dynamicTraffic ? 'dnf-btn-cyan' : ''}`}
+                    >
+                      {dynamicTraffic ? <Shuffle className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
+                      {dynamicTraffic ? 'Dynamic' : 'Fixed'} #{activeSeed}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEndlessMode((e) => !e);
+                        setToolsOpen(false);
+                      }}
+                      className={`dnf-btn w-full !justify-start ${endlessMode ? 'dnf-btn-emerald' : ''}`}
+                    >
+                      <InfinityIcon className="w-3.5 h-3.5" />
+                      Endless: {endlessMode ? 'ON' : 'OFF'}
+                    </button>
+                  </>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    void handleShare();
+                    setToolsOpen(false);
+                  }}
+                  className="dnf-btn w-full !justify-start"
+                >
+                  <Share2 className="w-3.5 h-3.5" /> Share Replay Link
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    handleExportCsv();
+                    setToolsOpen(false);
+                  }}
+                  className="dnf-btn w-full !justify-start"
+                >
+                  <Download className="w-3.5 h-3.5" /> Export CSV Log
+                </button>
+              </div>
+            )}
+          </div>
+
           <button
             type="button"
             onClick={() => setDrawerOpen((o) => !o)}
-            className="dnf-btn !min-h-[32px] !py-1 !px-2.5"
+            className="dnf-btn !min-h-[44px] !min-w-[44px] sm:!min-h-[34px] sm:!min-w-0 !py-1 !px-2.5"
             title="Toggle XAI Inspector (Hotkey X)"
+            aria-label="Toggle XAI Inspector"
           >
-            <SlidersHorizontal className="w-3.5 h-3.5" />
+            <SlidersHorizontal className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
             <span className="hidden sm:inline">Inspector</span>
           </button>
         </div>
       </div>
 
+      {/* Embedded Custom Scenario Forge Tab */}
+      {tab === 'forge' && (
+        <ScenarioForgePanel onLaunchScenario={launchCustomScenario} />
+      )}
+
       {/* Main Split Grid */}
       <div className="dnf-cockpit-grid flex-1 min-h-0 relative overflow-hidden">
         {/* Highway Stage */}
-        <section className="flex flex-col min-h-0 relative bg-[#07090d]">
-          <div className="relative flex-1 min-h-[390px]">
+        <section
+          className={
+            stageExpanded
+              ? 'fixed inset-0 z-[105] flex flex-col bg-[#07090d] pt-safe'
+              : 'flex flex-col min-h-0 relative bg-[#07090d]'
+          }
+        >
+          <div className="relative flex-1 min-h-[240px] sm:min-h-[360px]">
             <HighwayCanvas
               snapshot={snapshot}
               focusPolicyId={focusPolicy}
               showRays={showRays}
               showShadows={showShadows}
+              showTouchPedals={showTouchPedals}
+              beliefCurtainPct={beliefCurtainOn ? beliefCurtainPct : null}
+              onBeliefCurtainChange={setBeliefCurtainPct}
               onRoadClick={(sOff, laneIdx) => {
                 const leadS = snapshot?.egos[0]?.s ?? 10;
                 handleChaos('cone', leadS + sOff, laneIdx);
               }}
             />
 
+            {/* Expand / Fullscreen Stage button */}
+            <button
+              type="button"
+              onClick={() => setStageExpanded((v) => !v)}
+              className="absolute top-2.5 right-2.5 z-20 inline-flex items-center justify-center w-[38px] h-[38px] sm:w-[34px] sm:h-[34px] rounded-[5px] bg-[#090d13]/88 border border-[rgba(180,194,214,0.3)] text-[#f2f4f8] cursor-pointer hover:border-[#d98a4a]"
+              aria-label={stageExpanded ? 'Exit fullscreen road' : 'Expand road fullscreen'}
+              title={stageExpanded ? 'Exit fullscreen' : 'Expand fullscreen'}
+            >
+              {stageExpanded ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+            </button>
+
             {/* Top-Left Compact Live Telemetry Overlay */}
             {focusEgo && (
-              <div className="absolute top-2.5 left-2.5 right-2.5 flex items-start justify-between gap-2 pointer-events-none">
-                <div className="bg-[#090d13]/92 border border-[rgba(180,194,214,0.22)] rounded-[6px] px-3 py-1.5 pointer-events-auto flex items-center gap-3.5 flex-wrap">
+              <div className="absolute top-2.5 left-2.5 right-14 flex items-start justify-between gap-2 pointer-events-none">
+                <div className="bg-[#090d13]/92 border border-[rgba(180,194,214,0.22)] rounded-[6px] px-2.5 sm:px-3 py-1 sm:py-1.5 pointer-events-auto flex items-center gap-2.5 sm:gap-3.5 flex-wrap">
                   <div>
-                    <div className="font-mono-tab text-[10px] text-[#8e9cb2] uppercase flex items-center">
-                      Speed <TermBadge termId="pure-pursuit" />
+                    <div className="font-mono-tab text-[9.5px] sm:text-[10px] text-[#8e9cb2] uppercase flex items-center">
+                      Speed <span className="hidden sm:inline-flex"><TermBadge termId="pure-pursuit" /></span>
                     </div>
-                    <div className="font-mono-tab text-[15px] font-bold text-[#f2f4f8]">
-                      {(focusEgo.v * 3.6).toFixed(0)} km/h
+                    <div className="font-mono-tab text-[13.5px] sm:text-[15px] font-bold text-[#f2f4f8]">
+                      {(focusEgo.v * 3.6).toFixed(0)} <span className="text-[10px] font-normal text-[#8e9cb2]">km/h</span>
                     </div>
                   </div>
                   <div>
-                    <div className="font-mono-tab text-[10px] text-[#8e9cb2] uppercase flex items-center">
-                      TTC <TermBadge termId="ttc" />
+                    <div className="font-mono-tab text-[9.5px] sm:text-[10px] text-[#8e9cb2] uppercase flex items-center">
+                      TTC <span className="hidden sm:inline-flex"><TermBadge termId="ttc" /></span>
                     </div>
                     <div
-                      className="font-mono-tab text-[15px] font-bold"
+                      className="font-mono-tab text-[13.5px] sm:text-[15px] font-bold"
                       style={{ color: ttcColor(focusEgo.frontTtc) }}
                       title="Time-to-Collision: higher is safer"
                     >
-                      {focusEgo.frontTtc > 30 ? '∞' : `${focusEgo.frontTtc.toFixed(2)} s`}
+                      {focusEgo.frontTtc > 30 ? '∞' : `${focusEgo.frontTtc.toFixed(2)}s`}
                     </div>
                   </div>
                   <div className="hidden sm:block">
@@ -743,11 +1042,11 @@ export function ProvingGroundPage() {
                     </div>
                   </div>
                   <div>
-                    <div className="font-mono-tab text-[10px] text-[#8e9cb2] uppercase flex items-center">
-                      Grip μ <TermBadge termId="friction-circle" />
+                    <div className="font-mono-tab text-[9.5px] sm:text-[10px] text-[#8e9cb2] uppercase flex items-center">
+                      μ <span className="hidden sm:inline-flex"><TermBadge termId="friction-circle" /></span>
                     </div>
                     <div
-                      className="font-mono-tab text-[14.5px] font-bold"
+                      className="font-mono-tab text-[13.5px] sm:text-[14.5px] font-bold"
                       style={{ color: focusEgo.slipping ? '#f43f5e' : '#34d399' }}
                       title="Surface friction: higher gives stronger grip"
                     >
@@ -765,17 +1064,17 @@ export function ProvingGroundPage() {
                 </div>
 
                 {statusMsg && !debriefEvent && !showWelcome && (
-                  <div className="bg-[#090d13]/92 border border-[#34d399]/45 text-[#a7f3d0] font-mono-tab text-[11px] px-2.5 py-1.5 rounded-[5px] max-w-[260px]">
+                  <div className="hidden md:block bg-[#090d13]/92 border border-[#34d399]/45 text-[#a7f3d0] font-mono-tab text-[11px] px-2.5 py-1.5 rounded-[5px] max-w-[260px]">
                     {statusMsg}
                   </div>
                 )}
               </div>
             )}
 
-            {/* Non-blocking inline Co-Pilot callout (safe avoidance, early braking, wet recovery, skid) */}
+            {/* Non-blocking inline Co-Pilot callout */}
             {inlineToast && !debriefEvent && !showWelcome && (
               <div
-                className="anim-enter absolute top-[72px] left-2.5 bg-[#090d13]/94 border rounded-[7px] px-3 py-2.5 max-w-[340px] flex items-start gap-2.5 shadow-lg"
+                className="anim-enter absolute top-[62px] sm:top-[72px] left-2.5 right-2.5 sm:right-auto sm:max-w-[340px] bg-[#090d13]/94 border rounded-[7px] px-3 py-2 flex items-start gap-2.5 shadow-lg"
                 style={{
                   borderColor:
                     inlineToast.severity === 'warning'
@@ -828,10 +1127,10 @@ export function ProvingGroundPage() {
               </div>
             )}
 
-            {/* Guided First-Time Welcome Overlay */}
+            {/* Guided First-Time Welcome Overlay (fixed responsive sheet) */}
             {showWelcome && (
-              <div className="absolute inset-0 z-30 bg-[#07090d]/72 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-6">
-                <div className="anim-modal reticle w-full max-w-[500px] p-5 sm:p-6 bg-[#121822]">
+              <div className="fixed inset-0 z-[110] bg-[#07090d]/72 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-2 sm:p-6">
+                <div className="anim-modal reticle w-full max-w-[500px] max-h-[88dvh] overflow-y-auto p-5 pb-safe sm:p-6 bg-[#121822]">
                   <div className="flex items-start justify-between gap-3 mb-3">
                     <div>
                       <span className="font-mono-tab text-[10.5px] uppercase tracking-[0.09em] text-[#d98a4a]">
@@ -907,11 +1206,11 @@ export function ProvingGroundPage() {
               </div>
             )}
 
-            {/* Causal Post-Crash / Off-Road / Mission Complete Debrief Card */}
+            {/* Causal Post-Crash / Off-Road / Mission Complete Debrief Card (fixed responsive sheet) */}
             {debriefEvent && (
-              <div className="absolute inset-0 z-30 bg-[#07090d]/56 backdrop-blur-[1px] flex items-end sm:items-center justify-center sm:justify-end p-2.5 sm:p-5 overflow-y-auto">
+              <div className="fixed inset-0 z-[110] bg-[#07090d]/58 backdrop-blur-[1px] flex items-end sm:items-center justify-center p-2 sm:p-5">
                 <div
-                  className="anim-modal reticle w-full sm:max-w-[430px] p-4 sm:p-5 bg-[#121822]/98 border-[rgba(180,194,214,0.28)] shadow-2xl"
+                  className="anim-modal reticle w-full sm:max-w-[460px] max-h-[88dvh] overflow-y-auto p-4 pb-safe sm:p-5 bg-[#121822]/98 border-[rgba(180,194,214,0.28)] shadow-2xl"
                   role="dialog"
                   aria-label={debriefEvent.title}
                 >
@@ -1040,56 +1339,202 @@ export function ProvingGroundPage() {
                       </Link>
                     )}
                   </div>
+
+                  {/* Phase D: True Deterministic Same-Seed Counterfactual Replay */}
+                  <div className="mt-3 pt-3 border-t border-[rgba(180,194,214,0.14)] flex flex-col gap-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono-tab text-[10px] uppercase text-[#7dd3fc] font-bold">
+                        Run Real Counterfactual (Same Seed #{activeSeed})
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          openNotebook({
+                            title: debriefEvent.title,
+                            topic: debriefEvent.kind,
+                            linkedUnitId: debriefEvent.linkedUnitPath.split('unit=')[1] ?? '1.3',
+                            seed: activeSeed,
+                            policy: focusPolicy,
+                            settingsSummary: `${corridorMeta.name} · ${snapshot?.weather ?? 'dry'} · ${perceptionMode}`,
+                            observation: `${debriefEvent.whatHappened} (Min TTC ${focusEgo ? focusEgo.minTtc.toFixed(2) : '—'}s)`,
+                          });
+                        }}
+                        className="px-2 py-1 rounded-[4px] bg-[#d98a4a]/16 border border-[#d98a4a]/45 text-[#f5b982] font-mono-tab text-[10px] cursor-pointer"
+                      >
+                        Log Experiment
+                      </button>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      <button type="button" onClick={() => handleRunCounterfactual('speed-minus-20')} className="dnf-btn !min-h-[30px] !py-0.5 !px-2 !text-[11px]">
+                        Speed −20 km/h
+                      </button>
+                      <button type="button" onClick={() => handleRunCounterfactual('kalman-vs-noisy')} className="dnf-btn !min-h-[30px] !py-0.5 !px-2 !text-[11px]">
+                        Kalman vs. Noisy
+                      </button>
+                      <button type="button" onClick={() => handleRunCounterfactual('swap-policy')} className="dnf-btn !min-h-[30px] !py-0.5 !px-2 !text-[11px]">
+                        Swap Policy
+                      </button>
+                      <button type="button" onClick={() => handleRunCounterfactual('shield-toggle')} className="dnf-btn !min-h-[30px] !py-0.5 !px-2 !text-[11px]">
+                        Shield OFF Test
+                      </button>
+                    </div>
+                    {cfResult && (
+                      <div className="bg-[#090d13] border border-[#38bdf8]/40 rounded-[6px] p-2.5 flex flex-col gap-1.5 text-[11.5px]">
+                        <div className="text-[#7dd3fc] font-semibold">{cfResult.changeSummary}</div>
+                        <div className="grid grid-cols-2 gap-2 font-mono-tab text-[10.5px]">
+                          <div className="bg-[#121822] p-2 rounded-[4px]">
+                            <div className="text-[#8e9cb2]">Original</div>
+                            <div className={cfResult.original.crashed ? 'text-[#fda4af] font-bold' : 'text-[#6ee7b7] font-bold'}>
+                              {cfResult.original.crashed ? 'CRASH' : 'PASS'} · {cfResult.original.distanceM}m
+                            </div>
+                            <div className="text-[#b6c2d4]">TTC {cfResult.original.minTtc > 30 ? '∞' : `${cfResult.original.minTtc}s`}</div>
+                          </div>
+                          <div className="bg-[#121822] p-2 rounded-[4px]">
+                            <div className="text-[#8e9cb2]">Counterfactual</div>
+                            <div className={cfResult.counterfactual.crashed ? 'text-[#fda4af] font-bold' : 'text-[#6ee7b7] font-bold'}>
+                              {cfResult.counterfactual.crashed ? 'CRASH' : 'PASS'} · {cfResult.counterfactual.distanceM}m
+                            </div>
+                            <div className="text-[#b6c2d4]">TTC {cfResult.counterfactual.minTtc > 30 ? '∞' : `${cfResult.counterfactual.minTtc}s`}</div>
+                          </div>
+                        </div>
+                        <button type="button" onClick={watchCounterfactualLive} className="dnf-btn dnf-btn-cyan !min-h-[32px] !text-[11px] w-full">
+                          Watch Counterfactual Live →
+                        </button>
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
             )}
 
-            {/* Mobile / Manual On-Screen Touch Driving Pedals */}
+            {/* Real Manual Drive Recorder Pill (10 Hz human demonstrations → IndexedDB) */}
             {manualMode && !debriefEvent && !showWelcome && (
-              <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between gap-2 pointer-events-none">
+              <div className="absolute top-[62px] sm:top-2.5 right-14 z-20 flex items-center gap-1.5 bg-[#090d13]/92 border border-[rgba(180,194,214,0.28)] rounded-full px-2.5 py-1 shadow-lg">
+                {recState === 'idle' ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      recFramesRef.current = [];
+                      setRecFrameCount(0);
+                      setRecState('recording');
+                      setStatusMsg('Recording manual drive (10 Hz)…');
+                    }}
+                    className="inline-flex items-center gap-1.5 bg-transparent border-0 text-[#fda4af] font-mono-tab text-[11px] font-bold cursor-pointer min-h-[30px]"
+                    title="Record your manual drive to train Clone Lab"
+                  >
+                    <span className="w-2.5 h-2.5 rounded-full bg-[#f43f5e]" /> Record
+                  </button>
+                ) : (
+                  <>
+                    <span className="font-mono-tab text-[10.5px] text-[#f2f4f8] flex items-center gap-1.5 pr-1">
+                      <span className={`w-2 h-2 rounded-full ${recState === 'recording' ? 'bg-[#f43f5e] animate-pulse' : 'bg-[#f59e0b]'}`} />
+                      {recFrameCount}f
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setRecState((s) => (s === 'recording' ? 'paused' : 'recording'))}
+                      className="px-2 py-0.5 rounded-[4px] bg-[#171f2c] border border-[rgba(180,194,214,0.24)] text-[#f2f4f8] font-mono-tab text-[10px] cursor-pointer min-h-[28px]"
+                      aria-label={recState === 'recording' ? 'Pause recording' : 'Resume recording'}
+                    >
+                      {recState === 'recording' ? '❚❚' : '▶'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const frames = recFramesRef.current;
+                        if (frames.length >= 3) {
+                          addRecordedSession({
+                            id: `rec-${Date.now()}`,
+                            label: `${corridorMeta.city} · ${frames.length}f`,
+                            corridorId: corridorMeta.id,
+                            weather: snapshot?.weather ?? 'dry',
+                            seed: activeSeed,
+                            createdAt: new Date().toISOString(),
+                            frames: [...frames],
+                          });
+                          setStatusMsg(`Saved ${frames.length} human frames to Clone Lab!`);
+                        } else {
+                          setStatusMsg('Drive a little further (≥3 moving frames) before saving.');
+                        }
+                        recFramesRef.current = [];
+                        setRecFrameCount(0);
+                        setRecState('idle');
+                      }}
+                      className="px-2 py-0.5 rounded-[4px] bg-[#34d399]/20 border border-[#34d399]/55 text-[#6ee7b7] font-mono-tab text-[10px] font-bold cursor-pointer min-h-[28px]"
+                      aria-label="Stop and save recorded session"
+                    >
+                      ■ Save
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
+
+            {/* True Multi-Touch Ergonomic Driving Pedals (Portrait + Landscape safe-area) */}
+            {showTouchPedals && (
+              <div className="absolute bottom-3 left-2.5 right-2.5 pl-safe pr-safe pb-safe flex items-end justify-between gap-2 pointer-events-none select-none">
                 <div className="flex gap-2 pointer-events-auto">
-                  <button
-                    type="button"
-                    onPointerDown={() => setTouchKey('left', true)}
-                    onPointerUp={() => setTouchKey('left', false)}
-                    onPointerCancel={() => setTouchKey('left', false)}
-                    onPointerLeave={() => setTouchKey('left', false)}
-                    className="w-14 h-14 rounded-[6px] bg-[#121822]/92 border border-[rgba(180,194,214,0.42)] text-[#f2f4f8] font-mono-tab text-xl font-bold active:bg-[#38bdf8]/30 canvas-touch-lock"
-                    aria-label="Steer Left"
-                  >
-                    ◀
-                  </button>
-                  <button
-                    type="button"
-                    onPointerDown={() => setTouchKey('right', true)}
-                    onPointerUp={() => setTouchKey('right', false)}
-                    onPointerCancel={() => setTouchKey('right', false)}
-                    onPointerLeave={() => setTouchKey('right', false)}
-                    className="w-14 h-14 rounded-[6px] bg-[#121822]/92 border border-[rgba(180,194,214,0.42)] text-[#f2f4f8] font-mono-tab text-xl font-bold active:bg-[#38bdf8]/30 canvas-touch-lock"
-                    aria-label="Steer Right"
-                  >
-                    ▶
-                  </button>
+                  {([
+                    { key: 'left' as const, label: '◀', aria: 'Steer Left' },
+                    { key: 'right' as const, label: '▶', aria: 'Steer Right' },
+                  ]).map((pad) => (
+                    <button
+                      key={pad.key}
+                      type="button"
+                      onPointerDown={(e) => {
+                        e.preventDefault();
+                        e.currentTarget.setPointerCapture(e.pointerId);
+                        setTouchKey(pad.key, true);
+                      }}
+                      onPointerUp={() => setTouchKey(pad.key, false)}
+                      onPointerCancel={() => setTouchKey(pad.key, false)}
+                      onContextMenu={(e) => e.preventDefault()}
+                      className={`w-[58px] h-[58px] rounded-[8px] border text-[#f2f4f8] font-mono-tab text-xl font-bold canvas-touch-lock transition-transform ${
+                        activePedals[pad.key]
+                          ? 'bg-[#38bdf8]/32 border-[#38bdf8] scale-95 shadow-[0_0_16px_rgba(56,189,248,0.4)]'
+                          : 'bg-[#121822]/90 border-[rgba(180,194,214,0.42)]'
+                      }`}
+                      aria-label={pad.aria}
+                    >
+                      {pad.label}
+                    </button>
+                  ))}
                 </div>
                 <div className="flex gap-2 pointer-events-auto">
                   <button
                     type="button"
-                    onPointerDown={() => setTouchKey('brake', true)}
+                    onPointerDown={(e) => {
+                      e.preventDefault();
+                      e.currentTarget.setPointerCapture(e.pointerId);
+                      setTouchKey('brake', true);
+                    }}
                     onPointerUp={() => setTouchKey('brake', false)}
                     onPointerCancel={() => setTouchKey('brake', false)}
-                    onPointerLeave={() => setTouchKey('brake', false)}
-                    className="w-16 h-14 rounded-[6px] bg-[#f43f5e]/20 border border-[#f43f5e]/65 text-[#fda4af] font-mono-tab text-xs font-bold active:bg-[#f43f5e]/40 canvas-touch-lock"
+                    onContextMenu={(e) => e.preventDefault()}
+                    className={`w-[64px] h-[58px] rounded-[8px] border text-[#fda4af] font-mono-tab text-xs font-bold canvas-touch-lock transition-transform ${
+                      activePedals.brake
+                        ? 'bg-[#f43f5e]/42 border-[#f43f5e] scale-95 shadow-[0_0_16px_rgba(244,63,94,0.4)]'
+                        : 'bg-[#f43f5e]/20 border-[#f43f5e]/65'
+                    }`}
                     aria-label="Brake"
                   >
                     BRK
                   </button>
                   <button
                     type="button"
-                    onPointerDown={() => setTouchKey('gas', true)}
+                    onPointerDown={(e) => {
+                      e.preventDefault();
+                      e.currentTarget.setPointerCapture(e.pointerId);
+                      setTouchKey('gas', true);
+                    }}
                     onPointerUp={() => setTouchKey('gas', false)}
                     onPointerCancel={() => setTouchKey('gas', false)}
-                    onPointerLeave={() => setTouchKey('gas', false)}
-                    className="w-16 h-14 rounded-[6px] bg-[#34d399]/20 border border-[#34d399]/65 text-[#a7f3d0] font-mono-tab text-xs font-bold active:bg-[#34d399]/40 canvas-touch-lock"
+                    onContextMenu={(e) => e.preventDefault()}
+                    className={`w-[64px] h-[58px] rounded-[8px] border text-[#a7f3d0] font-mono-tab text-xs font-bold canvas-touch-lock transition-transform ${
+                      activePedals.gas
+                        ? 'bg-[#34d399]/40 border-[#34d399] scale-95 shadow-[0_0_16px_rgba(52,211,153,0.4)]'
+                        : 'bg-[#34d399]/20 border-[#34d399]/65'
+                    }`}
                     aria-label="Throttle"
                   >
                     GAS
@@ -1155,9 +1600,15 @@ export function ProvingGroundPage() {
           </div>
         </section>
 
-        {/* Right XAI Inspector (Slide-over drawer on mobile < 960px) */}
+        {/* Right XAI Inspector (Slide-over drawer with dimmed backdrop on < 1024px) */}
         {drawerOpen && (
-          <aside className="fixed lg:static inset-y-0 right-0 z-[80] w-[320px] sm:w-[364px] lg:w-auto max-w-[92vw] bg-[#0c1017] border-l border-[rgba(180,194,214,0.18)] flex flex-col min-h-0 overflow-hidden shadow-2xl lg:shadow-none">
+          <>
+            <div
+              className="fixed inset-0 z-[75] bg-black/60 backdrop-blur-[1px] lg:hidden"
+              onClick={() => setDrawerOpen(false)}
+              aria-hidden="true"
+            />
+            <aside className="fixed lg:static inset-y-0 right-0 z-[80] w-[320px] sm:w-[364px] lg:w-auto max-w-[92vw] bg-[#0c1017] border-l border-[rgba(180,194,214,0.18)] flex flex-col min-h-0 overflow-hidden shadow-2xl lg:shadow-none">
             <div className="flex items-center justify-between px-3.5 py-2.5 bg-[#090d13] border-b border-[rgba(180,194,214,0.14)]">
               <div className="font-mono-tab text-[11px] font-bold text-[#38bdf8] uppercase flex items-center gap-1.5">
                 XAI Inspector &amp; Missions
@@ -1195,7 +1646,7 @@ export function ProvingGroundPage() {
                       <div><strong className="text-[#38bdf8]">Math Rules:</strong> Hand-written lane scorer + IDM + Pure Pursuit.</div>
                       <div><strong className="text-[#a78bfa]">NEAT Brain:</strong> Evolved acyclic graph (no backprop).</div>
                       <div><strong className="text-[#f4f7fb]">AI Twin:</strong> Your 9→N→2 MLP from Clone Lab (default cautious until trained).</div>
-                      <div><strong className="text-[#2dd4bf]">Risk Heuristic:</strong> Hand-coded risk controller (NOT trained PPO; upgrades when ONNX model loaded).</div>
+                      <div><strong className="text-[#2dd4bf]">Risk Heuristic:</strong> Hand-coded risk controller (upgrades when Trained PPO is saved in Evolution Lab &amp; toggled on).</div>
                     </div>
                   </div>
                 </div>
@@ -1287,6 +1738,99 @@ export function ProvingGroundPage() {
                 </button>
               </div>
 
+              {/* Phase B: Perception Pipeline & Belief Split Curtain */}
+              <div className="bg-[#090d13] border border-[rgba(180,194,214,0.16)] rounded-[6px] p-3 flex flex-col gap-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono-tab text-[10px] text-[#34d399] uppercase font-bold">
+                    Simulated Perception &amp; Belief
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setBeliefCurtainOn((v) => !v)}
+                    className={`dnf-btn !min-h-[30px] !py-0.5 !px-2 !text-[11px] ${beliefCurtainOn ? 'dnf-btn-emerald' : ''}`}
+                  >
+                    {beliefCurtainOn ? 'Curtain ON' : 'Belief Curtain'}
+                  </button>
+                </div>
+
+                <select
+                  value={perceptionMode}
+                  onChange={(e) => setPerceptionMode(e.target.value as PerceptionQualityMode)}
+                  className="w-full px-2.5 py-2 bg-[#121822] border border-[rgba(180,194,214,0.22)] rounded-[5px] text-[12px] text-[#f2f4f8]"
+                  aria-label="Perception quality mode"
+                >
+                  <option value="ground-truth">1. Perfect Ground Truth (Baseline)</option>
+                  <option value="raw-noisy">2. Raw Noisy Sensors (Unfiltered)</option>
+                  <option value="fused-kalman">3. Fused Kalman World Model</option>
+                  <option value="degraded">4. Degraded (Camera Glare Blinded)</option>
+                </select>
+
+                {beliefCurtainOn && (
+                  <label className="block">
+                    <div className="flex justify-between font-mono-tab text-[10px] text-[#b6c2d4]">
+                      <span>Actual Road</span>
+                      <span>{beliefCurtainPct}%</span>
+                      <span>Unit 404 Belief</span>
+                    </div>
+                    <input
+                      type="range"
+                      className="dnf-dial"
+                      min={10}
+                      max={90}
+                      value={beliefCurtainPct}
+                      onChange={(e) => setBeliefCurtainPct(Number(e.target.value))}
+                      aria-label="Belief split curtain position"
+                    />
+                  </label>
+                )}
+
+                {snapshot?.worldModel && (
+                  <div className="grid grid-cols-3 gap-1.5 font-mono-tab text-[10px] text-[#b6c2d4]">
+                    <div className="bg-[#121822] rounded-[4px] px-2 py-1">
+                      Cam: <strong className="text-[#f2f4f8]">{snapshot.worldModel.stats.cameraDetections}</strong>
+                    </div>
+                    <div className="bg-[#121822] rounded-[4px] px-2 py-1">
+                      LiDAR: <strong className="text-[#f2f4f8]">{snapshot.worldModel.stats.lidarReturns}</strong>
+                    </div>
+                    <div className="bg-[#121822] rounded-[4px] px-2 py-1">
+                      Radar: <strong className="text-[#34d399]">{snapshot.worldModel.stats.radarDetections}</strong>
+                    </div>
+                  </div>
+                )}
+
+                {/* Phase C: Honest RL Slot Selector (Risk-Aware Heuristic vs. Trained PPO Checkpoint) */}
+                <div className="pt-1 border-t border-[rgba(180,194,214,0.1)] flex items-center justify-between gap-2 text-[11px]">
+                  <span className="text-[#8e9cb2] font-mono-tab">4th Slot:</span>
+                  {ppoModel ? (
+                    <button
+                      type="button"
+                      onClick={() => setUseTrainedPpo((v) => !v)}
+                      className={`dnf-btn !min-h-[28px] !py-0.5 !px-2 !text-[10.5px] ${useTrainedPpo ? 'dnf-btn-emerald' : ''}`}
+                    >
+                      {useTrainedPpo ? 'Trained PPO ✓' : 'Risk Heuristic'}
+                    </button>
+                  ) : (
+                    <Link to="/evolve" className="text-[#2dd4bf] font-mono-tab no-underline hover:underline">
+                      No PPO Yet · Train →
+                    </Link>
+                  )}
+                </div>
+
+                {/* Subtle MOBIL lane-change telemetry from nearby traffic */}
+                {(() => {
+                  const moving = snapshot?.actors.find((a) => a.laneChangeReason && Math.abs(a.vd) > 0.01);
+                  if (!moving?.laneChangeReason) return null;
+                  return (
+                    <div className="text-[11px] text-[#fcd34d] bg-[#f59e0b]/10 border border-[#f59e0b]/30 rounded-[4px] px-2 py-1.5 font-mono-tab">
+                      MOBIL · {moving.kind}: {moving.laneChangeReason}
+                    </div>
+                  );
+                })()}
+              </div>
+
+              {/* Phase D: Live 7-Stage Autonomy Decision Recorder Chain */}
+              <DecisionRecorderPanel record={latestDecision} />
+
               {/* 10-Mission Selector */}
               {tab === 'missions' && (
                 <div>
@@ -1335,6 +1879,7 @@ export function ProvingGroundPage() {
               )}
             </div>
           </aside>
+          </>
         )}
       </div>
     </div>

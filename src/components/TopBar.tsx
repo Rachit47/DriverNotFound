@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Volume2, VolumeX, Compass, ArrowLeft, ChevronDown, Menu, X } from 'lucide-react';
+import { Volume2, VolumeX, Compass, ArrowLeft, ChevronDown, Menu, X, NotebookPen } from 'lucide-react';
 import { ALL_MODULES } from '../academy/curriculum.ts';
+import { EngineeringNotebookDrawer } from './EngineeringNotebookDrawer.tsx';
 import { GlossaryPassportDrawer } from './GlossaryPassportDrawer.tsx';
 import { useAppStore } from '../store/useAppStore.ts';
 
@@ -20,6 +21,8 @@ export function TopBar({ subtitle }: { subtitle?: string }) {
   const toggleMute = useAppStore((s) => s.toggleMute);
   const completedUnits = useAppStore((s) => s.completedUnits);
   const completedCount = completedUnits.length;
+  const openNotebook = useAppStore((s) => s.openNotebook);
+  const notebookCount = useAppStore((s) => s.notebookEntries.length);
   const breadcrumb = useAppStore((s) => s.returnBreadcrumb);
   const setReturnBreadcrumb = useAppStore((s) => s.setReturnBreadcrumb);
 
@@ -56,6 +59,7 @@ export function TopBar({ subtitle }: { subtitle?: string }) {
   }, []);
 
   return (
+    <>
     <header className="sticky top-0 z-[90] h-[54px] bg-[#07090d]/92 border-b border-[rgba(180,194,214,0.14)] backdrop-blur-md flex items-center justify-between gap-2 px-3 sm:px-5 pt-safe">
       <div className="flex items-center gap-2.5 min-w-0">
         <Link
@@ -108,7 +112,7 @@ export function TopBar({ subtitle }: { subtitle?: string }) {
           </button>
 
           {acadOpen && (
-            <div className="anim-modal absolute left-0 top-[calc(100%+8px)] w-[320px] bg-[#121822] border border-[rgba(180,194,214,0.24)] rounded-[8px] shadow-2xl p-2 flex flex-col gap-1 z-[110]">
+            <div className="anim-modal absolute left-0 top-[calc(100%+8px)] w-[min(320px,calc(100vw-24px))] bg-[#121822] border border-[rgba(180,194,214,0.24)] rounded-[8px] shadow-2xl p-2 flex flex-col gap-1 z-[110]">
               {ALL_MODULES.map((m) => {
                 const done = m.units.filter((u) => completedUnits.includes(u.id)).length;
                 const active = location.pathname === `/academy/${m.slug}`;
@@ -165,9 +169,19 @@ export function TopBar({ subtitle }: { subtitle?: string }) {
       <div className="flex items-center gap-1.5 shrink-0">
         <button
           type="button"
+          onClick={() => openNotebook(null)}
+          className="hidden sm:inline-flex items-center gap-1 px-2 py-1 min-h-[34px] rounded-[4px] bg-[#121822] border border-[rgba(180,194,214,0.22)] font-mono-tab text-[10.5px] text-[#f5b982] cursor-pointer hover:border-[#d98a4a]/60 transition-colors"
+          title="Open Engineering Notebook"
+          aria-label="Open Engineering Notebook"
+        >
+          <NotebookPen className="w-3.5 h-3.5" />
+          {notebookCount > 0 && <span>{notebookCount}</span>}
+        </button>
+        <button
+          type="button"
           onClick={() => setGlossaryOpen(true)}
-          className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 min-h-[32px] rounded-[4px] bg-[#090d13] border border-[rgba(180,194,214,0.16)] font-mono-tab text-[10.5px] text-[#4ade80] cursor-pointer hover:border-[#d98a4a]/60 transition-colors"
-          title="Open Searchable Glossary & Progress Passport"
+          className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 min-h-[34px] rounded-[4px] bg-[#090d13] border border-[rgba(180,194,214,0.16)] font-mono-tab text-[10.5px] text-[#4ade80] cursor-pointer hover:border-[#d98a4a]/60 transition-colors"
+          title="Open Searchable Glossary, Acronyms & Backup"
         >
           <Compass className="w-3 h-3" />
           {completedCount}/35
@@ -175,7 +189,7 @@ export function TopBar({ subtitle }: { subtitle?: string }) {
         <button
           type="button"
           onClick={toggleLens}
-          className="px-2.5 py-1 min-h-[32px] rounded-[4px] bg-[#121822] border border-[rgba(180,194,214,0.24)] font-mono-tab text-[10.5px] text-[#f2f4f8] cursor-pointer whitespace-nowrap hover:border-[#d98a4a]/60 transition-colors"
+          className="px-2.5 py-1 min-h-[40px] md:min-h-[32px] rounded-[4px] bg-[#121822] border border-[rgba(180,194,214,0.24)] font-mono-tab text-[10.5px] text-[#f2f4f8] cursor-pointer whitespace-nowrap hover:border-[#d98a4a]/60 transition-colors"
           title="Toggle Plain English / Engineer Lens (Hotkey E)"
         >
           {lens === 'plain' ? 'PLAIN' : 'ENG'}
@@ -183,23 +197,24 @@ export function TopBar({ subtitle }: { subtitle?: string }) {
         <button
           type="button"
           onClick={toggleMute}
-          className="w-[32px] h-[32px] rounded-[4px] bg-[#121822] border border-[rgba(180,194,214,0.24)] flex items-center justify-center text-[#b6c2d4] hover:text-[#f2f4f8] cursor-pointer transition-colors"
+          className="w-[40px] h-[40px] md:w-[32px] md:h-[32px] rounded-[4px] bg-[#121822] border border-[rgba(180,194,214,0.24)] flex items-center justify-center text-[#b6c2d4] hover:text-[#f2f4f8] cursor-pointer transition-colors"
           aria-label={muted ? 'Unmute audio' : 'Mute audio'}
           title={muted ? 'Unmute audio cues' : 'Mute audio cues'}
         >
-          {muted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
+          {muted ? <VolumeX className="w-4 h-4 md:w-3.5 md:h-3.5" /> : <Volume2 className="w-4 h-4 md:w-3.5 md:h-3.5" />}
         </button>
         <button
           type="button"
           onClick={() => setMobileOpen((v) => !v)}
-          className="md:hidden w-[34px] h-[34px] rounded-[4px] bg-[#121822] border border-[rgba(180,194,214,0.24)] flex items-center justify-center text-[#f2f4f8] cursor-pointer"
+          className="md:hidden w-[42px] h-[42px] rounded-[4px] bg-[#121822] border border-[rgba(180,194,214,0.24)] flex items-center justify-center text-[#f2f4f8] cursor-pointer"
           aria-label={mobileOpen ? 'Close menu' : 'Open menu'}
         >
-          {mobileOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
+          {mobileOpen ? <X className="w-4.5 h-4.5" /> : <Menu className="w-4.5 h-4.5" />}
         </button>
       </div>
+    </header>
 
-      {/* Mobile Navigation Drawer */}
+      {/* Mobile Navigation Drawer (rendered outside <header> so backdrop-blur never clips position:fixed) */}
       {mobileOpen && (
         <div
           className="md:hidden fixed inset-x-0 top-[54px] bottom-0 z-[105] bg-black/70 backdrop-blur-[2px]"
@@ -251,6 +266,16 @@ export function TopBar({ subtitle }: { subtitle?: string }) {
               type="button"
               onClick={() => {
                 setMobileOpen(false);
+                openNotebook(null);
+              }}
+              className="dnf-btn w-full"
+            >
+              <NotebookPen className="w-4 h-4 text-[#f5b982]" /> Engineering Notebook ({notebookCount})
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMobileOpen(false);
                 setGlossaryOpen(true);
               }}
               className="dnf-btn dnf-btn-warm w-full"
@@ -262,6 +287,7 @@ export function TopBar({ subtitle }: { subtitle?: string }) {
       )}
 
       <GlossaryPassportDrawer open={glossaryOpen} onClose={() => setGlossaryOpen(false)} />
-    </header>
+      <EngineeringNotebookDrawer />
+    </>
   );
 }

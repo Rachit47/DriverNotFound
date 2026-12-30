@@ -1,8 +1,9 @@
-import type { BenchFrameArgs, BenchTelemetry } from './drawHelpers.ts';
+import { drawClampedText, getBenchLayout, type BenchFrameArgs, type BenchTelemetry } from './drawHelpers.ts';
 import { runLiveSaliencyAttribution } from './realLabEngines.ts';
 
 export function renderModule5Bench(args: BenchFrameArgs): BenchTelemetry {
   const { unitId, ctx, w, h, t, p, state, onParamChange, drawCarTop } = args;
+  const layout = getBenchLayout(w, h);
   let items: { k: string; v: string; c?: string }[] = [];
   const goalsHit: string[] = [];
   void onParamChange;
@@ -14,29 +15,36 @@ export function renderModule5Bench(args: BenchFrameArgs): BenchTelemetry {
     const side = p.threatLane ?? 0;
     const sal = runLiveSaliencyAttribution(side, isShort, 0.24);
 
+    const lblW = layout.isTiny ? 62 : 84;
+    const barX = layout.pad + lblW;
+    const pctW = 38;
+    const barW = Math.max(40, w - barX - pctW - layout.pad);
+    const rowStep = Math.min(42, Math.max(30, (h - 72) / 6));
     sal.labels.forEach((lbl, idx) => {
-      const y = 36 + idx * 42;
+      const y = 26 + idx * rowStep;
       const pctVal = sal.weights[idx] ?? 0;
       ctx.fillStyle = '#b6c2d4';
-      ctx.font = '600 10.5px ui-monospace, monospace';
+      ctx.font = `600 ${Math.round(10.5 * layout.fontScale)}px ui-monospace, monospace`;
       ctx.textAlign = 'left';
-      ctx.fillText(lbl, 24, y + 14);
+      drawClampedText(ctx, lbl, layout.pad, y + 14, lblW - 6);
       ctx.fillStyle = '#121822';
-      ctx.fillRect(114, y, Math.max(40, w - 188), 20);
+      ctx.fillRect(barX, y, barW, 18);
       ctx.fillStyle = idx === 5 && isShort ? '#f43f5e' : '#d98a4a';
-      ctx.fillRect(114, y, Math.max(2, (w - 188) * pctVal), 20);
+      ctx.fillRect(barX, y, Math.max(2, barW * pctVal), 18);
       ctx.fillStyle = '#f2f4f8';
       ctx.textAlign = 'right';
-      ctx.fillText(`${Math.round(pctVal * 100)}%`, w - 24, y + 14);
+      ctx.fillText(`${Math.round(pctVal * 100)}%`, w - layout.pad, y + 14);
     });
 
     ctx.fillStyle = '#8e9cb2';
-    ctx.font = '600 10px ui-monospace, monospace';
+    ctx.font = `600 ${Math.round(10 * layout.fontScale)}px ui-monospace, monospace`;
     ctx.textAlign = 'left';
-    ctx.fillText(
-      `Live Policy Output → Steer: ${(sal.steerCmd * 57.3).toFixed(1)}° · Pedal: ${sal.throttleCmd >= 0 ? '+' : ''}${Math.round(sal.throttleCmd * 100)}%`,
-      24,
-      h - 14
+    drawClampedText(
+      ctx,
+      `Output → Steer: ${(sal.steerCmd * 57.3).toFixed(1)}° · Pedal: ${sal.throttleCmd >= 0 ? '+' : ''}${Math.round(sal.throttleCmd * 100)}%`,
+      layout.pad,
+      h - 14,
+      w - layout.pad * 2
     );
 
     if (isShort) goalsHit.push('expose');
@@ -70,9 +78,14 @@ export function renderModule5Bench(args: BenchFrameArgs): BenchTelemetry {
       ox += sw + 2;
     });
     ctx.fillStyle = '#f2f4f8';
-    ctx.font = '600 11px ui-monospace, monospace';
+    ctx.font = `600 ${Math.round(11 * layout.fontScale)}px ui-monospace, monospace`;
     ctx.textAlign = 'left';
-    ctx.fillText(`Ring-Buffer Replay Cursor: ${scrub} ms  |  Total Latency: ${totalMs} ms (${blindM.toFixed(2)} m blind)`, 36, h * 0.66);
+    if (layout.isCompact) {
+      drawClampedText(ctx, `Replay Cursor: ${scrub} ms`, layout.pad, h * 0.62, w - layout.pad * 2);
+      drawClampedText(ctx, `Total Latency: ${totalMs} ms (${blindM.toFixed(2)} m blind)`, layout.pad, h * 0.62 + 18, w - layout.pad * 2);
+    } else {
+      drawClampedText(ctx, `Ring-Buffer Replay Cursor: ${scrub} ms  |  Total Latency: ${totalMs} ms (${blindM.toFixed(2)} m blind)`, 36, h * 0.66, w - 60);
+    }
     if (scrub <= -400) goalsHit.push('rewind');
     if (perc >= 90) goalsHit.push('lag');
     items = [
@@ -218,19 +231,21 @@ export function renderModule5Bench(args: BenchFrameArgs): BenchTelemetry {
     ];
 
     subsystems.forEach((s, idx) => {
-      const y = 38 + idx * 58;
+      const y = 32 + idx * Math.min(58, (h - 46) / 4);
+      const padX = layout.pad;
+      const boxW = w - padX * 2;
       ctx.fillStyle = s.ok ? `${s.c}1c` : '#121822';
       ctx.strokeStyle = s.ok ? s.c : 'rgba(180,194,214,0.22)';
       ctx.lineWidth = 1.8;
-      ctx.fillRect(32, y, w - 64, 44);
-      ctx.strokeRect(32, y, w - 64, 44);
+      ctx.fillRect(padX, y, boxW, 42);
+      ctx.strokeRect(padX, y, boxW, 42);
       ctx.fillStyle = '#f2f4f8';
-      ctx.font = '600 11.5px ui-monospace, monospace';
+      ctx.font = `600 ${Math.round(11 * layout.fontScale)}px ui-monospace, monospace`;
       ctx.textAlign = 'left';
-      ctx.fillText(s.k, 48, y + 26);
+      drawClampedText(ctx, s.k, padX + 12, y + 25, boxW - 92);
       ctx.textAlign = 'right';
       ctx.fillStyle = s.ok ? '#4ade80' : '#8e9cb2';
-      ctx.fillText(s.ok ? 'ACTIVE ✓' : 'START LAB', w - 48, y + 26);
+      ctx.fillText(s.ok ? 'ACTIVE ✓' : 'START LAB', w - padX - 10, y + 25);
     });
 
     if (sw >= 100) goalsHit.push('sweep');

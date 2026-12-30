@@ -40,7 +40,7 @@ The Academy contains five learning modules with 35 interactive units.
 
 Topics range from basic physics and vehicle movement to sensors, path planning, neural networks, AI training, and safety.
 
-Each unit combines explanations, worked examples, visual diagrams, interactive experiments, formulas, and knowledge checks.
+Each unit combines explanations, worked examples, visual diagrams, interactive experiments, formulas, and knowledge checks. A mastery drawer groups all 35 units into nine core skills and offers calm, two-minute revision prompts without streaks or penalties.
 
 The learning path starts with simple ideas and builds towards advanced engineering concepts.
 
@@ -50,9 +50,9 @@ The learning path starts with simple ideas and builds towards advanced engineeri
 
 The Proving Ground is an interactive road simulation where learners can watch AI drivers, take control, and compare their driving behaviour.
 
-It includes a mission-based campaign, changing road conditions, different AI driving approaches, and tools to review driving decisions.
+It includes a mission-based campaign, Indian Left-Hand Traffic (LHT) lane changes powered by MOBIL, changing road conditions, selectable perception modes (with a draggable **Belief Split Curtain** comparing truth against sensor belief), and tools to review driving decisions.
 
-When important events occur, learners can study what happened, why it happened, and what could have been done better.
+Learners can record manual drives, inspect what an AI saw and decided via the **Decision Recorder**, test one change at a time with **Same-Seed Counterfactual Replay**, build shareable road tests in **Scenario Forge**, and log findings in the **Engineering Notebook**.
 
 ### 3. Clone Lab
 
@@ -60,19 +60,19 @@ When important events occur, learners can study what happened, why it happened, 
 
 The Clone Lab introduces behavioural cloning.
 
-Learners can explore how driving examples are used to train an AI model, see how its predictions improve, and test the trained model on the road.
+Learners can record their own manual driving sessions, manage their dataset, train a neural model directly in the browser, and watch how its predictions improve on unseen validation splits.
 
-It also introduces DAgger, a method that uses additional examples to help improve an AI driver's behaviour.
+It also runs rollout-based DAgger so learners can gather recovery examples when a model drifts into tricky situations.
 
 ### 4. Evolution Lab
 
-<sub>Watch AI drivers improve through evolution.</sub>
+<sub>Watch AI drivers improve through evolution and trial-and-error.</sub>
 
-The Evolution Lab explores how groups of AI networks can improve over generations.
+The Evolution Lab lets learners explore two different ways to shape driving behaviour from scratch.
 
-Learners can watch different driving brains compete, see how new variations are created, and study how better-performing networks are selected.
+In **Speciated NEAT**, groups of neural networks evolve over generations across protected species, making ideas such as mutation, speciation, fitness, and network topology easier to understand.
 
-The lab makes ideas such as mutation, fitness, generations, and neural network structure easier to understand.
+In **Browser PPO RL Lab**, learners can train a real Proximal Policy Optimization agent directly inside a background Web Worker, tune its reward weights, and see first-hand why poorly shaped rewards can lead to timid stalling exploits.
 
 ### 5. 100-Road Exam
 
@@ -80,9 +80,9 @@ The lab makes ideas such as mutation, fitness, generations, and neural network s
 
 The exam runs AI drivers through a set of unseen road scenarios.
 
-It compares their results using driving safety and performance measures, helping learners understand the strengths and limits of each approach.
+It compares their results with 95% Wilson confidence intervals, weather and corridor breakdowns, an **Excessive Stop %** indicator to flag stalling exploits, and clickable worst-performing seeds that jump straight into replay.
 
-Results are based on actual simulation runs rather than pre-filled scores.
+Results are based on actual simulation runs rather than pre-filled scores, and learners can export a printable **Safety Case Report** summarising their models, test runs, and known limits.
 
 ---
 
@@ -117,12 +117,12 @@ flowchart TD
 
 ### How It Works
 
-- **Learning interface:** Presents lessons, experiments, simulations, and results.
-- **Academy:** Connects theory with practical demonstrations.
-- **Simulation engine:** Creates road conditions, vehicle movement, and driving events.
-- **AI systems:** Provide different approaches to autonomous driving.
-- **AI learning labs:** Let learners train and test their own driving models.
-- **Browser storage:** Keeps learning progress and saved work on the user's device.
+- **Learning interface:** Presents lessons, experiments, simulations, mastery views, and results.
+- **Academy:** Connects theory with practical demonstrations and printable safety reports.
+- **Simulation engine:** Models road conditions, vehicle movement, simulated Camera/LiDAR/Radar/IMU perception with Kalman2D fusion, and MOBIL traffic.
+- **AI systems:** Provide different approaches to autonomous driving, from hand-crafted rules to evolved and trained neural models.
+- **AI learning labs:** Let learners record drives, train models, run DAgger rollouts, evolve speciated networks, and train a browser PPO agent inside Web Workers.
+- **Browser storage:** Keeps learning progress, recorded sessions, custom scenarios, notebook entries, and trained models on the user's device, with validated `.dnf` backup export and restore.
 
 The application does not require a separate backend server or a user account to use its core features.
 
@@ -135,9 +135,9 @@ DriverNotFound lets learners compare four driving approaches.
 | Driving Approach | What It Teaches |
 |---|---|
 | **Math Rules** | How carefully designed rules can guide a vehicle's decisions. |
-| **NEAT Brain** | How neural networks can improve through evolution. |
-| **AI Twin** | How an AI can learn driving behaviour from examples. |
-| **Risk-Aware Driver** | How safety rules and risk checks can guide driving decisions. |
+| **NEAT Brain** | How neural networks can improve through speciated evolution. |
+| **AI Twin** | How an AI can learn driving behaviour from recorded examples and DAgger. |
+| **Risk Heuristic / Trained PPO** | Compares a hand-coded risk baseline against an optional real PPO model trained in the browser. |
 
 Each approach has a different way of making driving decisions. Comparing them helps learners understand that there is no single way to build an autonomous driving system.
 

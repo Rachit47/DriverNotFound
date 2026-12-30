@@ -65,6 +65,52 @@ export interface BenchFrameArgs {
   ) => void;
 }
 
+export interface BenchLayout {
+  isTiny: boolean;
+  isCompact: boolean;
+  pad: number;
+  fontScale: number;
+  stackVertically: boolean;
+}
+
+/**
+ * Pure-TS responsive layout helper shared across all 35 Academy canvas benches.
+ */
+export function getBenchLayout(w: number, h: number): BenchLayout {
+  const safeW = Number.isFinite(w) && w > 0 ? w : 640;
+  const safeH = Number.isFinite(h) && h > 0 ? h : 340;
+  const isTiny = safeW < 380;
+  const isCompact = safeW < 540;
+  const pad = isTiny ? 10 : isCompact ? 14 : 24;
+  const fontScale = isTiny ? 0.85 : isCompact ? 0.92 : 1;
+  const stackVertically = safeW < 480 || (safeW < 560 && safeH >= 320);
+  return { isTiny, isCompact, pad, fontScale, stackVertically };
+}
+
+/**
+ * Draws single-line canvas text truncated cleanly with an ellipsis so text
+ * never clips outside narrow mobile canvas bounds.
+ */
+export function drawClampedText(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  x: number,
+  y: number,
+  maxWidth: number
+): void {
+  const limit = Math.max(12, maxWidth);
+  if (ctx.measureText(text).width <= limit) {
+    ctx.fillText(text, x, y);
+    return;
+  }
+  const ellipsis = '…';
+  let trimmed = text;
+  while (trimmed.length > 1 && ctx.measureText(trimmed + ellipsis).width > limit) {
+    trimmed = trimmed.slice(0, -1);
+  }
+  ctx.fillText(trimmed + ellipsis, x, y);
+}
+
 export function drawBenchGrid(ctx: CanvasRenderingContext2D, w: number, h: number): void {
   ctx.fillStyle = '#07090d';
   ctx.fillRect(0, 0, w, h);

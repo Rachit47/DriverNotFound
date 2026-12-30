@@ -1,4 +1,8 @@
 import type { SimulationEvent } from './events.ts';
+import type { PerceptionQualityMode } from './perception/sensors.ts';
+import type { WorldModelSnapshot } from './perception/worldModel.ts';
+
+export type { PerceptionQualityMode, WorldModelSnapshot };
 
 export type PolicyId = 'math' | 'neat' | 'clone' | 'rl' | 'manual';
 
@@ -157,6 +161,16 @@ export interface TrafficActor {
   occluded: boolean;
   /** Accent hex color for clean visual identity. */
   color: string;
+  /** Per-actor MOBIL politeness factor (0 = selfish, 1 = courteous). */
+  politeness?: number;
+  /** Per-actor desired IDM time headway (s). */
+  headwayT?: number;
+  /** Cooldown ticks preventing nervous lane-change flickering. */
+  laneChangeCooldown?: number;
+  /** Target lane index while executing a MOBIL lane change. */
+  targetLane?: number;
+  /** Human-readable reason for the latest MOBIL lane change. */
+  laneChangeReason?: string;
 }
 
 export interface SimControlInput {
@@ -183,6 +197,8 @@ export interface SimConfig {
   activePolicies: PolicyId[];
   /** When true, traffic continuously recycles ahead so the run only ends on crash or manual stop. */
   endless?: boolean;
+  /** Selectable perception fidelity mode driving ObservationV1 and the Belief Split Curtain. */
+  perceptionMode?: PerceptionQualityMode;
 }
 
 export interface SimSnapshot {
@@ -199,6 +215,8 @@ export interface SimSnapshot {
   chaosEventsFired: number;
   events: SimulationEvent[];
   finished: boolean;
+  /** Live estimated world model representing what the lead ego believes. */
+  worldModel?: WorldModelSnapshot;
 }
 
 export interface CorridorMeta {
@@ -294,6 +312,23 @@ export interface BenchmarkSeedResult {
   failureCause: 'none' | 'occlusion' | 'hydroplane' | 'cutin' | 'wrong-way' | 'box-in';
 }
 
+export interface BreakdownStat {
+  total: number;
+  survived: number;
+  survivalPct: number;
+}
+
+export interface WorstSeedEntry {
+  seed: number;
+  corridorId: CorridorId;
+  weather: WeatherId;
+  policy: PolicyId;
+  crashed: boolean;
+  minTtc: number;
+  avgSpeedKmh: number;
+  failureCause: BenchmarkSeedResult['failureCause'];
+}
+
 export interface BenchmarkSummary {
   policy: PolicyId;
   totalSeeds: number;
@@ -305,4 +340,11 @@ export interface BenchmarkSummary {
   elapsedMs: number;
   ttcCdf: { ttc: number; pct: number }[];
   failureBreakdown: Record<string, number>;
+  /** Phase E statistical rigour & anti-gaming fields */
+  survivalCi95?: { lowPct: number; highPct: number };
+  completionCi95?: { lowPct: number; highPct: number };
+  excessiveStopPct?: number;
+  weatherBreakdown?: Record<string, BreakdownStat>;
+  corridorBreakdown?: Record<string, BreakdownStat>;
+  worstSeeds?: WorstSeedEntry[];
 }

@@ -382,7 +382,7 @@ export function LandingPage() {
               Autonomous Research Studio · Unit 404
             </div>
 
-            <h1 className="anim-enter anim-delay-1 font-display text-[38px] sm:text-[58px] font-bold tracking-[-0.038em] leading-[1.02] m-0 mb-5">
+            <h1 className="anim-enter anim-delay-1 font-display text-[clamp(28px,6vw,56px)] font-bold tracking-[-0.038em] leading-[1.03] m-0 mb-5">
               Can you teach a car to{' '}
               <span className="text-[#d98a4a]">understand</span> the road?
             </h1>
@@ -409,17 +409,17 @@ export function LandingPage() {
               </Link>
             )}
 
-            <div className="anim-enter anim-delay-3 flex flex-wrap items-center gap-3">
+            <div className="anim-enter anim-delay-3 flex flex-col xs:flex-row sm:flex-row flex-wrap items-stretch sm:items-center gap-3">
               <Link
                 to="/academy/module-1?unit=1.1"
-                className="dnf-btn dnf-btn-primary !px-5 !py-3 !text-[14.5px]"
+                className="dnf-btn dnf-btn-primary !min-h-[44px] !px-5 !py-3 !text-[14.5px]"
               >
                 <Play className="w-4 h-4 fill-current" />
                 Start Lesson 1.1
               </Link>
               <Link
                 to="/play"
-                className="dnf-btn dnf-btn-warm !px-5 !py-3 !text-[14.5px]"
+                className="dnf-btn dnf-btn-warm !min-h-[44px] !px-5 !py-3 !text-[14.5px]"
               >
                 Open Proving Ground <ArrowRight className="w-4 h-4" />
               </Link>
@@ -590,7 +590,9 @@ export function LandingPage() {
                     key={layer.slug}
                     type="button"
                     onClick={() => setActiveLayer(idx)}
-                    className={`px-2 py-2 min-h-[38px] rounded-[5px] border text-[11px] font-mono-tab cursor-pointer transition-colors ${
+                    className={`px-2 py-2 min-h-[40px] rounded-[5px] border text-[11px] font-mono-tab cursor-pointer transition-colors ${
+                      idx === 4 ? 'col-span-2 sm:col-span-1' : ''
+                    } ${
                       activeLayer === idx
                         ? 'bg-[#171f2c] text-[#f2f4f8]'
                         : 'bg-transparent text-[#8e9cb2] border-[rgba(180,194,214,0.12)] hover:text-[#f2f4f8]'

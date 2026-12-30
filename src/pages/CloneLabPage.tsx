@@ -276,12 +276,29 @@ export function CloneLabPage() {
   useDocumentTitle('Clone Lab — DriverNotFound');
   const cloneModel = useAppStore((s) => s.cloneModel);
   const setCloneModel = useAppStore((s) => s.setCloneModel);
+  const recordedSessions = useAppStore((s) => s.recordedSessions);
+  const addRecordedSession = useAppStore((s) => s.addRecordedSession);
+  const deleteRecordedSession = useAppStore((s) => s.deleteRecordedSession);
 
   const [guidedMode, setGuidedMode] = useState<boolean>(readGuidePref);
   const [step, setStep] = useState(0);
   const [sampleIdx, setSampleIdx] = useState(0);
 
-  const [samples, setSamples] = useState<CloneSample[]>(() => buildStarterDataset());
+  const [includeSynthetic, setIncludeSynthetic] = useState(true);
+  const [selectedSessionIds, setSelectedSessionIds] = useState<string[]>([]);
+  const [daggerSamples, setDaggerSamples] = useState<CloneSample[]>([]);
+  const [daggerStats, setDaggerStats] = useState<{
+    beforeVal: number | null;
+    beforeSurvived: number;
+    seedsTested: number;
+    avgDistanceM: number;
+    addedCount: number;
+  } | null>(null);
+  const [daggerRunning, setDaggerRunning] = useState(false);
+
+  const [starterSamples, setStarterSamples] = useState<CloneSample[]>(() =>
+    buildStarterDataset().map((s) => ({ ...s, source: 'synthetic' as const }))
+  );
   const [rescueAdded, setRescueAdded] = useState(0);
   const [hiddenSize, setHiddenSize] = useState(12);
   const [epochs, setEpochs] = useState(40);
@@ -296,6 +313,40 @@ export function CloneLabPage() {
   const [lastValLoss, setLastValLoss] = useState<number | null>(null);
   const [status, setStatus] = useState('Ready — uses a real 80/20 Train/Validation split inside a Web Worker.');
   const workerRef = useRef<Worker | null>(null);
+  const dsFileRef = useRef<HTMLInputElement | null>(null);
+
+  // Combined active training dataset honoring user selections
+  const samples = useMemo<CloneSample[]>(() => {
+    const out: CloneSample[] = [];
+    if (includeSynthetic) out.push(...starterSamples);
+    for (const sess of recordedSessions) {
+      if (selectedSessionIds.includes(sess.id)) {
+        for (const f of sess.frames) {
+          out.push({
+            features: [...f.features],
+            steer: f.steer,
+            throttle: f.throttle,
+            source: 'human',
+          });
+        }
+      }
+    }
+    out.push(...daggerSamples);
+    return out;
+  }, [includeSynthetic, starterSamples, recordedSessions, selectedSessionIds, daggerSamples]);
+
+  // Action distribution histogram for Dataset Manager honesty
+  const actionHist = useMemo(() => {
+    let left = 0, straight = 0, right = 0, brake = 0, gas = 0;
+    for (const s of samples) {
+      if (s.steer < -0.15) left++;
+      else if (s.steer > 0.15) right++;
+      else straight++;
+      if (s.throttle < -0.15) brake++;
+      else gas++;
+    }
+    return { left, straight, right, brake, gas, total: Math.max(1, samples.length) };
+  }, [samples]);
 
   useEffect(() => {
     return () => {
@@ -321,16 +372,137 @@ export function CloneLabPage() {
   const injectDaggerRescue = () => {
     audioEngine.unlock();
     audioEngine.playClick();
-    // Synthetic targeted recovery flashcards at high lateral offset & tight TTC edge states
+    // Clearly labelled Intro Synthetic Rescue Demo (4 targeted edge flashcards)
     const rescue: CloneSample[] = [
-      { features: [0.9, 0.9, 0.85, 0.9, 0.9, 0.5, 0.85, 0.25, 0.85], steer: -0.78, throttle: 0.2 },
-      { features: [0.9, 0.9, 0.85, 0.9, 0.9, 0.5, -0.85, -0.25, 0.85], steer: 0.78, throttle: 0.2 },
-      { features: [0.8, 0.75, 0.2, 0.9, 0.9, 0.65, 0.1, 0, 0.45], steer: 0.55, throttle: -0.9 },
-      { features: [0.9, 0.9, 0.2, 0.75, 0.8, 0.65, -0.1, 0, 0.45], steer: -0.55, throttle: -0.9 },
+      { features: [0.9, 0.9, 0.85, 0.9, 0.9, 0.5, 0.85, 0.25, 0.85], steer: -0.78, throttle: 0.2, source: 'synthetic' },
+      { features: [0.9, 0.9, 0.85, 0.9, 0.9, 0.5, -0.85, -0.25, 0.85], steer: 0.78, throttle: 0.2, source: 'synthetic' },
+      { features: [0.8, 0.75, 0.2, 0.9, 0.9, 0.65, 0.1, 0, 0.45], steer: 0.55, throttle: -0.9, source: 'synthetic' },
+      { features: [0.9, 0.9, 0.2, 0.75, 0.8, 0.65, -0.1, 0, 0.45], steer: -0.55, throttle: -0.9, source: 'synthetic' },
     ];
-    setSamples((s) => [...s, ...rescue]);
+    setStarterSamples((s) => [...s, ...rescue]);
     setRescueAdded((c) => c + rescue.length);
-    setStatus(`Added ${rescue.length} synthetic DAgger recovery flashcards — retrain to compare validation error!`);
+    setStatus(`Added ${rescue.length} Intro Synthetic Rescue flashcards — retrain to compare validation error!`);
+  };
+
+  /** True rollout-based DAgger loop: runs trained student MLP on real highway seeds, labels visited drift states with classicalMathPolicy! */
+  const runRealDaggerRollout = () => {
+    const activeModel = cloneModel;
+    if (!activeModel) {
+      setStatus('Train your AI Twin first (Step 4) before running a real DAgger rollout!');
+      return;
+    }
+    audioEngine.unlock();
+    audioEngine.playClick();
+    setWorkerError('');
+    setDaggerRunning(true);
+    setStatus('Rolling out your trained MLP to collect & expert-label real drifted states…');
+    workerRef.current?.terminate();
+    const w = new Worker(new URL('../workers/training.worker.ts', import.meta.url), { type: 'module' });
+    workerRef.current = w;
+    w.onerror = (err) => {
+      setDaggerRunning(false);
+      setWorkerError(err.message || 'DAgger rollout worker failed.');
+      w.terminate();
+    };
+    w.onmessage = (ev: MessageEvent) => {
+      const msg = ev.data as {
+        type: string;
+        samples?: CloneSample[];
+        seedsTested?: number;
+        survivedCount?: number;
+        avgDistanceM?: number;
+      };
+      if (msg.type === 'dagger-done' && msg.samples) {
+        setDaggerSamples((prev) => [...prev, ...msg.samples!]);
+        setDaggerStats({
+          beforeVal: lastValLoss,
+          beforeSurvived: msg.survivedCount ?? 0,
+          seedsTested: msg.seedsTested ?? 3,
+          avgDistanceM: msg.avgDistanceM ?? 0,
+          addedCount: msg.samples.length,
+        });
+        setDaggerRunning(false);
+        setStatus(
+          `DAgger collected ${msg.samples.length} expert-labelled visited states (survived ${msg.survivedCount}/${msg.seedsTested}, avg ${msg.avgDistanceM}m). Retrain now!`
+        );
+        audioEngine.playGoalChime();
+        w.terminate();
+      }
+    };
+    w.postMessage({
+      type: 'dagger-rollout',
+      model: activeModel,
+      seeds: [404101, 404202, 404303],
+      maxSamples: 36,
+    });
+  };
+
+  const handleExportDatasetJson = () => {
+    const payload = JSON.stringify({ format: 'dnf-clone-dataset-v1', samples }, null, 2);
+    const blob = new Blob([payload], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `dnf-clone-dataset-${samples.length}f.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    setStatus(`Exported ${samples.length} training frames as JSON.`);
+  };
+
+  const handleImportDatasetJson = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || file.size > 4 * 1024 * 1024) return;
+    try {
+      const parsed = JSON.parse(await file.text()) as { samples?: unknown[] };
+      if (!Array.isArray(parsed.samples)) {
+        setStatus('Invalid dataset JSON (missing samples array).');
+        return;
+      }
+      const frames = parsed.samples
+        .filter((item): item is CloneSample => {
+          if (!item || typeof item !== 'object') return false;
+          const obj = item as CloneSample;
+          return (
+            Array.isArray(obj.features) &&
+            obj.features.length === 9 &&
+            obj.features.every((v) => typeof v === 'number' && Number.isFinite(v)) &&
+            typeof obj.steer === 'number' &&
+            Number.isFinite(obj.steer) &&
+            typeof obj.throttle === 'number' &&
+            Number.isFinite(obj.throttle)
+          );
+        })
+        .slice(0, 1200)
+        .map((s) => ({
+          features: s.features.map((v) => Math.max(-2, Math.min(2, v))),
+          steer: Math.max(-1, Math.min(1, s.steer)),
+          throttle: Math.max(-1, Math.min(1, s.throttle)),
+          speedKmh: 0,
+          mu: s.features[8] ?? 0.85,
+          weather: 'dry' as const,
+          seed: 0,
+          timestampMs: 0,
+        }));
+      if (frames.length === 0) {
+        setStatus('No valid 9-feature samples found in JSON.');
+        return;
+      }
+      const id = `imp-${Date.now()}`;
+      addRecordedSession({
+        id,
+        label: `Imported · ${frames.length}f`,
+        corridorId: 'hyderabad-orr',
+        weather: 'dry',
+        seed: 0,
+        createdAt: new Date().toISOString(),
+        frames,
+      });
+      setSelectedSessionIds((prev) => [...prev, id]);
+      setStatus(`Imported ${frames.length} validated frames into Dataset Manager!`);
+    } catch {
+      setStatus('Failed to parse dataset JSON.');
+    }
   };
 
   const startTraining = () => {
@@ -751,13 +923,108 @@ export function CloneLabPage() {
                     </p>
                   </div>
 
-                  <div className="grid sm:grid-cols-2 gap-3">
-                    <button type="button" onClick={injectDaggerRescue} className="dnf-btn dnf-btn-amber !py-3">
-                      <Sparkles className="w-4 h-4" /> + Add Targeted Rescue Examples ({rescueAdded} added)
+                  <div className="grid sm:grid-cols-2 gap-2.5">
+                    <button
+                      type="button"
+                      onClick={runRealDaggerRollout}
+                      disabled={daggerRunning || !cloneModel}
+                      className="dnf-btn dnf-btn-cyan !py-3"
+                    >
+                      <Play className="w-4 h-4 fill-current" />
+                      {daggerRunning ? 'Rolling out MLP…' : 'Run Real DAgger Rollout'}
                     </button>
-                    <Link to="/play?mode=manual" className="dnf-btn dnf-btn-warm !py-3">
-                      <Gamepad2 className="w-4 h-4" /> Drive Manually in Proving Ground
-                    </Link>
+                    <button type="button" onClick={injectDaggerRescue} className="dnf-btn dnf-btn-amber !py-3">
+                      <Sparkles className="w-4 h-4" /> Intro Synthetic Rescue Demo (+{rescueAdded})
+                    </button>
+                  </div>
+
+                  {daggerStats && (
+                    <div className="bg-[#090d13] border border-[#38bdf8]/40 rounded-[6px] p-3 text-[12.5px] text-[#dbe6f5]">
+                      <strong className="text-[#7dd3fc]">Real DAgger Rollout Result:</strong> Collected{' '}
+                      <strong>{daggerStats.addedCount}</strong> expert-labelled visited states across{' '}
+                      {daggerStats.seedsTested} wet-road seeds (survived{' '}
+                      <strong>{daggerStats.beforeSurvived}/{daggerStats.seedsTested}</strong>, avg{' '}
+                      <strong>{daggerStats.avgDistanceM}m</strong>). Press <em>Retrain &amp; Compare</em> below!
+                    </div>
+                  )}
+
+                  {/* Recorded Drives & Dataset Manager */}
+                  <div className="bg-[#090d13] border border-[rgba(180,194,214,0.16)] rounded-[8px] p-3.5 flex flex-col gap-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-mono-tab text-[10.5px] uppercase text-[#4ade80] font-bold">
+                        Recorded Drives &amp; Dataset Manager ({samples.length} Active Frames)
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <button type="button" onClick={handleExportDatasetJson} className="dnf-btn !min-h-[30px] !py-0.5 !px-2 !text-[11px]">
+                          Export JSON
+                        </button>
+                        <button type="button" onClick={() => dsFileRef.current?.click()} className="dnf-btn !min-h-[30px] !py-0.5 !px-2 !text-[11px]">
+                          Import JSON
+                        </button>
+                        <input ref={dsFileRef} type="file" accept=".json,application/json" className="hidden" onChange={handleImportDatasetJson} />
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap gap-2 text-[12px]">
+                      <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[5px] border border-[#f59e0b]/40 bg-[#f59e0b]/10 text-[#fcd34d] cursor-pointer">
+                        <input type="checkbox" checked={includeSynthetic} onChange={(e) => setIncludeSynthetic(e.target.checked)} />
+                        Synthetic Teaching Starter ({starterSamples.length}f)
+                      </label>
+                      {recordedSessions.map((sess) => {
+                        const checked = selectedSessionIds.includes(sess.id);
+                        return (
+                          <span key={sess.id} className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[5px] border border-[#34d399]/40 bg-[#34d399]/10 text-[#a7f3d0]">
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() =>
+                                setSelectedSessionIds((prev) =>
+                                  checked ? prev.filter((id) => id !== sess.id) : [...prev, sess.id]
+                                )
+                              }
+                            />
+                            <span>Human: {sess.label}</span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                deleteRecordedSession(sess.id);
+                                setSelectedSessionIds((prev) => prev.filter((id) => id !== sess.id));
+                              }}
+                              className="bg-transparent border-0 text-[#fda4af] cursor-pointer px-1 text-[11px]"
+                              aria-label={`Delete session ${sess.label}`}
+                            >
+                              ✕
+                            </button>
+                          </span>
+                        );
+                      })}
+                      {recordedSessions.length === 0 && (
+                        <Link to="/play?mode=manual" className="inline-flex items-center gap-1 text-[#7dd3fc] text-[12px] no-underline py-1.5">
+                          <Gamepad2 className="w-3.5 h-3.5" /> Record real drives in Proving Ground Manual Mode →
+                        </Link>
+                      )}
+                    </div>
+
+                    {/* Steering / Pedal Action Distribution Histogram */}
+                    <div className="grid grid-cols-5 gap-1.5 font-mono-tab text-[10px]">
+                      {[
+                        { lbl: 'Left', v: actionHist.left, c: '#38bdf8' },
+                        { lbl: 'Straight', v: actionHist.straight, c: '#b6c2d4' },
+                        { lbl: 'Right', v: actionHist.right, c: '#a78bfa' },
+                        { lbl: 'Brake', v: actionHist.brake, c: '#f43f5e' },
+                        { lbl: 'Gas', v: actionHist.gas, c: '#34d399' },
+                      ].map((bar) => (
+                        <div key={bar.lbl} className="bg-[#121822] rounded-[4px] p-1.5">
+                          <div className="text-[#8e9cb2] flex justify-between">
+                            <span>{bar.lbl}</span>
+                            <span style={{ color: bar.c }}>{Math.round((bar.v / actionHist.total) * 100)}%</span>
+                          </div>
+                          <div className="h-1.5 bg-[#07090d] rounded-full mt-1 overflow-hidden">
+                            <div className="h-full" style={{ width: `${Math.round((bar.v / actionHist.total) * 100)}%`, background: bar.c }} />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
                   </div>
 
                   <div className="grid sm:grid-cols-3 gap-3">
@@ -808,11 +1075,20 @@ export function CloneLabPage() {
               {lossChartPanel}
             </div>
             <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={runRealDaggerRollout}
+                disabled={daggerRunning || !cloneModel}
+                className="dnf-btn dnf-btn-cyan"
+              >
+                <Play className="w-3.5 h-3.5 fill-current" />
+                {daggerRunning ? 'Rolling out…' : 'Run Real DAgger Rollout'}
+              </button>
               <button type="button" onClick={injectDaggerRescue} className="dnf-btn dnf-btn-amber">
-                <Sparkles className="w-3.5 h-3.5" /> + Add Synthetic Rescue Examples
+                <Sparkles className="w-3.5 h-3.5" /> Intro Synthetic Rescue Demo
               </button>
               <Link to="/play?mode=manual" className="dnf-btn">
-                <Gamepad2 className="w-3.5 h-3.5" /> Proving Ground Manual Mode
+                <Gamepad2 className="w-3.5 h-3.5" /> Record Human Drives
               </Link>
             </div>
             <MiniTestTrack

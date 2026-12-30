@@ -292,12 +292,14 @@ export const MODULE_4: ModuleSpec = {
       clearanceOptions: ['Both curves fall together', 'Train loss falls while unseen road loss climbs', 'Speed increases', 'Zero data used'],
       clearanceCorrectIdx: 1,
       controls: [
-        { id: 'epochs', label: 'Model Memorization', min: 10, max: 100, step: 5, defaultValue: 55, unit: 'ep' },
-        { id: 'l2', label: 'L2 + Mirroring (0..10)', min: 0, max: 10, step: 1, defaultValue: 3, unit: '' },
+        { id: 'hiddenSize', label: 'Hidden Neurons', min: 4, max: 24, step: 2, defaultValue: 16, unit: '' },
+        { id: 'l2', label: 'L2 Weight Decay λ', min: 0, max: 10, step: 1, defaultValue: 3, unit: '' },
+        { id: 'mirrorOn', label: 'Left↔Right Mirroring (0=OFF, 1=ON)', min: 0, max: 1, step: 1, defaultValue: 0, unit: '' },
+        { id: 'epochs', label: 'Training Epochs', min: 10, max: 100, step: 5, defaultValue: 55, unit: 'ep' },
       ],
       goals: [
-        { id: 'overfit', text: 'Push epochs ≥ 85 with L2 = 0 to watch the validation gap spike' },
-        { id: 'fix', text: 'Raise L2 + Mirroring ≥ 7 to flatten unseen-road error safely' },
+        { id: 'overfit', text: 'Push epochs ≥ 85 with L2 = 0 and Mirroring = 0 to watch val error spike' },
+        { id: 'fix', text: 'Raise L2 ≥ 6 or flip Mirroring = 1 to lower unseen-road error' },
       ],
       linkedTerms: ['dagger'],
       accent: '#a78bfa',

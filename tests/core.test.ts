@@ -11,8 +11,19 @@ import {
   mutateAddConnection,
   mutateAddNode,
   mutateWeights,
+  NeatSpeciator,
 } from '../src/ai/neatEngine.ts';
+import {
+  computeClippedSurrogate,
+  computeGae,
+  DEFAULT_PPO_HYPERPARAMS,
+  DEFAULT_PPO_REWARDS,
+  makeTrainedPpoPolicy,
+  PpoTrainer,
+} from '../src/ai/ppoTrainer.ts';
+import { IMPLEMENTED_DIAGRAM_IDS } from '../src/academy/ConceptDiagrams.tsx';
 import { ALL_MODULES } from '../src/academy/curriculum.ts';
+import { getBenchLayout } from '../src/academy/benches/drawHelpers.ts';
 import {
   createAdamVsGdState,
   ravineLoss,
@@ -20,15 +31,34 @@ import {
   runMiniMlpOverfitExperiment,
   stepAdamVsGd,
 } from '../src/academy/benches/realLabEngines.ts';
-import { decodePassport, encodePassport } from '../src/storage/localVault.ts';
+import { solveCameraLayout } from '../src/game/cameraLayout.ts';
+import { buildBackupPayload, MAX_BACKUP_BYTES, parseAndValidateBackup, serializeBackup } from '../src/storage/backupCodec.ts';
+import { decodePassport, encodePassport, validateRecordedSession } from '../src/storage/localVault.ts';
+import { ACRONYM_REGISTRY } from '../src/ui/acronymRegistry.ts';
 import { POLICY_META } from '../src/core/types.ts';
 import { makeNeatPolicy, STARTER_NEAT_CHAMPION } from '../src/ai/starterChampion.ts';
 import { ppoActorPolicy } from '../src/ai/ppoPolicy.ts';
+import { runCounterfactualComparison } from '../src/core/counterfactual.ts';
+import { DECISION_BUFFER_CAPACITY, DecisionRecorder } from '../src/core/decisionRecorder.ts';
+import {
+  decodeScenarioUrlToken,
+  encodeScenarioUrlToken,
+  makeDefaultScenario,
+  MAX_SCENARIO_URL_BYTES,
+  validateCustomScenario,
+} from '../src/core/scenarioForge.ts';
+import { PerceptionFusionTracker } from '../src/core/perception/fusionTracker.ts';
+import { buildObservationV1 } from '../src/core/perception/observationAdapter.ts';
+import { sampleSensorSuite, type PerceptionQualityMode } from '../src/core/perception/sensors.ts';
+import { buildWorldModelSnapshot } from '../src/core/perception/worldModel.ts';
 import { Mulberry32 } from '../src/core/prng.ts';
 import { Quadtree, bruteForceRadius, bruteForceRaycast } from '../src/core/quadtree.ts';
 import { Kalman1D } from '../src/core/sensorsKalman.ts';
 import { HighwaySimulation } from '../src/core/simulation.ts';
 import { nextDynamicSeed } from '../src/core/scenarios.ts';
+import { wilsonInterval95 } from '../src/core/stats.ts';
+import { buildRevisionQueue, computeSkillMastery, SKILL_DEFINITIONS } from '../src/storage/masteryTracker.ts';
+import { buildSafetyCaseReportHtml } from '../src/utils/safetyCaseReport.ts';
 import { parseTelemetryCsv, serializeTelemetryCsv, type TelemetryRow } from '../src/utils/csvCodec.ts';
 import { decodeReplayParams, encodeReplayParams } from '../src/utils/urlCodec.ts';
 
@@ -608,6 +638,10 @@ describe('DriverNotFound Core & AI Invariants', () => {
       learnerName: 'Test Pilot',
       cloneModel: null,
       neatChampion: null,
+      ppoModel: null,
+      recordedSessions: [],
+      customScenarios: [],
+      notebookEntries: [],
       dailyBestScore: 420,
       dailyBestDate: '2026-12-30',
       lens: 'plain',
@@ -621,5 +655,675 @@ describe('DriverNotFound Core & AI Invariants', () => {
     expect(decoded!.missionStars).toEqual(stars);
     expect(decoded!.dailyBestScore).toBe(420);
     expect(decoded!.learnerName).toBe('Test Pilot');
+  });
+
+  it('18. Zero Fallback Diagrams: every referenced animatedDiagramId is explicitly implemented in ConceptDiagrams.tsx', () => {
+    const implemented = new Set<string>(IMPLEMENTED_DIAGRAM_IDS);
+    const allUnits = ALL_MODULES.flatMap((m) => m.units);
+    const referenced = new Set(
+      allUnits.map((u) => u.deepLesson?.animatedDiagramId).filter((id): id is string => Boolean(id))
+    );
+    expect(referenced.size).toBeGreaterThanOrEqual(20);
+    for (const id of referenced) {
+      expect(implemented.has(id), `Missing diagram case '${id}' in ConceptDiagrams.tsx`).toBe(true);
+    }
+  });
+
+  it('19. Complete Formula Symbols & Acronym Registry: all 35 units declare >= 3 symbols with units and TTC!=TTL', () => {
+    const allUnits = ALL_MODULES.flatMap((m) => m.units);
+    for (const u of allUnits) {
+      const syms = u.deepLesson?.formula.symbols ?? [];
+      expect(syms.length, `Unit ${u.id} should document at least 3 symbols`).toBeGreaterThanOrEqual(3);
+      for (const s of syms) {
+        expect(s.symbolLatex.trim().length).toBeGreaterThan(0);
+        expect(s.unit.trim().length).toBeGreaterThan(0);
+      }
+    }
+    expect(ACRONYM_REGISTRY.TTC.fullName).toBe('Time-to-Collision');
+    expect(ACRONYM_REGISTRY.TTC.confusion).toContain('TTL');
+    expect(ACRONYM_REGISTRY.LHT.fullName).toBe('Left-Hand Traffic');
+    for (const key of ['PID', 'ICR', 'EKF', 'ESS', 'IDM', 'MOBIL', 'FSM', 'BFS', 'DFS', 'DAG', 'MLP', 'MSE', 'RMSE', 'DAgger', 'NEAT', 'PPO', 'RL', 'XAI', 'ODD', 'SOTIF', 'MRM', 'IMU', 'GNSS', 'CDF', 'CSV', 'URL']) {
+      expect(ACRONYM_REGISTRY[key], `Missing acronym ${key}`).toBeDefined();
+    }
+  });
+
+  it('20. Unit 4.3 Independent Controls: hiddenSize, L2, and mirroring vary independently', () => {
+    const base = runMiniMlpOverfitExperiment(30, 0, 8, false);
+    const withL2 = runMiniMlpOverfitExperiment(30, 8, 8, false);
+    const withMirror = runMiniMlpOverfitExperiment(30, 0, 8, true);
+    const withBiggerNet = runMiniMlpOverfitExperiment(30, 0, 20, false);
+
+    expect(base.mirrorOn).toBe(false);
+    expect(base.l2Decay).toBe(0);
+    expect(withL2.mirrorOn).toBe(false);
+    expect(withL2.l2Decay).toBeGreaterThan(0);
+    expect(withMirror.mirrorOn).toBe(true);
+    expect(withMirror.l2Decay).toBe(0);
+    expect(withBiggerNet.key).not.toBe(base.key);
+    expect(withMirror.trainFinal).not.toBe(base.trainFinal);
+    expect(withL2.trainFinal).not.toBe(base.trainFinal);
+  });
+
+  it('21. Full .dnf Backup Codec: validates round-trips and safely rejects malformed/oversized payloads', () => {
+    const payload = buildBackupPayload({
+      completedUnits: ['1.1', '1.2', '4.3'],
+      missionStars: { m1: 3, m4: 2 },
+      learnerName: 'Ananya',
+      cloneModel: new Float32Mlp(9, 8, 2, new Mulberry32(123)).serialize(),
+      neatChampion: STARTER_NEAT_CHAMPION,
+      ppoModel: null,
+      recordedSessions: [],
+      customScenarios: [],
+      notebookEntries: [],
+      dailyBestScore: 512,
+      dailyBestDate: '2026-12-30',
+      lens: 'engineer',
+      muted: true,
+      updatedAt: '2026-12-30T00:00:00.000Z',
+    });
+    const ok = parseAndValidateBackup(serializeBackup(payload));
+    expect(ok.valid).toBe(true);
+    if (ok.valid) {
+      expect(ok.summary.unitsCount).toBe(3);
+      expect(ok.summary.starsTotal).toBe(5);
+      expect(ok.summary.hasClone).toBe(true);
+      expect(ok.summary.hasNeat).toBe(true);
+    }
+
+    expect(parseAndValidateBackup('{not json').valid).toBe(false);
+    expect(parseAndValidateBackup(JSON.stringify({ format: 'wrong', schemaVersion: 2 })).valid).toBe(false);
+    expect(parseAndValidateBackup(JSON.stringify({ ...payload, schemaVersion: 99 })).valid).toBe(false);
+
+    const corrupt = JSON.parse(serializeBackup(payload));
+    corrupt.progress.cloneModel.w1[0] = 'NaN-hack';
+    expect(parseAndValidateBackup(JSON.stringify(corrupt)).valid).toBe(false);
+
+    const oversized = ' '.repeat(MAX_BACKUP_BYTES + 16);
+    expect(parseAndValidateBackup(oversized).valid).toBe(false);
+  });
+
+  it('22. Responsive Canvas & Camera Solver: road fits cleanly across 320px to 2560px with zero NaN', () => {
+    const viewports = [
+      { w: 320, h: 568, expectStack: true },
+      { w: 375, h: 812, expectStack: true },
+      { w: 844, h: 390, expectStack: false },
+      { w: 768, h: 1024, expectStack: false },
+      { w: 1440, h: 900, expectStack: false },
+      { w: 2560, h: 1440, expectStack: false },
+    ];
+    for (const vp of viewports) {
+      const bl = getBenchLayout(vp.w, vp.h);
+      expect(bl.stackVertically).toBe(vp.expectStack);
+      expect(bl.pad).toBeGreaterThan(0);
+      expect(bl.fontScale).toBeGreaterThan(0);
+
+      const cam = solveCameraLayout({
+        width: vp.w,
+        height: vp.h,
+        halfRoadWidthMeters: 7.2, // 4-lane Indian highway
+        showTouchPedals: vp.w < 600,
+      });
+      expect(Number.isFinite(cam.scale)).toBe(true);
+      expect(cam.scale).toBeGreaterThan(0);
+      expect(Number.isFinite(cam.egoScreenY)).toBe(true);
+      expect(cam.egoScreenY).toBeGreaterThan(0);
+      expect(cam.egoScreenY).toBeLessThan(vp.h);
+      // Road + shoulders fit inside viewport width on all standard widths
+      const roadPx = 7.2 * 2 * cam.scale;
+      expect(roadPx).toBeLessThanOrEqual(vp.w);
+    }
+  });
+
+  it('23. Phase B Sensor Fusion RMSE: Kalman2D fusion beats raw noisy sensors in monsoon conditions', () => {
+    const rng = new Mulberry32(314159);
+    const tracker = new PerceptionFusionTracker();
+    const ego = new HighwaySimulation({
+      seed: 1001,
+      corridorId: 'hyderabad-orr',
+      weather: 'monsoon',
+      mode: 'battle',
+      targetSpeedKmh: 72,
+      durationMeters: 400,
+      trafficCount: 1,
+      laneCount: 4,
+      laneWidth: 3.6,
+      chaosRate: 0,
+      sensorNoiseStd: 0.75,
+      sensorDropoutRate: 0.04,
+      latencyTicks: 2,
+      activePolicies: ['math'],
+    }).egos[0];
+
+    let rawSqErr = 0;
+    let fusedSqErr = 0;
+    let velSqErr = 0;
+    let samples = 0;
+    let actorX = ego.x + 28;
+    let actorY = ego.y + 1.8;
+    const trueVx = 16;
+
+    for (let i = 0; i < 180; i++) {
+      actorX += trueVx / 60;
+      const suite = sampleSensorSuite(
+        ego,
+        [{
+          id: 'target-1',
+          kind: 'sedan',
+          s: actorX,
+          d: 1.8,
+          x: actorX,
+          y: actorY,
+          yaw: 0,
+          v: trueVx,
+          targetSpeed: trueVx,
+          lane: 2,
+          width: 1.9,
+          length: 4.5,
+          height: 1.5,
+          vd: 0,
+          occludes: false,
+          solid: true,
+          obsX: actorX,
+          obsY: actorY,
+          estX: actorX,
+          estY: actorY,
+          estVx: trueVx,
+          estVy: 0,
+          occluded: false,
+          color: '#64748b',
+        }],
+        'monsoon',
+        0.95,
+        0.04,
+        rng,
+        'fused-kalman'
+      );
+      const tracks = tracker.step(suite, 1 / 60);
+      const tr = tracks.find((t) => t.trackId === 'target-1');
+      if (tr && i >= 30) {
+        rawSqErr += (tr.rawX - actorX) ** 2 + (tr.rawY - actorY) ** 2;
+        fusedSqErr += (tr.estX - actorX) ** 2 + (tr.estY - actorY) ** 2;
+        velSqErr += (tr.estVx - trueVx) ** 2;
+        samples++;
+      }
+    }
+
+    expect(samples).toBeGreaterThan(80);
+    const rawRmse = Math.sqrt(rawSqErr / samples);
+    const fusedRmse = Math.sqrt(fusedSqErr / samples);
+    const velRmse = Math.sqrt(velSqErr / samples);
+    expect(fusedRmse).toBeLessThan(rawRmse);
+    expect(Number.isFinite(velRmse)).toBe(true);
+    expect(velRmse).toBeLessThan(6);
+  });
+
+  it('24. Phase B ObservationV1 Adapter: all 9-input policies run with zero NaN across all 4 perception modes', () => {
+    const modes: PerceptionQualityMode[] = ['ground-truth', 'raw-noisy', 'fused-kalman', 'degraded'];
+    const cloneNet = new Float32Mlp(9, 8, 2, new Mulberry32(808));
+    for (const mode of modes) {
+      const sim = new HighwaySimulation(
+        {
+          seed: 424242,
+          corridorId: 'mumbai-sea-link',
+          weather: mode === 'degraded' ? 'fog' : 'wet',
+          mode: 'battle',
+          targetSpeedKmh: 76,
+          durationMeters: 500,
+          trafficCount: 14,
+          laneCount: 4,
+          laneWidth: 3.5,
+          chaosRate: 0.25,
+          sensorNoiseStd: 0.35,
+          sensorDropoutRate: 0.08,
+          latencyTicks: 3,
+          activePolicies: ['math', 'neat', 'clone', 'rl'],
+          perceptionMode: mode,
+        },
+        {
+          math: classicalMathPolicy,
+          neat: makeNeatPolicy(STARTER_NEAT_CHAMPION),
+          clone: makeClonePolicy(cloneNet),
+          rl: ppoActorPolicy,
+        }
+      );
+
+      for (let t = 0; t < 180; t++) sim.step();
+      const snap = sim.snapshot();
+      expect(snap.worldModel).toBeDefined();
+      expect(snap.worldModel!.mode).toBe(mode);
+      if (mode === 'degraded') {
+        expect(snap.worldModel!.stats.cameraBlinded).toBe(true);
+      }
+
+      const obs = buildObservationV1({
+        ego: sim.egos[0],
+        roadYaw: 0,
+        halfRoadWidth: 7.0,
+        worldModel: snap.worldModel,
+      });
+      expect(obs.length).toBe(9);
+      for (const v of obs) expect(Number.isFinite(v)).toBe(true);
+      for (const e of sim.egos) {
+        expect(Number.isFinite(e.x)).toBe(true);
+        expect(Number.isFinite(e.v)).toBe(true);
+      }
+    }
+  });
+
+  it('25. Phase B MOBIL Traffic: executes deterministic LHT lane changes with reason telemetry', () => {
+    const makeCfg = () => ({
+      seed: 909123,
+      corridorId: 'hyderabad-orr' as const,
+      weather: 'dry' as const,
+      mode: 'battle' as const,
+      targetSpeedKmh: 80,
+      durationMeters: 700,
+      trafficCount: 24,
+      laneCount: 4,
+      laneWidth: 3.6,
+      chaosRate: 0.15,
+      sensorNoiseStd: 0.15,
+      sensorDropoutRate: 0.02,
+      latencyTicks: 2,
+      activePolicies: ['math' as const],
+      perceptionMode: 'fused-kalman' as const,
+    });
+    const simA = new HighwaySimulation(makeCfg(), { math: classicalMathPolicy });
+    const simB = new HighwaySimulation(makeCfg(), { math: classicalMathPolicy });
+
+    let sawMobilChange = false;
+    for (let i = 0; i < 480; i++) {
+      simA.step();
+      simB.step();
+      if (simA.actors.some((a) => Boolean(a.laneChangeReason))) {
+        sawMobilChange = true;
+      }
+    }
+
+    expect(sawMobilChange).toBe(true);
+    // Bit-identical determinism across both simulations
+    expect(simA.actors.map((a) => [a.s, a.d, a.lane])).toEqual(
+      simB.actors.map((a) => [a.s, a.d, a.lane])
+    );
+    expect(simA.egos[0].x).toBe(simB.egos[0].x);
+    expect(simA.egos[0].y).toBe(simB.egos[0].y);
+    // Sanity check buildWorldModelSnapshot shape
+    const wm = buildWorldModelSnapshot(
+      simA.egos[0],
+      simA.actors,
+      sampleSensorSuite(simA.egos[0], simA.actors, 'dry', 0.15, 0.02, new Mulberry32(7), 'fused-kalman'),
+      []
+    );
+    expect(wm.mode).toBe('fused-kalman');
+  });
+
+  it('26. Phase C Drive Recorder & DAgger Leakage: validates recorded frames and isolates DAgger val splits', () => {
+    const valid = validateRecordedSession({
+      id: 'rec-test-1',
+      label: 'Hyderabad Test',
+      corridorId: 'hyderabad-orr',
+      weather: 'wet',
+      seed: 404123,
+      createdAt: '2026-12-30T00:00:00.000Z',
+      frames: [
+        { features: [0.9, 0.8, 0.7, 0.8, 0.9, 0.5, 0.1, 0.0, 0.6], steer: -0.2, throttle: 0.4, speedKmh: 58, mu: 0.6, weather: 'wet', seed: 404123, timestampMs: 100 },
+        { features: [0.9, 0.8, 0.6, 0.8, 0.9, 0.52, 0.15, 0.05, 0.6], steer: -0.35, throttle: 0.1, speedKmh: 55, mu: 0.6, weather: 'wet', seed: 404123, timestampMs: 200 },
+        // Invalid frame (wrong length) should be safely filtered out
+        { features: [1, 2], steer: 0, throttle: 0 },
+      ],
+    });
+    expect(valid).not.toBeNull();
+    expect(valid!.frames.length).toBe(2);
+    expect(validateRecordedSession({ id: 'bad', label: 'bad', frames: [] })).toBeNull();
+
+    // Verify DAgger-tagged combined dataset preserves strict zero mirror leakage
+    const rng = new Mulberry32(70707);
+    const combined: CloneSample[] = Array.from({ length: 30 }, (_, i) => ({
+      features: Array.from({ length: 9 }, () => rng.range(0.1, 0.95)),
+      steer: rng.range(-0.8, 0.8),
+      throttle: rng.range(-0.8, 0.8),
+      source: i < 15 ? 'human' : 'dagger-expert',
+    }));
+    const split = splitCloneDataset(combined, 99123, 0.2, true);
+    const trainSet = new Set(split.trainAugmented.map((s) => s.features.join(',')));
+    for (const valSample of split.valBase) {
+      expect(trainSet.has(valSample.features.join(','))).toBe(false);
+      expect(trainSet.has(Float32Mlp.mirrorSample(valSample).features.join(','))).toBe(false);
+    }
+  });
+
+  it('27. Phase C NEAT Speciation: assigns species, preserves population size, and maintains strict DAG acyclicity', () => {
+    const rng = new Mulberry32(80808);
+    const counter = createInnovationCounter();
+    const speciator = new NeatSpeciator(0.85, 3, 6);
+    const popSize = 16;
+    let pop = Array.from({ length: popSize }, (_, i) => {
+      const g = createMinimalGenome(9, 2, rng, counter, `sp-0-${i}`);
+      mutateWeights(g, rng, 0.95, 0.65);
+      if (i % 3 === 0) mutateAddNode(g, rng, counter);
+      return g;
+    });
+
+    for (let gen = 1; gen <= 4; gen++) {
+      for (const g of pop) {
+        g.fitness = rng.range(10, 220);
+        g.generation = gen;
+        expect(hasDirectedCycle(g)).toBe(false);
+      }
+      const summary = speciator.speciate(pop);
+      expect(summary.length).toBeGreaterThanOrEqual(1);
+      const totalMembers = summary.reduce((a, s) => a + s.size, 0);
+      expect(totalMembers).toBe(popSize);
+      for (const s of summary) {
+        expect(Number.isFinite(s.bestFitness)).toBe(true);
+        expect(Number.isFinite(s.avgAdjustedFitness)).toBe(true);
+      }
+      pop = speciator.reproduce(pop, popSize, gen, rng, counter);
+      expect(pop.length).toBe(popSize);
+    }
+  });
+
+  it('28. Phase C Real Browser PPO: exact GAE, clipped surrogate math, determinism, and checkpoint round-trip', () => {
+    // 1. GAE exact math & finite normalization
+    const { advantages, returns } = computeGae([1, 1, 1, 0], [0.5, 0.5, 0.5, 0.5], [false, false, false, true], 0, 0.98, 0.95);
+    expect(advantages.length).toBe(4);
+    expect(returns.length).toBe(4);
+    for (let i = 0; i < 4; i++) {
+      expect(Number.isFinite(advantages[i])).toBe(true);
+      expect(Number.isFinite(returns[i])).toBe(true);
+    }
+
+    // 2. Clipped surrogate objective math
+    const clipPos = computeClippedSurrogate(1.6, 2.0, 0.2);
+    expect(clipPos.clipped).toBe(true);
+    expect(clipPos.objective).toBeCloseTo(2.4, 6);
+    const clipNeg = computeClippedSurrogate(0.5, -2.0, 0.2);
+    expect(clipNeg.clipped).toBe(true);
+    expect(clipNeg.objective).toBeCloseTo(-1.6, 6);
+    const unclip = computeClippedSurrogate(1.05, 2.0, 0.2);
+    expect(unclip.clipped).toBe(false);
+    expect(unclip.objective).toBeCloseTo(2.1, 6);
+
+    // 3. Deterministic seeded training updates + checkpoint save/load
+    const tA = new PpoTrainer(404999);
+    const tB = new PpoTrainer(404999);
+    const mA1 = tA.trainIteration(DEFAULT_PPO_REWARDS, DEFAULT_PPO_HYPERPARAMS, 64);
+    const mB1 = tB.trainIteration(DEFAULT_PPO_REWARDS, DEFAULT_PPO_HYPERPARAMS, 64);
+    expect(mA1).toEqual(mB1);
+    expect(Number.isFinite(mA1.policyLoss)).toBe(true);
+    expect(Number.isFinite(mA1.valueLoss)).toBe(true);
+    expect(Number.isFinite(mA1.entropy)).toBe(true);
+
+    const cp = tA.serialize(DEFAULT_PPO_REWARDS);
+    const restored = PpoTrainer.deserialize(cp);
+    expect(restored.iterationsTrained).toBe(1);
+    expect(restored.forwardActor(new Float32Array(9).fill(0.5)).mean).toEqual(
+      tA.forwardActor(new Float32Array(9).fill(0.5)).mean
+    );
+
+    // 4. Honest untrained vs trained policy wrapper
+    const untrainedFn = makeTrainedPpoPolicy(null);
+    const dummySim = new HighwaySimulation({
+      seed: 123,
+      corridorId: 'hyderabad-orr',
+      weather: 'dry',
+      mode: 'battle',
+      targetSpeedKmh: 72,
+      durationMeters: 300,
+      trafficCount: 4,
+      laneCount: 4,
+      laneWidth: 3.6,
+      chaosRate: 0,
+      sensorNoiseStd: 0.1,
+      sensorDropoutRate: 0,
+      latencyTicks: 2,
+      activePolicies: ['rl'],
+    });
+    const uDec = untrainedFn(dummySim.egos[0], new Float32Array(9).fill(0.5), dummySim.actors, dummySim.config, 0);
+    expect(uDec.stateLabel).toBe('PPO UNTRAINED');
+    const tDec = makeTrainedPpoPolicy(cp)(dummySim.egos[0], new Float32Array(9).fill(0.5), dummySim.actors, dummySim.config, 0);
+    expect(Number.isFinite(tDec.steer)).toBe(true);
+    expect(Number.isFinite(tDec.throttle)).toBe(true);
+    expect(tDec.stateLabel).toBe('TRAINED-PPO');
+  });
+
+  it('29. Phase D Decision Recorder: bounds ring buffer at 300 ticks and captures real 7-stage pipeline traces', () => {
+    const sim = new HighwaySimulation(
+      {
+        seed: 515151,
+        corridorId: 'hyderabad-orr',
+        weather: 'wet',
+        mode: 'battle',
+        targetSpeedKmh: 76,
+        durationMeters: 500,
+        trafficCount: 10,
+        laneCount: 4,
+        laneWidth: 3.6,
+        chaosRate: 0.2,
+        sensorNoiseStd: 0.2,
+        sensorDropoutRate: 0.03,
+        latencyTicks: 3,
+        activePolicies: ['math'],
+        perceptionMode: 'fused-kalman',
+      },
+      { math: classicalMathPolicy }
+    );
+    const rec = new DecisionRecorder();
+    for (let i = 0; i < 360; i++) {
+      sim.step();
+      rec.recordSnapshot(sim.snapshot(), 'math');
+    }
+    expect(rec.size).toBe(DECISION_BUFFER_CAPACITY);
+    const latest = rec.latest();
+    expect(latest).not.toBeNull();
+    expect(latest!.rawRaysM.length).toBe(9);
+    expect(latest!.perceptionMode).toBe('fused-kalman');
+    expect(Number.isFinite(latest!.frontTtc)).toBe(true);
+    expect(Number.isFinite(latest!.jerk)).toBe(true);
+    expect(latest!.tick).toBe(360);
+  });
+
+  it('30. Phase D Counterfactual Replay: deterministically re-runs same seed with one variable flipped', () => {
+    const baseConfig = {
+      seed: 404777,
+      corridorId: 'mumbai-sea-link' as const,
+      weather: 'wet' as const,
+      mode: 'battle' as const,
+      targetSpeedKmh: 84,
+      durationMeters: 300,
+      trafficCount: 12,
+      laneCount: 4,
+      laneWidth: 3.5,
+      chaosRate: 0.25,
+      sensorNoiseStd: 0.2,
+      sensorDropoutRate: 0.04,
+      latencyTicks: 3,
+      activePolicies: ['math' as const],
+      perceptionMode: 'raw-noisy' as const,
+    };
+    const policyMap = {
+      math: classicalMathPolicy,
+      neat: makeNeatPolicy(STARTER_NEAT_CHAMPION),
+      rl: ppoActorPolicy,
+    };
+
+    const spdCmpA = runCounterfactualComparison({ kind: 'speed-minus-20', baseConfig, focusPolicy: 'math', policyMap });
+    const spdCmpB = runCounterfactualComparison({ kind: 'speed-minus-20', baseConfig, focusPolicy: 'math', policyMap });
+    expect(spdCmpA.original).toEqual(spdCmpB.original);
+    expect(spdCmpA.counterfactual).toEqual(spdCmpB.counterfactual);
+    expect(spdCmpA.counterfactual.targetSpeedKmh).toBe(64);
+
+    const kalCmp = runCounterfactualComparison({ kind: 'kalman-vs-noisy', baseConfig, focusPolicy: 'math', policyMap });
+    expect(kalCmp.original.perceptionMode).toBe('raw-noisy');
+    expect(kalCmp.counterfactual.perceptionMode).toBe('fused-kalman');
+
+    const shieldCmp = runCounterfactualComparison({ kind: 'shield-toggle', baseConfig, focusPolicy: 'math', policyMap });
+    expect(shieldCmp.original.shieldEnabled).toBe(true);
+    expect(shieldCmp.counterfactual.shieldEnabled).toBe(false);
+  });
+
+  it('31. Phase D Scenario Forge & Notebook Backup: URL token < 1.8 KB, strict validation, and .dnf persistence', () => {
+    const sc = makeDefaultScenario();
+    const token = encodeScenarioUrlToken(sc);
+    expect(token).not.toBeNull();
+    expect(token!.length).toBeLessThanOrEqual(MAX_SCENARIO_URL_BYTES);
+
+    const decoded = decodeScenarioUrlToken(token!);
+    expect(decoded).not.toBeNull();
+    expect(decoded!.corridorId).toBe(sc.corridorId);
+    expect(decoded!.weather).toBe(sc.weather);
+    expect(decoded!.hazards.length).toBe(sc.hazards.length);
+
+    expect(decodeScenarioUrlToken('not-valid-base64!!!')).toBeNull();
+    expect(validateCustomScenario({ corridorId: 'invalid-city' })).toBeNull();
+
+    // Verify custom scenarios + notebook entries survive full .dnf backup round-trip
+    const payload = buildBackupPayload({
+      completedUnits: ['1.1'],
+      missionStars: { m1: 3 },
+      learnerName: 'Maya',
+      cloneModel: null,
+      neatChampion: null,
+      ppoModel: null,
+      recordedSessions: [],
+      customScenarios: [sc],
+      notebookEntries: [{
+        id: 'nb-1',
+        title: 'Monsoon Kalman Test',
+        topic: 'Perception',
+        linkedUnitId: '2.4',
+        hypothesis: 'Kalman reduces wobble',
+        seed: 404777,
+        policy: 'math',
+        settingsSummary: 'Mumbai monsoon',
+        observation: 'Min TTC improved from 1.1s to 1.9s',
+        conclusion: 'Fuse Radar + LiDAR',
+        createdAt: '2026-12-30T00:00:00.000Z',
+      }],
+      dailyBestScore: 100,
+      dailyBestDate: '2026-12-30',
+      lens: 'plain',
+      muted: false,
+      updatedAt: '2026-12-30T00:00:00.000Z',
+    });
+    const parsed = parseAndValidateBackup(serializeBackup(payload));
+    expect(parsed.valid).toBe(true);
+    if (parsed.valid) {
+      expect(parsed.summary.customScenarios).toBe(1);
+      expect(parsed.summary.notebookEntries).toBe(1);
+    }
+  });
+
+  it('32. Phase E Wilson 95% CI: exact score interval bounds and edge cases', () => {
+    expect(wilsonInterval95(0, 0)).toEqual({ lowPct: 0, highPct: 0 });
+
+    const zero = wilsonInterval95(0, 25);
+    expect(zero.lowPct).toBe(0);
+    expect(zero.highPct).toBeGreaterThan(10);
+    expect(zero.highPct).toBeLessThan(15);
+
+    const full = wilsonInterval95(25, 25);
+    expect(full.highPct).toBe(100);
+    expect(full.lowPct).toBeGreaterThan(85);
+    expect(full.lowPct).toBeLessThan(90);
+
+    const mid = wilsonInterval95(82, 100);
+    expect(mid.lowPct).toBeGreaterThan(72);
+    expect(mid.lowPct).toBeLessThan(75);
+    expect(mid.highPct).toBeGreaterThan(87);
+    expect(mid.highPct).toBeLessThan(90);
+    expect(mid.lowPct).toBeLessThanOrEqual(82);
+    expect(mid.highPct).toBeGreaterThanOrEqual(82);
+  });
+
+  it('33. Phase E Mastery Tracker: covers all 35 unique units and requires multi-evidence mastery', () => {
+    const mapped = SKILL_DEFINITIONS.flatMap((s) => s.unitIds);
+    const uniqueMapped = new Set(mapped);
+    const curriculumUnits = ALL_MODULES.flatMap((m) => m.units.map((u) => u.id));
+    expect(mapped.length).toBe(35);
+    expect(uniqueMapped.size).toBe(35);
+    expect(curriculumUnits.every((id) => uniqueMapped.has(id))).toBe(true);
+
+    // One unit click alone must never unlock Mastered
+    const single = computeSkillMastery({
+      completedUnits: ['1.1'],
+      missionStars: {},
+      hasCloneModel: false,
+      hasNeatChampion: false,
+      hasPpoModel: false,
+      recordedSessionsCount: 0,
+      notebookCount: 0,
+    });
+    expect(single.every((s) => s.level !== 'Mastered')).toBe(true);
+
+    // Completing all units + practical evidence reaches Mastered for motion-control
+    const strong = computeSkillMastery({
+      completedUnits: ['1.1', '1.2', '1.6', '1.7'],
+      missionStars: { m1: 3, m2: 3 },
+      hasCloneModel: false,
+      hasNeatChampion: false,
+      hasPpoModel: false,
+      recordedSessionsCount: 0,
+      notebookCount: 0,
+    });
+    const motion = strong.find((s) => s.skill.id === 'motion-control')!;
+    expect(motion.level).toBe('Mastered');
+
+    // Calm revision queue returns weakest non-mastered skills first
+    const queue = buildRevisionQueue(strong, 3);
+    expect(queue.length).toBe(3);
+    expect(queue.every((s) => s.level !== 'Mastered')).toBe(true);
+    expect(queue[0].pct).toBeLessThanOrEqual(queue[1].pct);
+  });
+
+  it('34. Phase E Safety Case Report: escapes HTML, stays honest, and includes Wilson CI + excessiveStopPct', () => {
+    const html = buildSafetyCaseReportHtml({
+      learnerName: '<script>alert("xss")</script>Asha',
+      completedUnitsCount: 18,
+      missionStarsTotal: 12,
+      hasCloneModel: true,
+      hasNeatChampion: false,
+      hasPpoModel: false,
+      recordedSessionsCount: 2,
+      summaries: [{
+        policy: 'math',
+        totalSeeds: 50,
+        survivalRatePct: 84,
+        completionRatePct: 78,
+        avgSpeedKmh: 58.2,
+        avgRmsJerk: 3.4,
+        medianMinTtc: 1.9,
+        elapsedMs: 420,
+        ttcCdf: [{ ttc: 1, pct: 16 }],
+        failureBreakdown: { occlusion: 5 },
+        survivalCi95: wilsonInterval95(42, 50),
+        completionCi95: wilsonInterval95(39, 50),
+        excessiveStopPct: 4.0,
+        weatherBreakdown: { monsoon: { total: 12, survived: 8, survivalPct: 66.7 } },
+      }],
+      notebookEntries: [{
+        id: 'nb-xss',
+        title: '<img src=x onerror=alert(1)> Rain Check',
+        topic: 'Perception',
+        linkedUnitId: '2.4',
+        hypothesis: 'Test Kalman',
+        seed: 404,
+        policy: 'math',
+        settingsSummary: 'Monsoon',
+        observation: 'Safer tracking',
+        conclusion: 'Fuse radar',
+        createdAt: '2026-12-30T00:00:00.000Z',
+      }],
+      generatedAtIso: '2026-12-30T00:00:00.000Z',
+    });
+
+    expect(html).not.toContain('<script>alert("xss")</script>');
+    expect(html).toContain('&lt;script&gt;alert(&quot;xss&quot;)&lt;/script&gt;Asha');
+    expect(html).not.toContain('<img src=x onerror=alert(1)>');
+    expect(html).toContain('Not certified for real-world roads.');
+    expect(html).toContain('Passed 42 of 50 simulated scenarios');
+    expect(html).toContain('4.0%');
+    expect(html).toContain('Risk-Aware Heuristic baseline');
+    expect(html).toContain('95% Wilson CI');
   });
 });

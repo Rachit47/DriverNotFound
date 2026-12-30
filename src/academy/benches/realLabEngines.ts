@@ -103,11 +103,14 @@ export interface OverfitResult {
 export function runMiniMlpOverfitExperiment(
   epochs: number,
   l2Level: number,
-  hiddenSize = 16
+  hiddenSize = 16,
+  mirrorOn?: boolean
 ): OverfitResult {
-  const mirrorOn = l2Level >= 5;
-  const l2Decay = l2Level === 0 ? 0 : l2Level * 0.0022;
-  const key = `${epochs}-${l2Level}-${hiddenSize}`;
+  const effectiveMirror = mirrorOn !== undefined ? mirrorOn : l2Level >= 5;
+  const clampedHidden = Math.max(4, Math.min(24, Math.round(hiddenSize)));
+  const clampedL2 = Math.max(0, Math.min(10, Math.round(l2Level)));
+  const l2Decay = clampedL2 === 0 ? 0 : clampedL2 * 0.0022;
+  const key = `${epochs}-${clampedL2}-${clampedHidden}-${effectiveMirror ? 1 : 0}`;
 
   const rng = new Mulberry32(43043);
   const raw: CloneSample[] = [];
@@ -128,8 +131,8 @@ export function runMiniMlpOverfitExperiment(
     raw.push({ features: [f0, f1, f2, f3, f4, v, lat, head, mu], steer, throttle });
   }
 
-  const split = splitCloneDataset(raw, 4399, 0.2, mirrorOn);
-  const mlp = new Float32Mlp(9, hiddenSize, 2, new Mulberry32(4311));
+  const split = splitCloneDataset(raw, 4399, 0.2, effectiveMirror);
+  const mlp = new Float32Mlp(9, clampedHidden, 2, new Mulberry32(4311));
   const trainCurve: number[] = [];
   const valCurve: number[] = [];
   const totalEp = Math.max(10, Math.min(100, Math.round(epochs)));
@@ -147,7 +150,7 @@ export function runMiniMlpOverfitExperiment(
     valCurve,
     trainFinal: trainCurve[trainCurve.length - 1] ?? 0,
     valFinal: valCurve[valCurve.length - 1] ?? 0,
-    mirrorOn,
+    mirrorOn: effectiveMirror,
     l2Decay,
     trainCount: split.trainBase.length,
     valCount: split.valBase.length,

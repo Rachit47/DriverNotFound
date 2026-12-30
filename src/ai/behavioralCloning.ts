@@ -3,10 +3,13 @@ import { Mulberry32 } from '../core/prng.ts';
 import type { PolicyDecisionFn } from '../core/simulation.ts';
 import { computePerturbationSaliency } from './saliency.ts';
 
+export type CloneSampleSource = 'synthetic' | 'human' | 'dagger-expert' | 'dagger-human';
+
 export interface CloneSample {
   features: number[]; // length 9
   steer: number; // [-1, 1]
   throttle: number; // [-1, 1]
+  source?: CloneSampleSource;
 }
 
 export interface SerializedMlp {

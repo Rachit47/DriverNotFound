@@ -47,7 +47,8 @@ export const DEEP_LESSONS_M3: Record<string, DeepLessonContent> = {
       plainReading: 'All-pairs checking grows roughly with traffic squared; Quadtree pruning grows gently with N times log N.',
       symbols: [
         { symbolLatex: 'N', name: 'Vehicle count', meaning: 'Total solid actors inside the scene.', unit: 'cars', color: '#38bdf8' },
-        { symbolLatex: 'O(N\\log N)', name: 'Scaling growth', meaning: 'How work grows as jams multiply.', unit: 'ops', color: '#34d399' },
+        { symbolLatex: '\\frac{N(N-1)}{2}', name: 'Pairwise checks', meaning: 'Total unique car-to-car checks in O(N²) brute force.', unit: 'checks', color: '#f59e0b' },
+        { symbolLatex: 'O(N\\log N)', name: 'Scaling growth', meaning: 'How Quadtree work grows gently as jams multiply.', unit: 'ratio (ops)', color: '#34d399' },
       ],
       assumptions: 'Vehicles spread across space rather than stacked on the exact same pixel.',
       liveLinkNote: 'Click inside the bench grid to drop dense clusters and watch boxes split live.',

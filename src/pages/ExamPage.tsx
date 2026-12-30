@@ -1,16 +1,27 @@
 import { useEffect, useRef, useState } from 'react';
-import { BarChart3, Play, AlertTriangle, Trophy } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { BarChart3, Play, AlertTriangle, Trophy, FileText, ArrowRight, ShieldAlert } from 'lucide-react';
 import { TopBar } from '../components/TopBar.tsx';
 import { TermBadge } from '../components/TermRefresherModal.tsx';
 import { POLICY_META, type BenchmarkSummary, type PolicyId } from '../core/types.ts';
 import { useAppStore } from '../store/useAppStore.ts';
 import { useDocumentTitle } from '../hooks/useDocumentTitle.ts';
 import { audioEngine } from '../audio/audioEngine.ts';
+import { downloadSafetyCaseReport } from '../utils/safetyCaseReport.ts';
 
 export function ExamPage() {
   useDocumentTitle('100-Road Exam — DriverNotFound');
+  const learnerName = useAppStore((s) => s.learnerName);
+  const completedUnits = useAppStore((s) => s.completedUnits);
+  const missionStars = useAppStore((s) => s.missionStars);
+  const recordedSessions = useAppStore((s) => s.recordedSessions);
+  const notebookEntries = useAppStore((s) => s.notebookEntries);
   const cloneModel = useAppStore((s) => s.cloneModel);
   const neatChampion = useAppStore((s) => s.neatChampion);
+  const ppoModel = useAppStore((s) => s.ppoModel);
+  const openNotebook = useAppStore((s) => s.openNotebook);
+  const [benchmarkTrainedPpo, setBenchmarkTrainedPpo] = useState(false);
+  const totalStars = Object.values(missionStars).reduce((a, b) => a + b, 0);
 
   const [running, setRunning] = useState(false);
   const [workerError, setWorkerError] = useState('');
@@ -67,6 +78,7 @@ export function ExamPage() {
       seedCount,
       neatChampion,
       cloneModel,
+      ppoModel: benchmarkTrainedPpo && ppoModel ? ppoModel : null,
     });
   };
 
@@ -98,6 +110,19 @@ export function ExamPage() {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            {ppoModel ? (
+              <button
+                type="button"
+                onClick={() => setBenchmarkTrainedPpo((v) => !v)}
+                className={`dnf-btn !text-[12px] ${benchmarkTrainedPpo ? 'dnf-btn-emerald' : ''}`}
+              >
+                4th Slot: {benchmarkTrainedPpo ? 'Trained PPO' : 'Risk Heuristic'}
+              </button>
+            ) : (
+              <span className="font-mono-tab text-[11px] px-2.5 py-2 rounded-[5px] bg-[#090d13] border border-[rgba(180,194,214,0.16)] text-[#8e9cb2]">
+                4th Slot: Risk Heuristic (No PPO trained)
+              </span>
+            )}
             <select
               value={seedCount}
               onChange={(e) => setSeedCount(Number(e.target.value))}
@@ -111,6 +136,43 @@ export function ExamPage() {
             <button type="button" onClick={runBenchmark} disabled={running} className="dnf-btn dnf-btn-primary">
               <Play className="w-4 h-4 fill-current" />
               {running ? `Running ${progress.done}/${progress.total}...` : `Run Live ${seedCount}-Seed Exam`}
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                downloadSafetyCaseReport({
+                  learnerName,
+                  completedUnitsCount: completedUnits.length,
+                  missionStarsTotal: totalStars,
+                  hasCloneModel: Boolean(cloneModel),
+                  hasNeatChampion: Boolean(neatChampion),
+                  hasPpoModel: Boolean(ppoModel),
+                  recordedSessionsCount: recordedSessions.length,
+                  summaries,
+                  notebookEntries,
+                })
+              }
+              className="dnf-btn dnf-btn-cyan"
+            >
+              <FileText className="w-3.5 h-3.5" /> Safety Case Report
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                openNotebook({
+                  title: `${seedCount}-Road Exam Comparison`,
+                  topic: 'Benchmark & Safety',
+                  linkedUnitId: '5.5',
+                  policy: winner ? POLICY_META[winner.policy].shortLabel : 'all',
+                  settingsSummary: `${seedCount} seeds · PPO: ${benchmarkTrainedPpo && ppoModel ? 'Trained' : 'Risk Heuristic'}`,
+                  observation: winner
+                    ? `Leader: ${POLICY_META[winner.policy].shortLabel} (${winner.survivalRatePct.toFixed(1)}% survival, Med Min TTC ${winner.medianMinTtc.toFixed(2)}s)`
+                    : '',
+                })
+              }
+              className="dnf-btn dnf-btn-warm"
+            >
+              Log Experiment
             </button>
           </div>
         </div>
@@ -165,25 +227,99 @@ export function ExamPage() {
         {/* Live Results Matrix Table + CDF */}
         {summaries.length > 0 && (
           <div className="grid lg:grid-cols-[1.28fr_1fr] gap-4">
-            <div className="reticle p-4 overflow-x-auto">
+            <div className="reticle p-4">
               <div className="font-mono-tab text-[10.5px] text-[#4ade80] uppercase font-bold mb-3">
                 4-Brain Performance Matrix ({seedCount} Seeds)
               </div>
-              <table className="w-full text-left border-collapse text-[12.5px] min-w-[520px]">
+
+              {/* Mobile Stacked Policy Scorecard Cards (< 768px) */}
+              <div className="flex flex-col gap-2.5 md:hidden">
+                {summaries.map((s) => {
+                  const pm = POLICY_META[s.policy];
+                  return (
+                    <div
+                      key={s.policy}
+                      className="bg-[#090d13] border rounded-[7px] p-3 flex flex-col gap-2"
+                      style={{ borderColor: `${pm.color}55` }}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div>
+                          <div className="font-semibold text-[14px]" style={{ color: pm.color }}>
+                            {pm.shortLabel}
+                          </div>
+                          {s.policy === 'rl' && (
+                            <div className="text-[10.5px] text-[#8e9cb2]">
+                              {benchmarkTrainedPpo && ppoModel ? 'Trained Browser PPO' : 'Risk Heuristic baseline'}
+                            </div>
+                          )}
+                        </div>
+                        <div className="text-right font-mono-tab">
+                          <div className="text-[18px] font-bold text-[#f2f4f8] leading-tight">
+                            {s.survivalRatePct.toFixed(1)}%
+                          </div>
+                          {s.survivalCi95 && (
+                            <div className="text-[10px] text-[#8e9cb2]">
+                              95% CI: {s.survivalCi95.lowPct}–{s.survivalCi95.highPct}%
+                            </div>
+                          )}
+                          <div className="text-[10px] text-[#8e9cb2] uppercase">Survival</div>
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2 pt-2 border-t border-[rgba(180,194,214,0.12)] font-mono-tab text-[11.5px]">
+                        <div>
+                          <span className="text-[#8e9cb2] block text-[10px]">Completion</span>
+                          <strong>{s.completionRatePct.toFixed(1)}%</strong>
+                          {s.completionCi95 && (
+                            <span className="block text-[9.5px] text-[#8e9cb2]">
+                              CI: {s.completionCi95.lowPct}–{s.completionCi95.highPct}%
+                            </span>
+                          )}
+                        </div>
+                        <div>
+                          <span className="text-[#8e9cb2] block text-[10px]">Avg Speed</span>
+                          <strong>{s.avgSpeedKmh.toFixed(1)} km/h</strong>
+                        </div>
+                        <div>
+                          <span className="text-[#8e9cb2] block text-[10px]">RMS Jerk (lower=better)</span>
+                          <strong>{s.avgRmsJerk.toFixed(1)} m/s³</strong>
+                        </div>
+                        <div>
+                          <span className="text-[#8e9cb2] block text-[10px]">Med Min TTC</span>
+                          <strong>{s.medianMinTtc.toFixed(2)} s</strong>
+                        </div>
+                        <div className="col-span-2 pt-1 border-t border-[rgba(180,194,214,0.08)]">
+                          <span className="text-[#8e9cb2] text-[10px]">Excessive Stop (&lt;12 km/h): </span>
+                          <strong className={(s.excessiveStopPct ?? 0) > 10 ? 'text-[#fcd34d]' : 'text-[#dbe6f5]'}>
+                            {(s.excessiveStopPct ?? 0).toFixed(1)}%
+                          </strong>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Desktop / Tablet Full Comparison Table (>= 768px) */}
+              <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-left border-collapse text-[12.5px] min-w-[600px]">
                 <thead>
                   <tr className="border-b border-[rgba(180,194,214,0.2)] text-[#8e9cb2] text-[10.5px]">
                     <th className="py-2 pr-2 font-mono-tab uppercase">Driver Brain</th>
                     <th className="py-2 px-2">
                       <span className="font-mono-tab uppercase block text-[#b6c2d4]">Survival %</span>
-                      <span className="text-[10px] font-normal">Higher is better</span>
+                      <span className="text-[10px] font-normal">95% Wilson CI</span>
                     </th>
                     <th className="py-2 px-2">
                       <span className="font-mono-tab uppercase block text-[#b6c2d4]">Completion %</span>
-                      <span className="text-[10px] font-normal">Higher is better</span>
+                      <span className="text-[10px] font-normal">95% Wilson CI</span>
                     </th>
                     <th className="py-2 px-2">
                       <span className="font-mono-tab uppercase block text-[#b6c2d4]">Avg Speed</span>
                       <span className="text-[10px] font-normal">km/h</span>
+                    </th>
+                    <th className="py-2 px-2">
+                      <span className="font-mono-tab uppercase block text-[#b6c2d4]">Stop %</span>
+                      <span className="text-[10px] font-normal">&lt;12 km/h</span>
                     </th>
                     <th className="py-2 px-2">
                       <span className="font-mono-tab uppercase block text-[#b6c2d4]">RMS Jerk</span>
@@ -203,12 +339,31 @@ export function ExamPage() {
                         <td className="py-3 pr-2 font-sans font-semibold" style={{ color: pm.color }}>
                           <div>{pm.shortLabel}</div>
                           {s.policy === 'rl' && (
-                            <div className="text-[10px] text-[#8e9cb2] font-normal">No ONNX loaded</div>
+                            <div className="text-[10px] text-[#8e9cb2] font-normal">
+                              {benchmarkTrainedPpo && ppoModel ? 'Trained Browser PPO' : 'Risk Heuristic baseline'}
+                            </div>
                           )}
                         </td>
-                        <td className="py-3 px-2 font-bold text-[#f2f4f8]">{s.survivalRatePct.toFixed(1)}%</td>
-                        <td className="py-3 px-2">{s.completionRatePct.toFixed(1)}%</td>
+                        <td className="py-3 px-2 font-bold text-[#f2f4f8]">
+                          <div>{s.survivalRatePct.toFixed(1)}%</div>
+                          {s.survivalCi95 && (
+                            <div className="text-[10px] font-normal text-[#8e9cb2]">
+                              [{s.survivalCi95.lowPct}–{s.survivalCi95.highPct}%]
+                            </div>
+                          )}
+                        </td>
+                        <td className="py-3 px-2">
+                          <div>{s.completionRatePct.toFixed(1)}%</div>
+                          {s.completionCi95 && (
+                            <div className="text-[10px] text-[#8e9cb2]">
+                              [{s.completionCi95.lowPct}–{s.completionCi95.highPct}%]
+                            </div>
+                          )}
+                        </td>
                         <td className="py-3 px-2">{s.avgSpeedKmh.toFixed(1)}</td>
+                        <td className={`py-3 px-2 ${(s.excessiveStopPct ?? 0) > 10 ? 'text-[#fcd34d] font-semibold' : ''}`}>
+                          {(s.excessiveStopPct ?? 0).toFixed(1)}%
+                        </td>
                         <td className="py-3 px-2">{s.avgRmsJerk.toFixed(1)}</td>
                         <td className="py-3 pl-2">{s.medianMinTtc.toFixed(2)} s</td>
                       </tr>
@@ -216,6 +371,13 @@ export function ExamPage() {
                   })}
                 </tbody>
               </table>
+              </div>
+
+              <p className="text-[11.5px] text-[#8e9cb2] m-0 mt-3 leading-snug">
+                95% Wilson Score confidence intervals show how much uncertainty remains at sample size <strong>N = {seedCount}</strong>.
+                Simulated results apply strictly to this seeded Indian-corridor test suite and never prove real-world road safety.
+                Excessive Stop % (&lt;12 km/h) flags timid stalling exploits.
+              </p>
 
               {/* Per-brain failure breakdown chips */}
               <div className="mt-4 pt-3 border-t border-[rgba(180,194,214,0.12)] flex flex-col gap-2">
@@ -306,6 +468,94 @@ export function ExamPage() {
                   </span>
                 ))}
               </div>
+            </div>
+          </div>
+        )}
+        {/* Deep Breakdown: Weather, Corridor & Worst-Performing Seeds */}
+        {winner && (winner.weatherBreakdown || winner.corridorBreakdown || (winner.worstSeeds && winner.worstSeeds.length > 0)) && (
+          <div className="grid md:grid-cols-3 gap-4">
+            {/* Weather Breakdown */}
+            <div className="reticle p-4 flex flex-col gap-2.5">
+              <div className="font-mono-tab text-[10.5px] uppercase font-bold text-[#f5b982]">
+                Leader by Weather ({POLICY_META[winner.policy].shortLabel})
+              </div>
+              {Object.entries(winner.weatherBreakdown ?? {}).map(([w, st]) => (
+                <div key={w} className="flex flex-col gap-1">
+                  <div className="flex justify-between text-[12px] font-mono-tab">
+                    <span className="capitalize text-[#dbe6f5]">{w}</span>
+                    <span className="text-[#b6c2d4]">
+                      {st.survivalPct.toFixed(1)}% ({st.survived}/{st.total})
+                    </span>
+                  </div>
+                  <div className="h-1.5 bg-[#090d13] rounded-full overflow-hidden">
+                    <div
+                      className="h-full rounded-full"
+                      style={{
+                        width: `${st.survivalPct}%`,
+                        background: st.survivalPct >= 80 ? '#34d399' : st.survivalPct >= 50 ? '#f59e0b' : '#f43f5e',
+                      }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Corridor Breakdown */}
+            <div className="reticle p-4 flex flex-col gap-2.5">
+              <div className="font-mono-tab text-[10.5px] uppercase font-bold text-[#7dd3fc]">
+                Leader by Corridor ({POLICY_META[winner.policy].shortLabel})
+              </div>
+              {Object.entries(winner.corridorBreakdown ?? {}).map(([cid, st]) => (
+                <div key={cid} className="flex flex-col gap-1">
+                  <div className="flex justify-between text-[12px] font-mono-tab gap-2">
+                    <span className="text-[#dbe6f5] truncate">{cid}</span>
+                    <span className="text-[#b6c2d4] shrink-0">
+                      {st.survivalPct.toFixed(1)}% ({st.survived}/{st.total})
+                    </span>
+                  </div>
+                  <div className="h-1.5 bg-[#090d13] rounded-full overflow-hidden">
+                    <div
+                      className="h-full rounded-full"
+                      style={{
+                        width: `${st.survivalPct}%`,
+                        background: st.survivalPct >= 80 ? '#34d399' : st.survivalPct >= 50 ? '#f59e0b' : '#f43f5e',
+                      }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Worst-Performing Seeds */}
+            <div className="reticle p-4 flex flex-col gap-2">
+              <div className="font-mono-tab text-[10.5px] uppercase font-bold text-[#fda4af] flex items-center gap-1.5">
+                <ShieldAlert className="w-3.5 h-3.5" /> Worst Seeds (Click to Replay)
+              </div>
+              {(winner.worstSeeds ?? []).length === 0 ? (
+                <div className="text-[12px] text-[#8e9cb2]">No worst seeds captured yet.</div>
+              ) : (
+                (winner.worstSeeds ?? []).map((ws) => (
+                  <Link
+                    key={`${ws.policy}-${ws.seed}`}
+                    to={`/play?seed=${ws.seed}&preset=${ws.corridorId}&weather=${ws.weather}&focus=${ws.policy}`}
+                    className="bg-[#090d13] border border-[rgba(180,194,214,0.16)] hover:border-[#f43f5e]/60 rounded-[6px] px-3 py-2 flex items-center justify-between gap-2 no-underline text-[#dbe6f5] transition-colors"
+                  >
+                    <div className="min-w-0">
+                      <div className="font-mono-tab text-[11.5px] font-bold flex items-center gap-1.5">
+                        <span className={ws.crashed ? 'text-[#fda4af]' : 'text-[#fcd34d]'}>
+                          {ws.crashed ? 'CRASH' : 'CLOSE'}
+                        </span>
+                        <span>Seed #{ws.seed}</span>
+                      </div>
+                      <div className="text-[11px] text-[#8e9cb2] truncate">
+                        {ws.corridorId} · {ws.weather} · TTC {ws.minTtc.toFixed(2)}s
+                        {ws.failureCause !== 'none' ? ` · ${ws.failureCause}` : ''}
+                      </div>
+                    </div>
+                    <ArrowRight className="w-3.5 h-3.5 text-[#7dd3fc] shrink-0" />
+                  </Link>
+                ))
+              )}
             </div>
           </div>
         )}

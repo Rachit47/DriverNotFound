@@ -1,8 +1,9 @@
 
-import type { BenchFrameArgs, BenchTelemetry } from './drawHelpers.ts';
+import { drawClampedText, getBenchLayout, type BenchFrameArgs, type BenchTelemetry } from './drawHelpers.ts';
 
 export function renderModule2Bench(args: BenchFrameArgs): BenchTelemetry {
   const { unitId, ctx, w, h, t, p, state, onParamChange, drawCarTop } = args;
+  const layout = getBenchLayout(w, h);
   let items: { k: string; v: string; c?: string }[] = [];
   const goalsHit: string[] = [];
   void onParamChange;
@@ -70,11 +71,13 @@ export function renderModule2Bench(args: BenchFrameArgs): BenchTelemetry {
         for (let i = 0; i < state.histBins.length; i++) state.histBins[i] *= 0.992;
 
         // Draw live bell-curve histogram
-        const bw = (w - 80) / state.histBins.length;
+        const padX = layout.pad + 10;
+        const chartW = Math.max(120, w - padX * 2);
+        const bw = chartW / state.histBins.length;
         for (let i = 0; i < state.histBins.length; i++) {
-          const bh = state.histBins[i] * 2.1;
+          const bh = state.histBins[i] * (layout.isTiny ? 1.6 : 2.1);
           ctx.fillStyle = 'rgba(52,211,153,0.45)';
-          ctx.fillRect(40 + i * bw + 1, h - 50 - bh, bw - 2, bh);
+          ctx.fillRect(padX + i * bw + 1, h - 46 - bh, Math.max(1, bw - 2), bh);
         }
         // Theoretical Gaussian overlay
         ctx.strokeStyle = '#38bdf8';
@@ -83,17 +86,17 @@ export function renderModule2Bench(args: BenchFrameArgs): BenchTelemetry {
         for (let i = 0; i <= 80; i++) {
           const xv = -6 + (i / 80) * 12;
           const pdf = Math.exp(-(xv * xv) / (2 * std * std));
-          const x = 40 + (i / 80) * (w - 80);
-          const y = h - 50 - pdf * 140;
+          const x = padX + (i / 80) * chartW;
+          const y = h - 46 - pdf * (layout.isTiny ? 105 : 140);
           if (i === 0) ctx.moveTo(x, y);
           else ctx.lineTo(x, y);
         }
         ctx.stroke();
         const lagGap = (100 / 3.6) * (lagMs / 1000);
         ctx.fillStyle = '#f59e0b';
-        ctx.font = '600 11px ui-monospace, monospace';
+        ctx.font = `600 ${Math.round(11 * layout.fontScale)}px ui-monospace, monospace`;
         ctx.textAlign = 'left';
-        ctx.fillText(`Ghost lag gap at 100 km/h: ${lagGap.toFixed(1)} m blind`, 40, 26);
+        drawClampedText(ctx, `Ghost lag gap @ 100 km/h: ${lagGap.toFixed(1)} m blind`, padX, 24, chartW);
 
         if (std >= 2.0) goalsHit.push('widen');
         if (lagMs >= 175) goalsHit.push('lag');
@@ -126,9 +129,9 @@ export function renderModule2Bench(args: BenchFrameArgs): BenchTelemetry {
           }
         }
         ctx.fillStyle = '#9fb0c7';
-        ctx.font = '600 10px ui-monospace, monospace';
+        ctx.font = `600 ${Math.round(10 * layout.fontScale)}px ui-monospace, monospace`;
         ctx.textAlign = 'left';
-        ctx.fillText('CLICK / TAP ANY CELL TO ADD UNKNOWN DEBRIS (BAYESIAN LOG-ODDS)', 24, 16);
+        drawClampedText(ctx, layout.isCompact ? 'TAP CELLS TO ADD DEBRIS (LOG-ODDS)' : 'CLICK / TAP ANY CELL TO ADD UNKNOWN DEBRIS (BAYESIAN LOG-ODDS)', 24, 16, w - 40);
 
         if (state.cellTouchedCount >= 3) goalsHit.push('paint');
         if ((p.hitStrength ?? 0.9) >= 1.3) goalsHit.push('conf');

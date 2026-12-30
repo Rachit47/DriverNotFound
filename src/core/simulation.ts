@@ -23,7 +23,11 @@ import {
 } from './roadSpline.ts';
 import { WEATHER_META } from './scenarios.ts';
 import { isPointOccludedByCircle } from './sensorsKalman.ts';
-import { computeIdmAccel } from './trafficIdmMobil.ts';
+import { PerceptionFusionTracker } from './perception/fusionTracker.ts';
+import { buildObservationV1 } from './perception/observationAdapter.ts';
+import { sampleSensorSuite } from './perception/sensors.ts';
+import { buildWorldModelSnapshot, type WorldModelSnapshot } from './perception/worldModel.ts';
+import { computeIdmAccel, evaluateMobil } from './trafficIdmMobil.ts';
 import type {
   ActorKind,
   ChaosKind,
@@ -126,11 +130,15 @@ export class HighwaySimulation {
   private lastBrakeTick: Record<string, number> = {};
   private wasSlipping: Record<string, boolean> = {};
   private tightTtcSeen: Record<string, boolean> = {};
+  private fusionTracker = new PerceptionFusionTracker();
+  private lastWorldModel: WorldModelSnapshot | undefined = undefined;
+  private perceptionRng: Mulberry32;
 
   constructor(config: SimConfig, policyFns?: Partial<Record<PolicyId, PolicyDecisionFn>>) {
     this.config = config;
     this.rng = new Mulberry32(config.seed);
     this.noiseRng = this.rng.fork(0x55aa1234);
+    this.perceptionRng = this.rng.fork(0x99bb4321);
     if (policyFns) this.policyFnMap = policyFns;
     const span = Math.max(800, config.durationMeters + 300);
     this.quadCenterX = span * 0.5;
@@ -145,6 +153,9 @@ export class HighwaySimulation {
   reset(): void {
     this.rng = new Mulberry32(this.config.seed);
     this.noiseRng = this.rng.fork(0x55aa1234);
+    this.perceptionRng = this.rng.fork(0x99bb4321);
+    this.fusionTracker.reset();
+    this.lastWorldModel = undefined;
     this.tick = 0;
     this.timeSec = 0;
     this.chaosEventsFired = 0;
@@ -212,6 +223,10 @@ export class HighwaySimulation {
       estVy: Math.sin(pose.yaw) * speedMs,
       occluded: false,
       color: sp.color,
+      politeness: kind === 'auto' ? this.rng.range(0.05, 0.25) : kind === 'bus' ? this.rng.range(0.55, 0.85) : this.rng.range(0.28, 0.65),
+      headwayT: kind === 'auto' ? this.rng.range(0.95, 1.25) : kind === 'bus' ? this.rng.range(1.6, 2.0) : this.rng.range(1.15, 1.65),
+      laneChangeCooldown: 120,
+      targetLane: lIdx,
     };
   }
 
@@ -395,25 +410,15 @@ export class HighwaySimulation {
 
   /** Extract deterministic 9-element normalized sensor vector for policies & XAI. */
   extractFeatures(ego: VehicleState): Float32Array {
-    const feats = new Float32Array(9);
     const halfW = getRoadHalfWidth(this.config.corridorId);
     const c = sampleRoad(this.config.corridorId, ego.s);
-    const headingErr = wrapAngle(ego.yaw - c.yaw);
-    // 0..4: 5 key forward ray distances (normalized 0=blocked, 1=clear)
-    feats[0] = ego.rayDists[1] ?? 1; // far left
-    feats[1] = ego.rayDists[3] ?? 1; // near left
-    feats[2] = ego.rayDists[4] ?? 1; // center
-    feats[3] = ego.rayDists[5] ?? 1; // near right
-    feats[4] = ego.rayDists[7] ?? 1; // far right
-    // 5: ego speed normalized
-    feats[5] = clamp(ego.v / 32, 0, 1.5);
-    // 6: lateral offset normalized (-1 left edge .. +1 right edge)
-    feats[6] = clamp(ego.d / Math.max(1, halfW), -1.5, 1.5);
-    // 7: heading error normalized
-    feats[7] = clamp(headingErr / 0.8, -1.5, 1.5);
-    // 8: friction ratio normalized
-    feats[8] = clamp(ego.mu, 0.2, 1.0);
-    return feats;
+    const worldModel = ego === this.egos[0] ? this.lastWorldModel : undefined;
+    return buildObservationV1({
+      ego,
+      roadYaw: c.yaw,
+      halfRoadWidth: halfW,
+      worldModel,
+    });
   }
 
   private updateSensors(ego: VehicleState): void {
@@ -474,15 +479,62 @@ export class HighwaySimulation {
         a.estX += alpha * (a.obsX - a.estX);
         a.estY += alpha * (a.obsY - a.estY);
       }
+
+      // Update modular multi-sensor perception pipeline & Kalman2D World Model
+      const pMode = this.config.perceptionMode ?? 'ground-truth';
+      const suite = sampleSensorSuite(
+        ego,
+        this.actors,
+        this.config.weather,
+        noiseStd,
+        dropout,
+        this.perceptionRng,
+        pMode
+      );
+      const fusedTracks = this.fusionTracker.step(suite, FIXED_DT);
+      this.lastWorldModel = buildWorldModelSnapshot(ego, this.actors, suite, fusedTracks);
     }
 
     ego.frontTtc = closestTtc;
     if (closestTtc < ego.minTtc) ego.minTtc = closestTtc;
   }
 
+  private findLaneNeighbors(
+    actor: TrafficActor,
+    laneCenterD: number
+  ): { frontGap: number; frontClosing: number; back: TrafficActor | null; backGap: number; backClosing: number } {
+    let frontGap = 999;
+    let frontClosing = 0;
+    let back: TrafficActor | null = null;
+    let backGap = 999;
+    let backClosing = 0;
+
+    for (const b of this.actors) {
+      if (b.id === actor.id || !b.solid || b.kind === 'wrong-way-scooter') continue;
+      if (Math.abs(b.d - laneCenterD) >= 1.9) continue;
+      if (b.s > actor.s) {
+        const g = b.s - actor.s - (actor.length + b.length) * 0.55;
+        if (g < frontGap) {
+          frontGap = g;
+          frontClosing = actor.v - b.v;
+        }
+      } else {
+        const g = actor.s - b.s - (actor.length + b.length) * 0.55;
+        if (g < backGap) {
+          backGap = g;
+          back = b;
+          backClosing = b.v - actor.v;
+        }
+      }
+    }
+    return { frontGap, frontClosing, back, backGap, backClosing };
+  }
+
   private stepActors(dt: number): void {
     const halfW = getRoadHalfWidth(this.config.corridorId);
     const lanes = getLaneCenters(this.config.corridorId);
+    const weatherSlow = WEATHER_META[this.config.weather].muFactor < 0.7 ? 0.84 : 1.0;
+
     for (const a of this.actors) {
       if (a.kind === 'truck-stalled' || a.kind === 'cone' || a.kind === 'puddle') continue;
 
@@ -495,48 +547,99 @@ export class HighwaySimulation {
         continue;
       }
 
+      const idmCfg = {
+        v0: Math.max(4.5, a.targetSpeed * weatherSlow),
+        s0: 3.0,
+        T: a.headwayT ?? 1.3,
+        a: 1.8,
+        b: 3.2,
+        delta: 4,
+      };
+
       // Auto-rickshaw sudden cut-in when ego approaches
       if (a.kind === 'auto' && !a.cutInTriggered && this.config.chaosRate > 0.15) {
         const nearestEgo = this.egos[0];
         if (nearestEgo && a.s - nearestEgo.s > 16 && a.s - nearestEgo.s < 40 && Math.abs(a.d - nearestEgo.d) > 2.2) {
           if (this.rng.chance(0.012 * this.config.chaosRate)) {
             a.cutInTriggered = true;
-            a.vd = nearestEgo.d > a.d ? 1.85 : -1.85;
+            const shiftDir = nearestEgo.d > a.d ? 1 : -1;
+            a.targetLane = clamp(a.lane + shiftDir, 0, lanes.length - 1);
+            a.vd = shiftDir * 1.85;
+            a.laneChangeReason = shiftDir < 0 ? 'Auto cut-in left' : 'Auto cut-in right';
           }
         }
       }
 
-      // Simple IDM car following on same lane
-      let leadGap = 999;
-      let closing = 0;
-      for (const b of this.actors) {
-        if (b.id === a.id || !b.solid || b.kind === 'wrong-way-scooter') continue;
-        if (b.s > a.s && Math.abs(b.d - a.d) < 1.9) {
-          const g = b.s - a.s - (a.length + b.length) * 0.55;
-          if (g < leadGap) {
-            leadGap = g;
-            closing = a.v - b.v;
+      const curLaneD = lanes[clamp(a.lane, 0, lanes.length - 1)];
+      const curN = this.findLaneNeighbors(a, curLaneD);
+      const accelCur = computeIdmAccel(a.v, curN.frontGap, curN.frontClosing, idmCfg);
+      a.v = clamp(a.v + accelCur * dt, 0, 26);
+      a.s += a.v * dt;
+
+      // Dwell cooldown for MOBIL hysteresis (prevents nervous lane-line flickering)
+      a.laneChangeCooldown = Math.max(0, (a.laneChangeCooldown ?? 0) - 1);
+
+      // Evaluate real MOBIL lane changing when settled inside a lane (Indian LHT rules)
+      if (Math.abs(a.vd) <= 0.01 && a.laneChangeCooldown === 0 && a.v > 4 && (a.kind === 'sedan' || a.kind === 'bus' || a.kind === 'scooter' || a.kind === 'auto')) {
+        const curOldBackCur = curN.back ? computeIdmAccel(curN.back.v, curN.backGap, curN.backClosing, idmCfg) : 0;
+        const curOldBackNew = curN.back ? computeIdmAccel(curN.back.v, curN.backGap + curN.frontGap + a.length, curN.back.v - (curN.frontGap < 120 ? Math.max(0, a.v - curN.frontClosing) : a.v), idmCfg) : 0;
+
+        let bestLane = -1;
+        let bestIncentive = 0.28;
+        let bestReason = '';
+
+        // Evaluate adjacent left (index - 1) and right (index + 1) lanes
+        for (const dir of [-1, 1]) {
+          const candLane = a.lane + dir;
+          if (candLane < 0 || candLane >= lanes.length) continue;
+          const candD = lanes[candLane];
+          const candN = this.findLaneNeighbors(a, candD);
+          // Strict physical overlap clearance gate before considering MOBIL
+          if (candN.frontGap < 6.5 || candN.backGap < 7.5) continue;
+
+          const aSelfNew = computeIdmAccel(a.v, candN.frontGap, candN.frontClosing, idmCfg);
+          const aNewBackCur = candN.back ? computeIdmAccel(candN.back.v, candN.backGap + candN.frontGap + a.length, 0, idmCfg) : 0;
+          const aNewBackNew = candN.back ? computeIdmAccel(candN.back.v, candN.backGap, candN.backClosing, idmCfg) : 0;
+
+          // Indian Left-Hand Traffic (LHT): mild keep-left bias when equally advantageous
+          const leftBias = dir < 0 ? 0.14 : -0.06;
+          const res = evaluateMobil(
+            accelCur,
+            aSelfNew,
+            aNewBackCur,
+            aNewBackNew,
+            curOldBackCur,
+            curOldBackNew,
+            a.politeness ?? 0.35,
+            0.28,
+            -4.0,
+            leftBias
+          );
+          if (res.shouldChange && res.incentive > bestIncentive) {
+            bestIncentive = res.incentive;
+            bestLane = candLane;
+            const selfGain = Math.max(0, aSelfNew - accelCur);
+            bestReason = `Switching ${dir < 0 ? 'left (LHT)' : 'right'}: +${selfGain.toFixed(1)} m/s² gain, rear gap ${candN.backGap > 90 ? 'clear' : `${candN.backGap.toFixed(0)}m safe`}`;
           }
         }
+
+        if (bestLane >= 0) {
+          const dir = bestLane > a.lane ? 1 : -1;
+          a.targetLane = bestLane;
+          a.vd = dir * (a.kind === 'bus' ? 1.15 : 1.55);
+          a.laneChangeCooldown = 210; // ~3.5s dwell hysteresis
+          a.laneChangeReason = bestReason;
+        }
       }
-      const accel = computeIdmAccel(a.v, leadGap, closing, {
-        v0: a.targetSpeed,
-        s0: 3.0,
-        T: 1.3,
-        a: 1.8,
-        b: 3.2,
-        delta: 4,
-      });
-      a.v = clamp(a.v + accel * dt, 0, 26);
-      a.s += a.v * dt;
 
       if (Math.abs(a.vd) > 0.01) {
         a.d = clamp(a.d + a.vd * dt, -halfW + 1.4, halfW - 1.4);
-        // Settle once near a lane center
-        const targetLane = lanes[clamp(a.lane + (a.vd > 0 ? 1 : -1), 0, lanes.length - 1)];
-        if (Math.abs(a.d - targetLane) < 0.2) {
+        const destIdx = clamp(a.targetLane ?? a.lane + (a.vd > 0 ? 1 : -1), 0, lanes.length - 1);
+        const targetLaneD = lanes[destIdx];
+        if (Math.abs(a.d - targetLaneD) < 0.2 || (a.vd > 0 && a.d >= targetLaneD) || (a.vd < 0 && a.d <= targetLaneD)) {
           a.vd = 0;
-          a.d = targetLane;
+          a.d = targetLaneD;
+          a.lane = destIdx;
         }
       }
 
@@ -840,6 +943,7 @@ export class HighwaySimulation {
       chaosEventsFired: this.chaosEventsFired,
       events: this.events.slice(-8),
       finished: this.isFinished,
+      worldModel: this.lastWorldModel,
     };
   }
 }

@@ -352,6 +352,26 @@ input[type='range'].dnf-dial::-moz-range-thumb {
   overflow-x: auto;
   overflow-y: hidden;
   padding: 0.25rem 0;
+  max-width: 100%;
+}
+@media (max-width: 480px) {
+  .katex-display {
+    font-size: 0.92em;
+  }
+}
+@media (pointer: coarse) {
+  input[type='range'].dnf-dial {
+    height: 36px;
+  }
+  input[type='range'].dnf-dial::-webkit-slider-thumb {
+    width: 22px;
+    height: 26px;
+    margin-top: -11px;
+  }
+  input[type='range'].dnf-dial::-moz-range-thumb {
+    width: 22px;
+    height: 26px;
+  }
 }
 
 /* Smooth accordion using grid-template-rows */
@@ -580,14 +600,14 @@ input[type='range'].dnf-dial::-moz-range-thumb {
   }
 }
 
-/* Proving Ground Cockpit Layout */
+/* Proving Ground Cockpit Layout — aligned identically with Tailwind lg: (1024px) */
 .dnf-cockpit-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 364px;
   min-height: 0;
   flex: 1;
 }
-@media (max-width: 960px) {
+@media (max-width: 1023px) {
   .dnf-cockpit-grid {
     grid-template-columns: 1fr;
   }
@@ -599,6 +619,12 @@ input[type='range'].dnf-dial::-moz-range-thumb {
 }
 .pt-safe {
   padding-top: env(safe-area-inset-top, 0px);
+}
+.pl-safe {
+  padding-left: max(10px, env(safe-area-inset-left, 0px));
+}
+.pr-safe {
+  padding-right: max(10px, env(safe-area-inset-right, 0px));
 }
 
 /* Canvas touch lock */

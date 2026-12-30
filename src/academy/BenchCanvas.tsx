@@ -211,10 +211,13 @@ export function BenchCanvas({ unit, params, onParamChange, onTelemetry }: Props)
     }
   };
 
+  const interactiveUnits = unit.id === '2.3' || unit.id === '2.4' || unit.id === '3.1' || unit.id === '3.5';
+
   return (
     <canvas
       ref={canvasRef}
-      className="w-full h-full block canvas-touch-lock cursor-crosshair"
+      style={{ touchAction: interactiveUnits ? 'none' : 'pan-y' }}
+      className={`w-full h-full block select-none ${interactiveUnits ? 'cursor-crosshair' : 'cursor-default'}`}
       onPointerDown={(e) => handlePointer(e, true)}
       onPointerMove={(e) => handlePointer(e, false)}
       onPointerUp={(e) => {

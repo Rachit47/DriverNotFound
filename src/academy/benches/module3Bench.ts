@@ -1,10 +1,11 @@
 import { Mulberry32 } from '../../core/prng.ts';
 import { Quadtree, bruteForceRadius } from '../../core/quadtree.ts';
 import { computeIdmAccel } from '../../core/trafficIdmMobil.ts';
-import type { BenchFrameArgs, BenchTelemetry } from './drawHelpers.ts';
+import { drawClampedText, getBenchLayout, type BenchFrameArgs, type BenchTelemetry } from './drawHelpers.ts';
 
 export function renderModule3Bench(args: BenchFrameArgs): BenchTelemetry {
   const { unitId, ctx, w, h, t, p, state, onParamChange, drawCarTop } = args;
+  const layout = getBenchLayout(w, h);
   let items: { k: string; v: string; c?: string }[] = [];
   const goalsHit: string[] = [];
   void onParamChange;
@@ -224,9 +225,9 @@ export function renderModule3Bench(args: BenchFrameArgs): BenchTelemetry {
           }
         }
         ctx.fillStyle = '#9fb0c7';
-        ctx.font = '600 10px ui-monospace, monospace';
+        ctx.font = `600 ${Math.round(10 * layout.fontScale)}px ui-monospace, monospace`;
         ctx.textAlign = 'left';
-        ctx.fillText('CLICK CELLS TO TOGGLE WALLS  ·  BLUE = EXPANDED  ·  CYAN = PATH', 20, 16);
+        drawClampedText(ctx, layout.isCompact ? 'TAP CELLS = WALLS · CYAN = PATH' : 'CLICK CELLS TO TOGGLE WALLS  ·  BLUE = EXPANDED  ·  CYAN = PATH', 20, 16, w - 34);
         if (state.walls.size >= 8) goalsHit.push('paint');
         if (algo === 2) goalsHit.push('compare');
         items = [
@@ -276,16 +277,20 @@ export function renderModule3Bench(args: BenchFrameArgs): BenchTelemetry {
           drawCarTop(w * 0.34, cy + 42, 0, 62, 24, '#64748b', 'BOX RIGHT');
         }
         ctx.fillStyle = boxIn && shield ? '#34d399' : boxIn ? '#f43f5e' : '#38bdf8';
-        ctx.font = '700 12px ui-monospace, monospace';
+        ctx.font = `700 ${Math.round(11.5 * layout.fontScale)}px ui-monospace, monospace`;
         ctx.textAlign = 'center';
-        ctx.fillText(
+        drawClampedText(
+          ctx,
           boxIn
             ? shield
-              ? 'SHIELD ACTIVE: HARD BRAKE IN LANE (ZERO CRASH)'
+              ? 'SHIELD ACTIVE: HARD BRAKE IN LANE'
               : 'WARNING: UNSHIELDED SWERVE COLLISION!'
-            : 'CLASSICAL STACK: 0.4ms PERC · 0.5ms PLAN · 0.2ms CTRL · 0.1ms SHIELD',
+            : layout.isCompact
+              ? 'STACK: 0.4 PERC · 0.5 PLAN · 0.2 CTRL · 0.1 SHIELD'
+              : 'CLASSICAL STACK: 0.4ms PERC · 0.5ms PLAN · 0.2ms CTRL · 0.1ms SHIELD',
           w * 0.5,
-          h * 0.84
+          h * 0.84,
+          w - layout.pad * 2
         );
         if (boxIn && shield) goalsHit.push('ambush');
         if (!shield) goalsHit.push('off');

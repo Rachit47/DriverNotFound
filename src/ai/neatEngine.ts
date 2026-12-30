@@ -346,3 +346,161 @@ export function crossoverGenomes(a: NeatGenome, b: NeatGenome, rng: Mulberry32, 
   }
   return child;
 }
+
+// ==================== Genuine Species-Based NEAT Reproduction ====================
+
+export interface SpeciesMemberSummary {
+  speciesId: number;
+  size: number;
+  bestFitness: number;
+  avgAdjustedFitness: number;
+  stagnantGens: number;
+}
+
+export interface NeatSpecies {
+  id: number;
+  representative: NeatGenome;
+  members: NeatGenome[];
+  bestFitness: number;
+  stagnantGens: number;
+  avgAdjustedFitness: number;
+}
+
+/**
+ * Speciation manager implementing:
+ * - Compatibility-distance assignment with gentle adaptive threshold targeting
+ * - Explicit fitness sharing (f'_i = f_i / |S|)
+ * - Per-species stagnation tracking (protects overall champion species)
+ * - Offspring quotas proportional to mean adjusted fitness
+ * - Species elitism for size >= 3 + intra-species crossover & DFS-guarded mutation
+ */
+export class NeatSpeciator {
+  species: NeatSpecies[] = [];
+  deltaThreshold: number;
+  private nextSpeciesId = 1;
+  private readonly targetSpecies: number;
+  private readonly maxStagnantGens: number;
+
+  constructor(deltaThreshold = 1.15, targetSpecies = 4, maxStagnantGens = 8) {
+    this.deltaThreshold = deltaThreshold;
+    this.targetSpecies = targetSpecies;
+    this.maxStagnantGens = maxStagnantGens;
+  }
+
+  speciate(population: NeatGenome[]): SpeciesMemberSummary[] {
+    for (const s of this.species) s.members = [];
+
+    for (const g of population) {
+      let placed = false;
+      for (const s of this.species) {
+        if (compatibilityDistance(g, s.representative) <= this.deltaThreshold) {
+          s.members.push(g);
+          placed = true;
+          break;
+        }
+      }
+      if (!placed) {
+        this.species.push({
+          id: this.nextSpeciesId++,
+          representative: cloneGenome(g),
+          members: [g],
+          bestFitness: g.fitness,
+          stagnantGens: 0,
+          avgAdjustedFitness: 0,
+        });
+      }
+    }
+
+    // Remove empty species and update fitness sharing & stagnation
+    this.species = this.species.filter((s) => s.members.length > 0);
+    for (const s of this.species) {
+      s.members.sort((a, b) => b.fitness - a.fitness);
+      const genBest = s.members[0].fitness;
+      if (genBest > s.bestFitness + 0.01) {
+        s.bestFitness = genBest;
+        s.stagnantGens = 0;
+      } else {
+        s.stagnantGens += 1;
+      }
+      s.representative = cloneGenome(s.members[0]);
+      // Shift fitness positive for proportional quota math without mutating raw genome.fitness
+      const size = s.members.length;
+      const adjustedSum = s.members.reduce((acc, m) => acc + Math.max(0.01, m.fitness + 150) / size, 0);
+      s.avgAdjustedFitness = adjustedSum / size;
+    }
+
+    // Gently adapt compatibility threshold to keep healthy species diversity
+    if (this.species.length < this.targetSpecies) {
+      this.deltaThreshold = Math.max(0.45, this.deltaThreshold - 0.08);
+    } else if (this.species.length > this.targetSpecies + 2) {
+      this.deltaThreshold = Math.min(3.2, this.deltaThreshold + 0.08);
+    }
+
+    return this.species.map((s) => ({
+      speciesId: s.id,
+      size: s.members.length,
+      bestFitness: Number(s.bestFitness.toFixed(2)),
+      avgAdjustedFitness: Number(s.avgAdjustedFitness.toFixed(2)),
+      stagnantGens: s.stagnantGens,
+    }));
+  }
+
+  reproduce(
+    population: NeatGenome[],
+    popSize: number,
+    gen: number,
+    rng: Mulberry32,
+    counter: InnovationCounter
+  ): NeatGenome[] {
+    const overallBest = [...population].sort((a, b) => b.fitness - a.fitness)[0];
+    // Retire stale species while strictly protecting the overall champion's species
+    const activeSpecies = this.species.filter(
+      (s) => s.stagnantGens < this.maxStagnantGens || s.members.some((m) => m.id === overallBest.id)
+    );
+    const pool = activeSpecies.length > 0 ? activeSpecies : this.species;
+    this.species = pool;
+
+    const totalAvgAdj = pool.reduce((acc, s) => acc + Math.max(0.01, s.avgAdjustedFitness * s.members.length), 0) || 1;
+    const nextPop: NeatGenome[] = [];
+
+    // Guaranteed global champion elite
+    nextPop.push(cloneGenome(overallBest));
+
+    for (const s of pool) {
+      const share = Math.max(0.01, s.avgAdjustedFitness * s.members.length) / totalAvgAdj;
+      const quota = Math.max(1, Math.round(share * popSize));
+      const parents = s.members.slice(0, Math.max(1, Math.ceil(s.members.length * 0.55)));
+
+      // Species elitism when size >= 3
+      if (s.members.length >= 3 && nextPop.length < popSize && s.members[0].id !== overallBest.id) {
+        nextPop.push(cloneGenome(s.members[0]));
+      }
+
+      for (let i = 0; i < quota && nextPop.length < popSize; i++) {
+        const p1 = rng.pick(parents);
+        const p2 = rng.pick(parents);
+        const child = crossoverGenomes(p1, p2, rng, `g-${gen}-${nextPop.length}`);
+        mutateWeights(child, rng, 0.82, 0.32);
+        if (rng.chance(0.28)) mutateAddConnection(child, rng, counter);
+        if (rng.chance(0.18)) mutateAddNode(child, rng, counter);
+        child.generation = gen;
+        nextPop.push(child);
+      }
+    }
+
+    // Fill any rounding deficit from overall top performers
+    const sorted = [...population].sort((a, b) => b.fitness - a.fitness);
+    while (nextPop.length < popSize) {
+      const p1 = sorted[rng.int(0, Math.min(sorted.length - 1, 3))];
+      const p2 = sorted[rng.int(0, Math.min(sorted.length - 1, 5))];
+      const child = crossoverGenomes(p1, p2, rng, `g-${gen}-${nextPop.length}`);
+      mutateWeights(child, rng, 0.82, 0.32);
+      if (rng.chance(0.25)) mutateAddConnection(child, rng, counter);
+      if (rng.chance(0.14)) mutateAddNode(child, rng, counter);
+      child.generation = gen;
+      nextPop.push(child);
+    }
+
+    return nextPop.slice(0, popSize);
+  }
+}
