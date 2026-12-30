@@ -196,17 +196,6 @@ npm run typecheck
 npm test
 npm run build
 ```
-
----
-
-## Project
-
-**Name:** DriverNotFound  
-**Guide:** Professor Easimov  
-**Test Vehicle:** Unit 404  
-**Repository:** [GitHub](https://github.com/Rachit47/DriverNotFound)  
-**Live Application:** [drivernotfound.vercel.app](https://drivernotfound.vercel.app)
-
 ---
 
 *DriverNotFound is a learning and simulation project. Its simulated driving results are for education and experimentation, not proof of real-world autonomous driving safety.*
