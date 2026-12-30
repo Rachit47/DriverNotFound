@@ -171,31 +171,4 @@ The application uses browser-based processing for its core learning and simulati
 
 ---
 
-## Run Locally
-
-### Requirements
-
-- Node.js
-- npm
-
-### Setup
-
-```bash
-git clone https://github.com/Rachit47/DriverNotFound.git
-cd DriverNotFound
-npm install
-npm run dev
-```
-
-Open the local address shown in your terminal to use the application.
-
-### Verify the Project
-
-```bash
-npm run typecheck
-npm test
-npm run build
-```
----
-
 *DriverNotFound is a learning and simulation project. Its simulated driving results are for education and experimentation, not proof of real-world autonomous driving safety.*
