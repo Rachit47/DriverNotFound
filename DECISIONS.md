@@ -1,34 +1,117 @@
-# DriverNotFound Architecture & Engineering Decisions
+# DriverNotFound: Design Decisions
 
-## Key Architectural Decisions
+This file records the core choices that shape DriverNotFound. It explains why they were made and what trade-offs they carry. It does not track every code change.
 
-1. **100% Browser-Native, Zero-Backend Execution**
-   - Every simulation step, Kalman filter, Quadtree query, `Float32Array` MLP training epoch, NEAT evolution rollout, and 100-seed zero-shot benchmark runs client-side with zero database, zero login wall, and zero paid APIs.
-   - Progress across all 35 Academy units, mission stars, AI Twins, and NEAT Champions persists locally in **IndexedDB** (`src/storage/localVault.ts`) with a copyable `DNF1:` **Progress Passport** string.
+## 1. Run the Core Experience in the Browser
 
-2. **Removed `pixi.js` in Favour of High-DPI 2D Canvas**
-   - `pixi.js` had zero active runtime imports in `src/`. Uninstalling it eliminated dead dependency bloat while high-DPI 2D `<canvas>` handles all 60 FPS curved-corridor visuals, sensor rays, occlusion shadows, and interactive benches cleanly on desktop and mobile.
+**Decision**
 
-3. **Chose KaTeX Over MathJax for Publication-Grade Math**
-   - `katex` renders crisp stacked fractions, upright subscripts, Greek letters, and piecewise systems synchronously at ~0 layout shift with full offline bundled fonts and a safe plain fallback (`src/components/MathTex.tsx`).
+The Academy, driving simulations, AI labs, and 100-Road Exam run directly in the user's browser. The core experience does not require a login, hosted database, or paid API.
 
-4. **Modularized `BenchCanvas.tsx` Into Per-Module Benches**
-   - Split the original 1,660-line monolith into `src/academy/benches/drawHelpers.ts`, `module1Bench.ts` … `module5Bench.ts`, and pure algorithm helpers in `realLabEngines.ts`. Every unit declares an explicit `benchFidelity` (`real-algorithm` | `simplified-model` | `illustration`) so learners always know whether a visual executes real math or a simplified teaching model.
+**Why**
 
-5. **Dynamic Traffic vs. Fixed Challenge Seeds (`Mulberry32`)**
-   - `Math.random()` stays strictly banned across `src/core/`, `src/ai/`, and `src/workers/`.
-   - Dynamic Traffic uses deterministic `nextDynamicSeed()` so every new run generates genuinely different traffic while remaining 100% replayable and shareable via `?seed=`. Endless Corridor mode continuously recycles traffic ahead and recenters the `Quadtree`.
+The project should be easy to access. A learner should be able to open it and start experimenting without creating an account or depending on a backend service.
 
-6. **Honest AI Paradigm Labelling**
-   - The built-in 4th driver slot (`src/ai/ppoPolicy.ts`) is honestly labelled **`Risk Heuristic`** / **`PPO-Style Heuristic (No ONNX Loaded)`** rather than claiming it was trained with PPO. It upgrades to an ONNX PPO Neural Policy when a trained model is placed at `public/models/ppo_policy.onnx`.
+**Trade-off**
 
-7. **Strict Two-Channel Colour Grammar & Warm Charcoal Workshop**
-   - **Channel 1 — Policy Identity:** Math Rules (`#38bdf8`), NEAT Brain (`#a78bfa`), AI Twin / Manual (`#f4f7fb`), Risk Heuristic (`#2dd4bf`).
-   - **Channel 2 — Threat Severity:** Safe > 2.4 s (`#34d399`), Caution 1.0–2.4 s (`#f59e0b`), Critical < 1.0 s (`#f43f5e`).
-   - Workshop editorial accents use Warm Charcoal (`#07090d` / `#121822`) and restrained Machined Copper (`#d98a4a`).
+Progress lives on the user's device rather than syncing automatically through a cloud account.
 
-8. **Real Sprint 4 Upgrades Inside Modules 4 & 5**
-   - Replaced simplified/hardcoded visuals in Units `4.2` (true bias-corrected Adam vs. Plain GD), `4.3` (live `Float32Mlp` 80/20 Train/Val overfitting), `4.7` (live 4-policy `HighwaySimulation` rollout & EMA inference profiler), and `5.1` (live perturbation saliency exposing a real curvature-only shortcut bot).
+## 2. Keep Lessons and Simulations Modular
 
-9. **0 KB Procedural Web Audio DSP**
-   - `src/audio/audioEngine.ts` synthesizes EV hum, tyre roll, wet splash, friction-circle scrub, stereo-panned TTC sonar, relay clicks, and chimes via Web Audio API.
+**Decision**
+
+Lessons, visual benches, pure simulation logic, and AI engines are kept in separate modules (`src/academy/`, `src/core/`, `src/ai/`, and `src/workers/`).
+
+**Why**
+
+DriverNotFound spans many subjects, from basic road physics to machine learning and safety. Separating them gives each part room to grow and keeps changes to one lesson or bench from breaking unrelated parts of the app.
+
+**Trade-off**
+
+A modular layout requires clear boundaries between parts. Shared logic should live in common helpers instead of being copied into every lesson.
+
+## 3. Make Simulations Repeatable
+
+**Decision**
+
+Simulations, AI training splits, and evolution runs use seeded `Mulberry32` pseudo-random generators instead of `Math.random()` across `src/core/`, `src/ai/`, and `src/workers/`. Any run can be replayed or shared using its seed.
+
+**Why**
+
+Learners need to compare approaches under the same road conditions. Repeatable runs also make it much easier to test changes and track down bugs.
+
+Traffic can still vary between runs — once the seed and settings are chosen, the run plays out identically.
+
+**Trade-off**
+
+Determinism requires ongoing discipline to keep unseeded randomness out of core, AI, and worker code, and a single repeatable seed is never a substitute for testing across many varied seeds.
+
+## 4. Be Clear About What the AI and Benches Actually Do
+
+**Decision**
+
+DriverNotFound describes each AI approach and interactive bench honestly. A real algorithm, a simplified teaching model, and a conceptual illustration are labelled distinctly via `benchFidelity` (`real-algorithm`, `simplified-model`, `illustration`).
+
+The same rule applies to the four driving approaches:
+
+- **Math Rules:** A driver that follows explicit rules, scoring, and safety calculations.
+- **NEAT Brain:** An acyclic neural network evolved over generations.
+- **AI Twin:** A `Float32Array` MLP trained to imitate driving examples (plus optional DAgger recovery examples).
+- **Risk Heuristic:** A hand-coded risk-based baseline. It must not be described as a trained PPO model unless an ONNX model is loaded at `public/models/ppo_policy.onnx`.
+
+**Why**
+
+Learners should be able to trust what they are seeing. A visual demo should never imply that it runs an algorithm it does not actually execute.
+
+**Trade-off**
+
+Some teaching benches deliberately use simplified models or illustrations to stay clear and approachable, so their limits must always be stated openly.
+
+## 5. Keep Learning Progress on the User's Device
+
+**Decision**
+
+Academy progress, mission results, AI Twins, and NEAT Champions are saved locally in IndexedDB. Learners can also export or import a copyable `DNF1:` Progress Passport string to move progress between browsers or devices.
+
+**Why**
+
+Learners can return to their work without creating an account, and the core app stays free of a hosted database.
+
+**Trade-off**
+
+Local storage can be lost if browser data is cleared or a device is replaced. Learners need to keep a copy of their Progress Passport when moving or backing up progress.
+
+## 6. Render Maths as Maths
+
+**Decision**
+
+KaTeX is used to render equations, fractions, symbols, and piecewise formulas across lessons, with its required assets bundled locally and a safe plain-text fallback.
+
+**Why**
+
+Maths is central to self-driving systems. Equations should be readable and crisp rather than plain-text strings, and bundling KaTeX locally avoids relying on an external service.
+
+**Trade-off**
+
+Good formatting alone does not teach a concept — every formula still needs plain-English explanation and worked examples.
+
+## 7. Separate Identity From Threat in Visual Colours
+
+**Decision**
+
+Visualizations keep two colour channels strictly distinct:
+
+- **Policy identity:** Math Rules (`#38bdf8`), NEAT Brain (`#a78bfa`), AI Twin / Manual (`#f4f7fb`), Risk Heuristic (`#2dd4bf`).
+- **Threat severity:** Safe > 2.4 s (`#34d399`), Caution 1.0–2.4 s (`#f59e0b`), Critical < 1.0 s (`#f43f5e`).
+
+**Why**
+
+When comparing four drivers at once, learners should never confuse which colour identifies a driver with which colour signals danger.
+
+**Trade-off**
+
+New UI elements and benches must stick to this palette instead of picking arbitrary accent colours for vehicles or warnings.
+
+---
+
+These decisions guide future changes. They can be revised when the project's needs change, provided the change has a clear reason and does not weaken the learning experience.
