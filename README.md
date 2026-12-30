@@ -1,62 +1,212 @@
-# DriverNotFound (`Driver Not Found`)
+# DriverNotFound
 
-> **Can you teach a car to understand the road?** A 100% browser-native, zero-backend **Interactive Self-Driving Academy, Multi-Paradigm Proving Ground & Safety Engineering Studio** guided by **Professor Easimov** and test vehicle **Unit 404**.
+### Can you teach a car to understand the road?
 
-Built in React, TypeScript, Vite, Tailwind CSS, Zustand, KaTeX, and Vitest — zero login wall, zero paid APIs, zero fabricated metrics.
+**DriverNotFound** is an interactive learning platform that helps people understand how self-driving cars work. It takes learners from basic ideas in physics and maths to the science behind sensors, vehicle control, robotics, and artificial intelligence.
 
-## Architecture
+At the heart of the experience are **Professor Easimov**, the guide, and **Unit 404**, a car learning how to drive.
+
+Learn the ideas, experiment with them, build AI drivers, and test their decisions in simulated road conditions.
+
+---
+
+## The Problem
+
+Self-driving technology brings together several fields, including physics, mathematics, robotics, computer science, and artificial intelligence.
+
+Learning how these fields work together can be difficult. Most learning resources focus on theory, while many driving simulations offer little help in understanding the science behind what happens on the road.
+
+This creates a gap between learning a concept and seeing how it works in practice.
+
+## The Solution
+
+DriverNotFound brings learning and experimentation together in one place.
+
+It gives learners a guided path through the ideas behind autonomous driving. Concepts are explained through simple examples, interactive experiments, visual demonstrations, and driving simulations.
+
+Learners can also build and compare different AI drivers, study their decisions, and understand why they succeed or fail.
+
+The aim is not just to show a car driving on its own. It is to help people understand the thinking and engineering behind it.
+
+---
+
+## What You Can Explore
+
+### 1. Interactive Learning Academy
+
+<sub>Learn the science behind self-driving cars, one concept at a time.</sub>
+
+The Academy contains five learning modules with 35 interactive units.
+
+Topics range from basic physics and vehicle movement to sensors, path planning, neural networks, AI training, and safety.
+
+Each unit combines explanations, worked examples, visual diagrams, interactive experiments, formulas, and knowledge checks.
+
+The learning path starts with simple ideas and builds towards advanced engineering concepts.
+
+### 2. Proving Ground
+
+<sub>Put autonomous drivers to the test.</sub>
+
+The Proving Ground is an interactive road simulation where learners can watch AI drivers, take control, and compare their driving behaviour.
+
+It includes a mission-based campaign, changing road conditions, different AI driving approaches, and tools to review driving decisions.
+
+When important events occur, learners can study what happened, why it happened, and what could have been done better.
+
+### 3. Clone Lab
+
+<sub>Teach an AI to learn from driving examples.</sub>
+
+The Clone Lab introduces behavioural cloning.
+
+Learners can explore how driving examples are used to train an AI model, see how its predictions improve, and test the trained model on the road.
+
+It also introduces DAgger, a method that uses additional examples to help improve an AI driver's behaviour.
+
+### 4. Evolution Lab
+
+<sub>Watch AI drivers improve through evolution.</sub>
+
+The Evolution Lab explores how groups of AI networks can improve over generations.
+
+Learners can watch different driving brains compete, see how new variations are created, and study how better-performing networks are selected.
+
+The lab makes ideas such as mutation, fitness, generations, and neural network structure easier to understand.
+
+### 5. 100-Road Exam
+
+<sub>Test driving ability across different road conditions.</sub>
+
+The exam runs AI drivers through a set of unseen road scenarios.
+
+It compares their results using driving safety and performance measures, helping learners understand the strengths and limits of each approach.
+
+Results are based on actual simulation runs rather than pre-filled scores.
+
+---
+
+## High-Level Design
+
+DriverNotFound runs in the browser. Its main parts work together to provide lessons, experiments, AI training, and driving simulations.
 
 ```mermaid
-flowchart LR
-  UI["React + Vite + Tailwind\n(Landing / M1–M5 / Play / Labs / Exam)"] --> Store["Zustand + IndexedDB Vault\n+ Copyable DNF1 Passport"]
-  UI --> Math["KaTeX Typesetting\n(MathTex + FormulaBreakdown)"]
-  UI --> Audio["0 KB Web Audio DSP Engine\n(EV Hum / Scrub / Stereo Sonar)"]
-  UI --> Benches["Modular Benches (src/academy/benches/)\nmodule1..5Bench + realLabEngines"]
-  UI --> Core["Pure-TS Core (src/core/)\nMulberry32 · Quadtree · Events · Sim"]
-  Core --> AI["Pure-TS AI (src/ai/)\nClassical · NEAT DAG · Float32 MLP · Saliency"]
-  AI --> W1["training.worker.ts\n(80/20 Split + Adam + DAgger)"]
-  AI --> W2["evolution.worker.ts\n(Speciated DAG NEAT + Gen-0)"]
-  AI --> W3["benchmark.worker.ts\n(100 Unseen Seeds + Min TTC CDF)"]
+flowchart TD
+    User["Learner"]
+    App["DriverNotFound Interface"]
+
+    User --> App
+
+    App --> Academy["Learning Academy"]
+    App --> Ground["Proving Ground"]
+    App --> Labs["AI Learning Labs"]
+    App --> Exam["100-Road Exam"]
+
+    Academy --> Lessons["Lessons, Diagrams and Experiments"]
+    Ground --> Simulation["Road Simulation"]
+    Labs --> Training["AI Training and Evolution"]
+    Exam --> Benchmark["Driving Tests and Results"]
+
+    Simulation --> AI["AI Driving Systems"]
+    Training --> AI
+    Benchmark --> AI
+
+    App --> Storage["Browser Storage"]
+    Storage --> Progress["Learning Progress and Saved Work"]
 ```
 
-## Inside DriverNotFound
+### How It Works
 
-- **Architectural Landing Page (`/`):** Interactive **Hyderabad ORR** 60 Hz strip with `Drop Cone`, `Monsoon`, and `X-Ray` toggles + live KaTeX $\text{TTC} = \frac{d}{\Delta v}$, interactive **Anatomy of Unit 404** 5-layer chassis schematic, **From Static Equation to Living Physics** interactive stopping-distance explorer, and returning-learner continuity bar.
-- **5-Module Interactive Academy (`/academy/module-1` … `module-5`):** **All 35 units** feature progressive 5-step deep lessons (Story & Intuition → Worked Examples → Live Lab Bench → Publication-Grade KaTeX Formula & Symbol Legend → Multi-Check with Feedback & Hints), animated SVG concept diagrams, honest `benchFidelity` badges, **Module Mastery** transition cards, searchable **Glossary & Progress Passport Drawer**, and downloadable **PNG Licence Certificate** (Unit 5.7).
-- **Proving Ground (`/play`):** 10-Mission Campaign (varied `550–1,100 m` Indian corridors), **Dynamic Traffic** vs. **Fixed Seed** toggle, **Endless Corridor** mode, guided first-time welcome card, causal **Crash / Off-Road / Mission Complete Debrief Overlay**, `0.25×` 5-second Ring-Buffer slow-motion rewind, positive Co-Pilot decision callouts, XAI inspector with live perturbation saliency, mobile touch driving pedals, shareable replay URLs, and CSV export.
-- **Clone Lab (`/clone`):** Collapsible 7-step guided workflow with **real deterministic 80/20 Train/Validation split** (mirroring strictly on training split), interactive flashcard radar viewer, `9 → N → 2` brain diagram, live embedded test track, and DAgger recovery loop.
-- **Evolution Lab (`/evolve`):** Guided plain-English walkthrough, live corridor/weather/seed controls, species count & fitness chart, annotated interactive DAG genome SVG with signal pulses, and live **Gen-0 vs. Evolved Champion** test track.
-- **100-Road Exam (`/exam`):** Zero fabricated scores — runs all four policies live across unseen deterministic seeds inside `benchmark.worker.ts` with labelled **Minimum TTC CDF**, failure breakdown chips, and dynamic winner takeaway.
+- **Learning interface:** Presents lessons, experiments, simulations, and results.
+- **Academy:** Connects theory with practical demonstrations.
+- **Simulation engine:** Creates road conditions, vehicle movement, and driving events.
+- **AI systems:** Provide different approaches to autonomous driving.
+- **AI learning labs:** Let learners train and test their own driving models.
+- **Browser storage:** Keeps learning progress and saved work on the user's device.
 
-## Honest AI Paradigm Table
+The application does not require a separate backend server or a user account to use its core features.
 
-| Driver Cast | Colour | What Actually Runs |
-| --- | --- | --- |
-| **Math Rules** | `#38bdf8` | Pure-TS multi-lane scorer + IDM car-following + Pure Pursuit + TTC shield (`src/ai/classicalController.ts`) |
-| **NEAT Brain** | `#a78bfa` | Acyclic neural DAG evolved via crossover, wire-splitting & DFS cycle guard (`src/ai/neatEngine.ts`) |
-| **AI Twin** | `#f4f7fb` | From-scratch `Float32Array` 2-layer MLP trained via exact Backprop + Adam + L2 + DAgger (`src/ai/behavioralCloning.ts`) |
-| **Risk Heuristic** | `#2dd4bf` | Hand-written risk-aware baseline (**no ONNX model loaded**). Drop a trained model at `public/models/ppo_policy.onnx` to upgrade (`src/ai/ppoPolicy.ts`) |
+---
 
-## Keyboard Shortcuts
+## Different Approaches to AI Driving
 
-- `Space` — Pause / resume live simulation
-- `WASD` / `Arrow Keys` — Manual steering & throttle/brake
-- `R` — Rewind 5 seconds in `0.25×` slow motion
-- `X` — Toggle XAI Inspector drawer
-- `E` — Switch Plain English / Engineer lens
-- `?` — Open Shortcuts & Controls Cheat Sheet
-- `Esc` — Close any open modal or drawer
+DriverNotFound lets learners compare four driving approaches.
 
-## Local Development & Verification
+| Driving Approach | What It Teaches |
+|---|---|
+| **Math Rules** | How carefully designed rules can guide a vehicle's decisions. |
+| **NEAT Brain** | How neural networks can improve through evolution. |
+| **AI Twin** | How an AI can learn driving behaviour from examples. |
+| **Risk-Aware Driver** | How safety rules and risk checks can guide driving decisions. |
+
+Each approach has a different way of making driving decisions. Comparing them helps learners understand that there is no single way to build an autonomous driving system.
+
+---
+
+## Key Design Principles
+
+DriverNotFound is built around a few core ideas:
+
+- **Learn by doing:** Concepts should be tested, not just read.
+- **Start simple:** No prior knowledge of robotics or AI is required.
+- **Build real understanding:** Explain what happens, why it happens, and what can be learned from it.
+- **Show the limits:** Make it clear when a result is an illustration or a real simulation outcome.
+- **Study failures:** Treat mistakes and unsafe decisions as useful learning moments.
+- **Keep learning connected:** Link lessons, experiments, and road tests so each part supports the next.
+
+---
+
+## Technology
+
+DriverNotFound is built with modern web technologies.
+
+- React and TypeScript
+- Vite
+- Tailwind CSS
+- Zustand
+- IndexedDB
+- KaTeX
+
+The application uses browser-based processing for its core learning and simulation features. It does not depend on paid AI APIs or a separate backend for its main experience.
+
+---
+
+## Run Locally
+
+### Requirements
+
+- Node.js
+- npm
+
+### Setup
 
 ```bash
+git clone https://github.com/Rachit47/DriverNotFound.git
+cd DriverNotFound
 npm install
 npm run dev
+```
+
+Open the local address shown in your terminal to use the application.
+
+### Verify the Project
+
+```bash
 npm run typecheck
 npm test
 npm run build
 ```
 
-## Deployment
+---
 
-Configured for Vercel via [vercel.json](vercel.json) with clean SPA rewrites and immutable cache headers for `/scenarios/` and `/models/`.
+## Project
+
+**Name:** DriverNotFound  
+**Guide:** Professor Easimov  
+**Test Vehicle:** Unit 404  
+**Repository:** [GitHub](https://github.com/Rachit47/DriverNotFound)  
+**Live Application:** [drivernotfound.vercel.app](https://drivernotfound.vercel.app)
+
+---
+
+*DriverNotFound is a learning and simulation project. Its simulated driving results are for education and experimentation, not proof of real-world autonomous driving safety.*
