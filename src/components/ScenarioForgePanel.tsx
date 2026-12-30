@@ -85,7 +85,7 @@ export function ScenarioForgePanel({ onLaunchScenario }: Props) {
   };
 
   return (
-    <div className="bg-[#0c1017] border-b border-[rgba(180,194,214,0.16)] p-3 sm:p-4 flex flex-col gap-3 max-h-[54vh] overflow-y-auto">
+    <div className="shrink-0 bg-[#0c1017] border-b border-[rgba(180,194,214,0.16)] p-3 sm:p-4 flex flex-col gap-3 max-h-[46vh] overflow-y-auto">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <div className="font-mono-tab text-[10.5px] uppercase text-[#d98a4a] font-bold">

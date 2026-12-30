@@ -763,7 +763,13 @@ export function ProvingGroundPage() {
   const showTouchPedals = manualMode && touchPadOn && !debriefEvent && !showWelcome;
 
   return (
-    <div className="min-h-screen lg:h-dvh flex flex-col bg-[#07090d] text-[#f2f4f8]">
+    <div
+      className={
+        tab === 'forge'
+          ? 'min-h-screen flex flex-col bg-[#07090d] text-[#f2f4f8]'
+          : 'min-h-screen lg:h-dvh flex flex-col bg-[#07090d] text-[#f2f4f8]'
+      }
+    >
       <TopBar subtitle={`Proving Ground · ${corridorMeta.name}`} />
 
       {/* Top Mode & Variety Controls Bar */}
@@ -985,7 +991,13 @@ export function ProvingGroundPage() {
       )}
 
       {/* Main Split Grid */}
-      <div className="dnf-cockpit-grid flex-1 min-h-0 relative overflow-hidden">
+      <div
+        className={
+          tab === 'forge'
+            ? 'dnf-cockpit-grid flex-1 min-h-[500px] relative'
+            : 'dnf-cockpit-grid flex-1 min-h-0 relative overflow-hidden'
+        }
+      >
         {/* Highway Stage */}
         <section
           className={
@@ -994,7 +1006,13 @@ export function ProvingGroundPage() {
               : 'flex flex-col min-h-0 relative bg-[#07090d]'
           }
         >
-          <div className="relative flex-1 min-h-[240px] sm:min-h-[360px]">
+          <div
+            className={
+              tab === 'forge'
+                ? 'relative flex-1 min-h-[420px]'
+                : 'relative flex-1 min-h-[260px] sm:min-h-[340px] lg:min-h-0'
+            }
+          >
             <HighwayCanvas
               snapshot={snapshot}
               focusPolicyId={focusPolicy}
@@ -1655,7 +1673,11 @@ export function ProvingGroundPage() {
               onClick={() => setDrawerOpen(false)}
               aria-hidden="true"
             />
-            <aside className="fixed lg:static inset-y-0 right-0 z-[80] w-[320px] sm:w-[364px] lg:w-auto max-w-[92vw] bg-[#0c1017] border-l border-[rgba(180,194,214,0.18)] flex flex-col min-h-0 overflow-hidden shadow-2xl lg:shadow-none">
+            <aside
+              className={`fixed lg:static inset-y-0 right-0 z-[80] w-[320px] sm:w-[364px] lg:w-auto max-w-[92vw] bg-[#0c1017] border-l border-[rgba(180,194,214,0.18)] flex flex-col min-h-0 overflow-hidden shadow-2xl lg:shadow-none ${
+                tab === 'forge' ? 'lg:max-h-[calc(100dvh-54px)] lg:sticky lg:top-[54px]' : ''
+              }`}
+            >
             <div className="flex items-center justify-between px-3.5 py-2.5 bg-[#090d13] border-b border-[rgba(180,194,214,0.14)]">
               <div className="font-mono-tab text-[11px] font-bold text-[#38bdf8] uppercase flex items-center gap-1.5">
                 XAI Inspector &amp; Missions

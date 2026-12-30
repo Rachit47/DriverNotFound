@@ -588,7 +588,7 @@ input[type='range'].dnf-dial::-moz-range-thumb {
   min-height: 0;
   overflow: hidden;
 }
-@media (max-width: 960px) {
+@media (max-width: 1023px) {
   .dnf-studio-shell {
     height: auto;
     min-height: 100dvh;
