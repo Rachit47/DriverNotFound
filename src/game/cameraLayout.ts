@@ -30,7 +30,7 @@ export function solveCameraLayout(input: CameraLayoutInput): CameraLayout {
   const corridorSpanMeters = halfW * 2 + 10;
   const widthBasedScale = (w * 0.86) / corridorSpanMeters;
   const heightBasedScale = h / 46;
-  const scale = clamp(Math.min(widthBasedScale, heightBasedScale * 1.35), 4.8, 14.5);
+  const scale = clamp(Math.min(widthBasedScale, heightBasedScale * 1.45), 4.8, 18.0);
 
   let egoScreenY = h < 420 ? h * 0.72 : w < 520 ? h * 0.70 : h * 0.74;
   if (input.showTouchPedals) {

@@ -156,6 +156,10 @@ export function ProvingGroundPage() {
   );
   const [stageExpanded, setStageExpanded] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(false);
+  const [touchPadOn, setTouchPadOn] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    return window.innerWidth < 1024 || window.matchMedia?.('(pointer: coarse)').matches === true;
+  });
   const [activePedals, setActivePedals] = useState({ left: false, right: false, gas: false, brake: false });
   const [showRays, setShowRays] = useState(true);
   const [showShadows, setShowShadows] = useState(true);
@@ -604,7 +608,13 @@ export function ProvingGroundPage() {
   // Conflict-free Keyboard Map
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if (
+        e.target instanceof HTMLInputElement ||
+        e.target instanceof HTMLTextAreaElement ||
+        e.target instanceof HTMLSelectElement
+      ) {
+        return;
+      }
       if (e.code === 'Space') {
         e.preventDefault();
         if (showWelcome) return;
@@ -618,12 +628,16 @@ export function ProvingGroundPage() {
       } else if (e.key === 'r' || e.key === 'R') {
         handleRewindSlowMo();
       } else if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') {
+        if (e.key === 'ArrowLeft') e.preventDefault();
         keysRef.current.left = true;
       } else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') {
+        if (e.key === 'ArrowRight') e.preventDefault();
         keysRef.current.right = true;
       } else if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') {
+        if (e.key === 'ArrowUp') e.preventDefault();
         keysRef.current.gas = true;
       } else if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') {
+        if (e.key === 'ArrowDown') e.preventDefault();
         keysRef.current.brake = true;
       }
     };
@@ -746,7 +760,7 @@ export function ProvingGroundPage() {
     setActivePedals((prev) => (prev[k] === val ? prev : { ...prev, [k]: val }));
   };
 
-  const showTouchPedals = manualMode && !debriefEvent && !showWelcome;
+  const showTouchPedals = manualMode && touchPadOn && !debriefEvent && !showWelcome;
 
   return (
     <div className="min-h-screen lg:h-dvh flex flex-col bg-[#07090d] text-[#f2f4f8]">
@@ -995,125 +1009,219 @@ export function ProvingGroundPage() {
               }}
             />
 
-            {/* Expand / Fullscreen Stage button */}
-            <button
-              type="button"
-              onClick={() => setStageExpanded((v) => !v)}
-              className="absolute top-2.5 right-2.5 z-20 inline-flex items-center justify-center w-[38px] h-[38px] sm:w-[34px] sm:h-[34px] rounded-[5px] bg-[#090d13]/88 border border-[rgba(180,194,214,0.3)] text-[#f2f4f8] cursor-pointer hover:border-[#d98a4a]"
-              aria-label={stageExpanded ? 'Exit fullscreen road' : 'Expand road fullscreen'}
-              title={stageExpanded ? 'Exit fullscreen' : 'Expand fullscreen'}
-            >
-              {stageExpanded ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
-            </button>
-
-            {/* Top-Left Compact Live Telemetry Overlay */}
-            {focusEgo && (
-              <div className="absolute top-2.5 left-2.5 right-14 flex items-start justify-between gap-2 pointer-events-none">
-                <div className="bg-[#090d13]/92 border border-[rgba(180,194,214,0.22)] rounded-[6px] px-2.5 sm:px-3 py-1 sm:py-1.5 pointer-events-auto flex items-center gap-2.5 sm:gap-3.5 flex-wrap">
-                  <div>
-                    <div className="font-mono-tab text-[9.5px] sm:text-[10px] text-[#8e9cb2] uppercase flex items-center">
-                      Speed <span className="hidden sm:inline-flex"><TermBadge termId="pure-pursuit" /></span>
+            {/* Unified non-overlapping Top HUD Overlay (Telemetry + Record + Status + Fullscreen + Toast) */}
+            <div className="absolute top-2.5 left-2.5 right-2.5 z-20 flex flex-col gap-2 pointer-events-none">
+              <div className="flex items-start justify-between gap-2 flex-wrap">
+                {focusEgo && (
+                  <div className="bg-[#090d13]/92 border border-[rgba(180,194,214,0.22)] rounded-[6px] px-2.5 sm:px-3 py-1 sm:py-1.5 pointer-events-auto flex items-center gap-2.5 sm:gap-3.5 flex-wrap">
+                    <div>
+                      <div className="font-mono-tab text-[9.5px] sm:text-[10px] text-[#8e9cb2] uppercase flex items-center">
+                        Speed <span className="hidden sm:inline-flex"><TermBadge termId="pure-pursuit" /></span>
+                      </div>
+                      <div className="font-mono-tab text-[13.5px] sm:text-[15px] font-bold text-[#f2f4f8]">
+                        {(focusEgo.v * 3.6).toFixed(0)} <span className="text-[10px] font-normal text-[#8e9cb2]">km/h</span>
+                      </div>
                     </div>
-                    <div className="font-mono-tab text-[13.5px] sm:text-[15px] font-bold text-[#f2f4f8]">
-                      {(focusEgo.v * 3.6).toFixed(0)} <span className="text-[10px] font-normal text-[#8e9cb2]">km/h</span>
+                    <div>
+                      <div className="font-mono-tab text-[9.5px] sm:text-[10px] text-[#8e9cb2] uppercase flex items-center">
+                        TTC <span className="hidden sm:inline-flex"><TermBadge termId="ttc" /></span>
+                      </div>
+                      <div
+                        className="font-mono-tab text-[13.5px] sm:text-[15px] font-bold"
+                        style={{ color: ttcColor(focusEgo.frontTtc) }}
+                        title="Time-to-Collision: higher is safer"
+                      >
+                        {focusEgo.frontTtc > 30 ? '∞' : `${focusEgo.frontTtc.toFixed(2)}s`}
+                      </div>
                     </div>
-                  </div>
-                  <div>
-                    <div className="font-mono-tab text-[9.5px] sm:text-[10px] text-[#8e9cb2] uppercase flex items-center">
-                      TTC <span className="hidden sm:inline-flex"><TermBadge termId="ttc" /></span>
+                    <div className="hidden sm:block">
+                      <div className="font-mono-tab text-[10px] text-[#8e9cb2] uppercase flex items-center">
+                        Jerk <TermBadge termId="jerk" />
+                      </div>
+                      <div
+                        className="font-mono-tab text-[14.5px] font-bold text-[#f2f4f8]"
+                        title="Smoothness in m/s³: lower is smoother"
+                      >
+                        {Math.abs(focusEgo.jerk).toFixed(1)} <span className="text-[10px] text-[#8e9cb2] font-normal">m/s³</span>
+                      </div>
                     </div>
-                    <div
-                      className="font-mono-tab text-[13.5px] sm:text-[15px] font-bold"
-                      style={{ color: ttcColor(focusEgo.frontTtc) }}
-                      title="Time-to-Collision: higher is safer"
-                    >
-                      {focusEgo.frontTtc > 30 ? '∞' : `${focusEgo.frontTtc.toFixed(2)}s`}
+                    <div>
+                      <div className="font-mono-tab text-[9.5px] sm:text-[10px] text-[#8e9cb2] uppercase flex items-center">
+                        μ <span className="hidden sm:inline-flex"><TermBadge termId="friction-circle" /></span>
+                      </div>
+                      <div
+                        className="font-mono-tab text-[13.5px] sm:text-[14.5px] font-bold"
+                        style={{ color: focusEgo.slipping ? '#f43f5e' : '#34d399' }}
+                        title="Surface friction: higher gives stronger grip"
+                      >
+                        {focusEgo.mu.toFixed(2)}
+                      </div>
                     </div>
-                  </div>
-                  <div className="hidden sm:block">
-                    <div className="font-mono-tab text-[10px] text-[#8e9cb2] uppercase flex items-center">
-                      Jerk <TermBadge termId="jerk" />
+                    <div className="hidden md:block">
+                      <div className="font-mono-tab text-[10px] text-[#8e9cb2] uppercase">
+                        {snapshot?.endless ? 'Distance' : 'Progress'}
+                      </div>
+                      <div className="font-mono-tab text-[14px] font-bold text-[#d98a4a]">
+                        {Math.round(focusEgo.s)} m{snapshot?.endless ? ' ∞' : ` / ${snapshot?.durationMeters ?? 550} m`}
+                      </div>
                     </div>
-                    <div
-                      className="font-mono-tab text-[14.5px] font-bold text-[#f2f4f8]"
-                      title="Smoothness in m/s³: lower is smoother"
-                    >
-                      {Math.abs(focusEgo.jerk).toFixed(1)} <span className="text-[10px] text-[#8e9cb2] font-normal">m/s³</span>
-                    </div>
-                  </div>
-                  <div>
-                    <div className="font-mono-tab text-[9.5px] sm:text-[10px] text-[#8e9cb2] uppercase flex items-center">
-                      μ <span className="hidden sm:inline-flex"><TermBadge termId="friction-circle" /></span>
-                    </div>
-                    <div
-                      className="font-mono-tab text-[13.5px] sm:text-[14.5px] font-bold"
-                      style={{ color: focusEgo.slipping ? '#f43f5e' : '#34d399' }}
-                      title="Surface friction: higher gives stronger grip"
-                    >
-                      {focusEgo.mu.toFixed(2)}
-                    </div>
-                  </div>
-                  <div className="hidden md:block">
-                    <div className="font-mono-tab text-[10px] text-[#8e9cb2] uppercase">
-                      {snapshot?.endless ? 'Distance' : 'Progress'}
-                    </div>
-                    <div className="font-mono-tab text-[14px] font-bold text-[#d98a4a]">
-                      {Math.round(focusEgo.s)} m{snapshot?.endless ? ' ∞' : ` / ${snapshot?.durationMeters ?? 550} m`}
-                    </div>
-                  </div>
-                </div>
-
-                {statusMsg && !debriefEvent && !showWelcome && (
-                  <div className="hidden md:block bg-[#090d13]/92 border border-[#34d399]/45 text-[#a7f3d0] font-mono-tab text-[11px] px-2.5 py-1.5 rounded-[5px] max-w-[260px]">
-                    {statusMsg}
                   </div>
                 )}
-              </div>
-            )}
 
-            {/* Non-blocking inline Co-Pilot callout */}
-            {inlineToast && !debriefEvent && !showWelcome && (
-              <div
-                className="anim-enter absolute top-[62px] sm:top-[72px] left-2.5 right-2.5 sm:right-auto sm:max-w-[340px] bg-[#090d13]/94 border rounded-[7px] px-3 py-2 flex items-start gap-2.5 shadow-lg"
-                style={{
-                  borderColor:
-                    inlineToast.severity === 'warning'
-                      ? 'rgba(245, 158, 11, 0.55)'
-                      : inlineToast.severity === 'success'
-                        ? 'rgba(52, 211, 153, 0.52)'
-                        : 'rgba(56, 189, 248, 0.45)',
-                }}
-              >
-                <span
-                  className="font-mono-tab text-[10px] font-bold uppercase px-1.5 py-0.5 rounded-[3px] shrink-0"
+                <div className="flex items-center gap-1.5 ml-auto pointer-events-auto flex-wrap justify-end">
+                  {/* Real Manual Drive Recorder Pill (10 Hz human demonstrations → IndexedDB) */}
+                  {manualMode && !debriefEvent && !showWelcome && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setTouchPadOn((v) => !v)}
+                        className={`inline-flex items-center gap-1 px-2.5 py-1 min-h-[36px] sm:min-h-[34px] rounded-[5px] border font-mono-tab text-[10.5px] cursor-pointer ${
+                          touchPadOn
+                            ? 'bg-[#d98a4a]/20 border-[#d98a4a]/55 text-[#f5b982]'
+                            : 'bg-[#090d13]/90 border-[rgba(180,194,214,0.26)] text-[#b6c2d4]'
+                        }`}
+                        title="Toggle on-screen touch pedals"
+                        aria-label="Toggle on-screen touch pedals"
+                      >
+                        <Gamepad2 className="w-3.5 h-3.5" />
+                        <span className="hidden sm:inline">Pad</span>
+                      </button>
+
+                      <div className="flex items-center gap-1.5 bg-[#090d13]/92 border border-[rgba(180,194,214,0.28)] rounded-full px-2.5 py-0.5 shadow-lg">
+                        {recState === 'idle' ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              recFramesRef.current = [];
+                              setRecFrameCount(0);
+                              setRecState('recording');
+                              setStatusMsg('Recording manual drive (10 Hz)…');
+                            }}
+                            className="inline-flex items-center gap-1.5 bg-transparent border-0 text-[#fda4af] font-mono-tab text-[11px] font-bold cursor-pointer min-h-[30px]"
+                            title="Record your manual drive to train Clone Lab"
+                          >
+                            <span className="w-2.5 h-2.5 rounded-full bg-[#f43f5e]" /> Record
+                          </button>
+                        ) : (
+                          <>
+                            <span className="font-mono-tab text-[10.5px] text-[#f2f4f8] flex items-center gap-1.5 pr-1">
+                              <span className={`w-2 h-2 rounded-full ${recState === 'recording' ? 'bg-[#f43f5e] animate-pulse' : 'bg-[#f59e0b]'}`} />
+                              {recFrameCount}f
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setRecState((s) => (s === 'recording' ? 'paused' : 'recording'))}
+                              className="px-2 py-0.5 rounded-[4px] bg-[#171f2c] border border-[rgba(180,194,214,0.24)] text-[#f2f4f8] font-mono-tab text-[10px] cursor-pointer min-h-[28px]"
+                              aria-label={recState === 'recording' ? 'Pause recording' : 'Resume recording'}
+                            >
+                              {recState === 'recording' ? '❚❚' : '▶'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const frames = recFramesRef.current;
+                                if (frames.length >= 3) {
+                                  addRecordedSession({
+                                    id: `rec-${Date.now()}`,
+                                    label: `${corridorMeta.city} · ${frames.length}f`,
+                                    corridorId: corridorMeta.id,
+                                    weather: snapshot?.weather ?? 'dry',
+                                    seed: activeSeed,
+                                    createdAt: new Date().toISOString(),
+                                    frames: [...frames],
+                                  });
+                                  setStatusMsg(`Saved ${frames.length} human frames to Clone Lab!`);
+                                } else {
+                                  setStatusMsg('Drive a little further (≥3 moving frames) before saving.');
+                                }
+                                recFramesRef.current = [];
+                                setRecFrameCount(0);
+                                setRecState('idle');
+                              }}
+                              className="px-2 py-0.5 rounded-[4px] bg-[#34d399]/20 border border-[#34d399]/55 text-[#6ee7b7] font-mono-tab text-[10px] font-bold cursor-pointer min-h-[28px]"
+                              aria-label="Stop and save recorded session"
+                            >
+                              ■ Save
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </>
+                  )}
+
+                  {statusMsg && !debriefEvent && !showWelcome && (
+                    <div className="hidden xl:block bg-[#090d13]/92 border border-[#34d399]/45 text-[#a7f3d0] font-mono-tab text-[11px] px-2.5 py-1.5 rounded-[5px] max-w-[260px] truncate">
+                      {statusMsg}
+                    </div>
+                  )}
+
+                  {/* Expand / Fullscreen Stage button */}
+                  <button
+                    type="button"
+                    onClick={() => setStageExpanded((v) => !v)}
+                    className="inline-flex items-center justify-center w-[38px] h-[38px] sm:w-[34px] sm:h-[34px] rounded-[5px] bg-[#090d13]/88 border border-[rgba(180,194,214,0.3)] text-[#f2f4f8] cursor-pointer hover:border-[#d98a4a]"
+                    aria-label={stageExpanded ? 'Exit fullscreen road' : 'Expand road fullscreen'}
+                    title={stageExpanded ? 'Exit fullscreen' : 'Expand fullscreen'}
+                  >
+                    {stageExpanded ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+
+              {/* Non-blocking inline Co-Pilot callout (flows below HUD — zero overlap!) */}
+              {inlineToast && !debriefEvent && !showWelcome && (
+                <div
+                  className="anim-enter self-start max-w-full sm:max-w-[340px] bg-[#090d13]/94 border rounded-[7px] px-3 py-2 flex items-start gap-2.5 shadow-lg pointer-events-auto"
                   style={{
-                    color:
+                    borderColor:
                       inlineToast.severity === 'warning'
-                        ? '#fcd34d'
+                        ? 'rgba(245, 158, 11, 0.55)'
                         : inlineToast.severity === 'success'
-                          ? '#6ee7b7'
-                          : '#7dd3fc',
-                    background:
-                      inlineToast.severity === 'warning'
-                        ? 'rgba(245, 158, 11, 0.14)'
-                        : inlineToast.severity === 'success'
-                          ? 'rgba(52, 211, 153, 0.14)'
-                          : 'rgba(56, 189, 248, 0.14)',
+                          ? 'rgba(52, 211, 153, 0.52)'
+                          : 'rgba(56, 189, 248, 0.45)',
                   }}
                 >
-                  {inlineToast.keyMetricValue}
-                </span>
-                <div className="min-w-0">
-                  <div className="text-[12.5px] font-semibold text-[#f2f4f8]">
-                    {inlineToast.title}
-                  </div>
-                  <div className="text-[12px] text-[#dbe6f5] leading-snug">
-                    {inlineToast.whatHappened}
-                  </div>
-                  <div className="text-[11.5px] text-[#8e9cb2] leading-snug mt-0.5">
-                    {inlineToast.whatVehicleDid}
+                  <span
+                    className="font-mono-tab text-[10px] font-bold uppercase px-1.5 py-0.5 rounded-[3px] shrink-0"
+                    style={{
+                      color:
+                        inlineToast.severity === 'warning'
+                          ? '#fcd34d'
+                          : inlineToast.severity === 'success'
+                            ? '#6ee7b7'
+                            : '#7dd3fc',
+                      background:
+                        inlineToast.severity === 'warning'
+                          ? 'rgba(245, 158, 11, 0.14)'
+                          : inlineToast.severity === 'success'
+                            ? 'rgba(52, 211, 153, 0.14)'
+                            : 'rgba(56, 189, 248, 0.14)',
+                    }}
+                  >
+                    {inlineToast.keyMetricValue}
+                  </span>
+                  <div className="min-w-0">
+                    <div className="text-[12.5px] font-semibold text-[#f2f4f8]">
+                      {inlineToast.title}
+                    </div>
+                    <div className="text-[12px] text-[#dbe6f5] leading-snug">
+                      {inlineToast.whatHappened}
+                    </div>
+                    <div className="text-[11.5px] text-[#8e9cb2] leading-snug mt-0.5">
+                      {inlineToast.whatVehicleDid}
+                    </div>
                   </div>
                 </div>
+              )}
+            </div>
+
+            {/* Subtle desktop keyboard controls legend when touch pedals are hidden */}
+            {manualMode && !showTouchPedals && !debriefEvent && !showWelcome && (
+              <div className="hidden sm:flex absolute bottom-3 left-3 z-10 items-center gap-2 bg-[#090d13]/82 border border-[rgba(180,194,214,0.18)] rounded-[5px] px-2.5 py-1 font-mono-tab text-[10.5px] text-[#b6c2d4] pointer-events-none">
+                <span><strong className="text-[#f2f4f8]">W/↑</strong> Gas</span>
+                <span><strong className="text-[#f2f4f8]">S/↓</strong> Brake</span>
+                <span><strong className="text-[#f2f4f8]">A/D · ←/→</strong> Steer</span>
+                <span><strong className="text-[#f2f4f8]">Space</strong> Pause</span>
               </div>
             )}
 
@@ -1407,68 +1515,7 @@ export function ProvingGroundPage() {
               </div>
             )}
 
-            {/* Real Manual Drive Recorder Pill (10 Hz human demonstrations → IndexedDB) */}
-            {manualMode && !debriefEvent && !showWelcome && (
-              <div className="absolute top-[62px] sm:top-2.5 right-14 z-20 flex items-center gap-1.5 bg-[#090d13]/92 border border-[rgba(180,194,214,0.28)] rounded-full px-2.5 py-1 shadow-lg">
-                {recState === 'idle' ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      recFramesRef.current = [];
-                      setRecFrameCount(0);
-                      setRecState('recording');
-                      setStatusMsg('Recording manual drive (10 Hz)…');
-                    }}
-                    className="inline-flex items-center gap-1.5 bg-transparent border-0 text-[#fda4af] font-mono-tab text-[11px] font-bold cursor-pointer min-h-[30px]"
-                    title="Record your manual drive to train Clone Lab"
-                  >
-                    <span className="w-2.5 h-2.5 rounded-full bg-[#f43f5e]" /> Record
-                  </button>
-                ) : (
-                  <>
-                    <span className="font-mono-tab text-[10.5px] text-[#f2f4f8] flex items-center gap-1.5 pr-1">
-                      <span className={`w-2 h-2 rounded-full ${recState === 'recording' ? 'bg-[#f43f5e] animate-pulse' : 'bg-[#f59e0b]'}`} />
-                      {recFrameCount}f
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setRecState((s) => (s === 'recording' ? 'paused' : 'recording'))}
-                      className="px-2 py-0.5 rounded-[4px] bg-[#171f2c] border border-[rgba(180,194,214,0.24)] text-[#f2f4f8] font-mono-tab text-[10px] cursor-pointer min-h-[28px]"
-                      aria-label={recState === 'recording' ? 'Pause recording' : 'Resume recording'}
-                    >
-                      {recState === 'recording' ? '❚❚' : '▶'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const frames = recFramesRef.current;
-                        if (frames.length >= 3) {
-                          addRecordedSession({
-                            id: `rec-${Date.now()}`,
-                            label: `${corridorMeta.city} · ${frames.length}f`,
-                            corridorId: corridorMeta.id,
-                            weather: snapshot?.weather ?? 'dry',
-                            seed: activeSeed,
-                            createdAt: new Date().toISOString(),
-                            frames: [...frames],
-                          });
-                          setStatusMsg(`Saved ${frames.length} human frames to Clone Lab!`);
-                        } else {
-                          setStatusMsg('Drive a little further (≥3 moving frames) before saving.');
-                        }
-                        recFramesRef.current = [];
-                        setRecFrameCount(0);
-                        setRecState('idle');
-                      }}
-                      className="px-2 py-0.5 rounded-[4px] bg-[#34d399]/20 border border-[#34d399]/55 text-[#6ee7b7] font-mono-tab text-[10px] font-bold cursor-pointer min-h-[28px]"
-                      aria-label="Stop and save recorded session"
-                    >
-                      ■ Save
-                    </button>
-                  </>
-                )}
-              </div>
-            )}
+            {/* (Recorder pill moved cleanly into the unified top HUD flex bar above) */}
 
             {/* True Multi-Touch Ergonomic Driving Pedals (Portrait + Landscape safe-area) */}
             {showTouchPedals && (
