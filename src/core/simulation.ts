@@ -161,9 +161,24 @@ export class HighwaySimulation {
     this.chaosEventsFired = 0;
     this.actorSeq = 0;
     const laneCount = CORRIDORS[this.config.corridorId].lanes;
-    this.egos = this.config.activePolicies.map((p, idx) =>
-      makeVehicle(p, this.config.corridorId, Math.min(laneCount - 1, Math.floor(laneCount / 2) - (idx % 2 === 0 ? 0 : 1)))
-    );
+    const baseLane = Math.min(laneCount - 1, Math.floor(laneCount / 2));
+    this.egos = this.config.activePolicies.map((p, idx) => {
+      if (this.config.activePolicies.length === 1) {
+        return makeVehicle(p, this.config.corridorId, baseLane);
+      }
+      const laneIdx = Math.min(laneCount - 1, idx % laneCount);
+      const v = makeVehicle(p, this.config.corridorId, laneIdx);
+      const row = Math.floor(idx / laneCount);
+      const staggerM = this.config.raceMode === 'shared' ? idx * 14 : row * 9;
+      if (staggerM > 0) {
+        v.s += staggerM;
+        const pose = frenetToWorld(this.config.corridorId, v.s, v.d);
+        v.x = pose.x;
+        v.y = pose.y;
+        v.yaw = pose.yaw;
+      }
+      return v;
+    });
     this.actors = [];
     this.events = [];
     this.eventSeq = 0;
@@ -195,6 +210,7 @@ export class HighwaySimulation {
       'wrong-way-scooter': { w: 0.9, l: 2.0, h: 1.35, occ: false, solid: true, color: '#f43f5e' },
       cone: { w: 0.75, l: 0.75, h: 0.9, occ: false, solid: true, color: '#f59e0b' },
       puddle: { w: 3.4, l: 12.0, h: 0.02, occ: false, solid: false, color: '#38bdf8', mu: 0.38 },
+      cow: { w: 1.5, l: 2.6, h: 1.45, occ: false, solid: true, color: '#f3ece0' },
     };
     const sp = spec[kind];
     return {
@@ -287,10 +303,12 @@ export class HighwaySimulation {
 
   private spawnInitialTraffic(): void {
     const corridor = CORRIDORS[this.config.corridorId];
+    const maxEgoS = this.egos.reduce((m, e) => Math.max(m, e.s), 10);
+    const startClearS = Math.max(56, maxEgoS + 38);
     const span = this.config.endless ? Math.max(420, this.config.durationMeters) : this.config.durationMeters;
-    const spacing = Math.max(22, (span - 70) / Math.max(4, this.config.trafficCount));
+    const spacing = Math.max(22, (span - startClearS) / Math.max(4, this.config.trafficCount));
     for (let i = 0; i < this.config.trafficCount; i++) {
-      const s = 56 + i * spacing + this.rng.range(-8, 12);
+      const s = startClearS + i * spacing + this.rng.range(-6, 12);
       const lane = this.rng.int(0, corridor.lanes - 1);
       const picked = this.pickCityActor();
       this.actors.push(this.spawnActor(picked.kind, s, lane, picked.speed));
@@ -379,6 +397,7 @@ export class HighwaySimulation {
           'wrong-way-scooter': { w: 0.9, l: 2.0, h: 1.35, occ: false, solid: true, color: '#f43f5e' },
           cone: { w: 0.75, l: 0.75, h: 0.9, occ: false, solid: true, color: '#f59e0b' },
           puddle: { w: 3.4, l: 12.0, h: 0.02, occ: false, solid: false, color: '#38bdf8', mu: 0.38 },
+          cow: { w: 1.5, l: 2.6, h: 1.45, occ: false, solid: true, color: '#f3ece0' },
         };
         const sp = specW[picked.kind];
         a.kind = picked.kind;
@@ -527,6 +546,18 @@ export class HighwaySimulation {
         }
       }
     }
+    if (this.config.raceMode === 'shared') {
+      for (const e of this.egos) {
+        if (e.crashed || Math.abs(e.d - laneCenterD) >= 1.9) continue;
+        if (e.s > actor.s) {
+          const g = e.s - actor.s - (actor.length + e.length) * 0.55;
+          if (g < frontGap) {
+            frontGap = g;
+            frontClosing = actor.v - e.v;
+          }
+        }
+      }
+    }
     return { frontGap, frontClosing, back, backGap, backClosing };
   }
 
@@ -536,7 +567,7 @@ export class HighwaySimulation {
     const weatherSlow = WEATHER_META[this.config.weather].muFactor < 0.7 ? 0.84 : 1.0;
 
     for (const a of this.actors) {
-      if (a.kind === 'truck-stalled' || a.kind === 'cone' || a.kind === 'puddle') continue;
+      if (a.kind === 'truck-stalled' || a.kind === 'cone' || a.kind === 'puddle' || a.kind === 'cow') continue;
 
       if (a.kind === 'wrong-way-scooter') {
         a.s += a.v * dt;
@@ -558,7 +589,9 @@ export class HighwaySimulation {
 
       // Auto-rickshaw sudden cut-in when ego approaches
       if (a.kind === 'auto' && !a.cutInTriggered && this.config.chaosRate > 0.15) {
-        const nearestEgo = this.egos[0];
+        const nearestEgo = this.config.raceMode === 'shared'
+          ? this.egos.find((e) => !e.crashed && a.s - e.s > 16 && a.s - e.s < 40 && Math.abs(a.d - e.d) > 2.2)
+          : this.egos[0];
         if (nearestEgo && a.s - nearestEgo.s > 16 && a.s - nearestEgo.s < 40 && Math.abs(a.d - nearestEgo.d) > 2.2) {
           if (this.rng.chance(0.012 * this.config.chaosRate)) {
             a.cutInTriggered = true;
@@ -777,6 +810,56 @@ export class HighwaySimulation {
                 frontGapM: gap,
               })
             );
+            break;
+          }
+        }
+      }
+
+      // §16 Shared road mode: solid ego-to-ego collisions (never active in Ghost compare / Exam)
+      if (!ego.crashed && this.config.raceMode === 'shared') {
+        for (const other of this.egos) {
+          if (other.id === ego.id || other.crashed) continue;
+          const dx = ego.x - other.x;
+          const dy = ego.y - other.y;
+          const cos = Math.cos(-ego.yaw);
+          const sin = Math.sin(-ego.yaw);
+          const lx = Math.abs(dx * cos - dy * sin);
+          const ly = Math.abs(dx * sin + dy * cos);
+          if (lx < (ego.length + other.length) * 0.42 && ly < (ego.width + other.width) * 0.42) {
+            ego.crashed = true;
+            other.crashed = true;
+            ego.stateLabel = 'COLLISION';
+            other.stateLabel = 'COLLISION';
+            const speedKmh = ego.v * 3.6;
+            ego.counterfactual = `Shared road contact with ${other.policy} driver at ${speedKmh.toFixed(0)} km/h.`;
+            other.counterfactual = `Shared road contact with ${ego.policy} driver at ${(other.v * 3.6).toFixed(0)} km/h.`;
+            const otherLabel = other.policy === 'manual'
+              ? 'you (manual car)'
+              : other.policy === 'math'
+                ? 'Rule Driver'
+                : other.policy === 'neat'
+                  ? 'Evolved Driver'
+                  : other.policy === 'rl'
+                    ? 'Reward Driver'
+                    : 'Copy Driver';
+            const sharedEvt = buildCollisionEvent({
+              id: `evt-${++this.eventSeq}`,
+              tick: this.tick,
+              timeSec: this.timeSec,
+              policy: ego.policy,
+              actorKind: 'sedan',
+              speedKmh,
+              preImpactTtc: ego.frontTtc,
+              mu: ego.mu,
+              weather: this.config.weather,
+              slipping: ego.slipping,
+              shieldActive: ego.shieldActive,
+              throttle: ego.throttle,
+              frontGapM: 0,
+            });
+            sharedEvt.title = `Collision with ${otherLabel}`;
+            sharedEvt.whatHappened = `Shared-road contact with ${otherLabel} at ${speedKmh.toFixed(0)} km/h.`;
+            this.pushEvent(sharedEvt);
             break;
           }
         }

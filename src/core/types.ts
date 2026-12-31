@@ -27,7 +27,8 @@ export type ActorKind =
   | 'truck-stalled'
   | 'wrong-way-scooter'
   | 'cone'
-  | 'puddle';
+  | 'puddle'
+  | 'cow';
 
 export type ChaosKind = 'stalled-car' | 'auto-cutin' | 'wrong-way' | 'puddle' | 'cone';
 
@@ -42,6 +43,14 @@ export interface RoadSample {
   y: number;
   yaw: number;
   curvature: number;
+}
+
+export interface FiredRuleInfo {
+  action: 'BRAKE' | 'YIELD' | 'OVERTAKE' | 'SLOW' | 'CRUISE';
+  label: string;
+  gapM: number;
+  stopDistM: number;
+  ttcSec: number;
 }
 
 export interface VehicleState {
@@ -199,6 +208,8 @@ export interface SimConfig {
   endless?: boolean;
   /** Selectable perception fidelity mode driving ObservationV1 and the Belief Split Curtain. */
   perceptionMode?: PerceptionQualityMode;
+  /** §16 Race mode: 'ghost' (default, scored, cars cannot touch) or 'shared' (sandbox only, egos collide & sense each other). */
+  raceMode?: 'ghost' | 'shared';
 }
 
 export interface SimSnapshot {
@@ -283,10 +294,10 @@ export const POLICY_META: Record<PolicyId, PolicyMeta> = {
   },
   rl: {
     id: 'rl',
-    label: 'PPO-Style Heuristic (No ONNX Loaded)',
-    shortLabel: 'Risk Heuristic',
+    label: 'Reward Driver (PPO, Pure TS, No ONNX)',
+    shortLabel: 'Reward (PPO)',
     color: '#2dd4bf',
-    description: 'Hand-written risk-aware steering & speed controller — NOT a trained PPO network yet. Upgrades when you train & enable a browser PPO model in Evolution Lab.',
+    description: 'Neural policy trained with PPO in pure TypeScript (no ONNX runtime). Falls back to hand-coded risk rules only when no PPO checkpoint is loaded.',
   },
   manual: {
     id: 'manual',
@@ -297,6 +308,23 @@ export const POLICY_META: Record<PolicyId, PolicyMeta> = {
   },
 };
 
+export type BenchmarkFailureCause =
+  | 'none'
+  | 'timeout'
+  | 'off-road'
+  | 'wrong-way'
+  | 'stalled-truck'
+  | 'cutin-auto'
+  | 'bus'
+  | 'scooter'
+  | 'sedan'
+  | 'cone'
+  | 'collision'
+  | 'hydroplane'
+  | 'occlusion'
+  | 'cutin'
+  | 'box-in';
+
 export interface BenchmarkSeedResult {
   seed: number;
   corridorId: CorridorId;
@@ -304,12 +332,14 @@ export interface BenchmarkSeedResult {
   policy: PolicyId;
   crashed: boolean;
   finished: boolean;
+  timedOut?: boolean;
+  slippingAtImpact?: boolean;
   minTtc: number;
   avgSpeedKmh: number;
   rmsJerk: number;
   slipTicks: number;
   durationSec: number;
-  failureCause: 'none' | 'occlusion' | 'hydroplane' | 'cutin' | 'wrong-way' | 'box-in';
+  failureCause: BenchmarkFailureCause;
 }
 
 export interface BreakdownStat {
@@ -332,8 +362,13 @@ export interface WorstSeedEntry {
 export interface BenchmarkSummary {
   policy: PolicyId;
   totalSeeds: number;
+  finishedCount?: number;
+  crashedCount?: number;
+  timedOutCount?: number;
+  maxStepsUsed?: number;
   survivalRatePct: number;
   completionRatePct: number;
+  timeoutRatePct?: number;
   avgSpeedKmh: number;
   avgRmsJerk: number;
   medianMinTtc: number;

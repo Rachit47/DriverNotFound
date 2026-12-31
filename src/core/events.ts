@@ -35,6 +35,7 @@ const ACTOR_PLAIN_NAME: Record<ActorKind, string> = {
   'wrong-way-scooter': 'wrong-way scooter',
   cone: 'road cone',
   puddle: 'monsoon water puddle',
+  cow: 'cow',
 };
 
 export function plainActorName(kind: ActorKind): string {

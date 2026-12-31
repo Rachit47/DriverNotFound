@@ -12,6 +12,7 @@ interface Props {
   showRays: boolean;
   showShadows: boolean;
   showTouchPedals?: boolean;
+  policyLabels?: Partial<Record<string, string>>;
   beliefCurtainPct?: number | null;
   onBeliefCurtainChange?: (pct: number) => void;
   onRoadClick?: (sOffset: number, laneIdx: number) => void;
@@ -34,6 +35,7 @@ export function HighwayCanvas({
   showRays,
   showShadows,
   showTouchPedals = false,
+  policyLabels,
   beliefCurtainPct = null,
   onBeliefCurtainChange,
   onRoadClick,
@@ -43,6 +45,8 @@ export function HighwayCanvas({
   snapRef.current = snapshot;
   const focusRef = useRef(focusPolicyId);
   focusRef.current = focusPolicyId;
+  const labelsRef = useRef(policyLabels);
+  labelsRef.current = policyLabels;
   const raysRef = useRef(showRays);
   raysRef.current = showRays;
   const shadRef = useRef(showShadows);
@@ -300,20 +304,22 @@ export function HighwayCanvas({
           ctx.stroke();
         }
 
-        // Smart non-overlapping floating identity tag
+        // Smart non-overlapping floating identity tag (never stamps untrained fallbacks as AI)
         ctx.fillStyle = ego.crashed ? '#f43f5e' : pm.color;
         ctx.font = `700 ${badgeFontPx}px ui-monospace, monospace`;
         ctx.textAlign = 'center';
+        const customTag = labelsRef.current?.[ego.policy];
         const tag =
-          ego.policy === 'manual'
+          customTag ??
+          (ego.policy === 'manual'
             ? 'YOU'
             : ego.policy === 'math'
-              ? w < 420 ? 'PHYSICS' : 'PHYSICS PILOT'
+              ? w < 420 ? 'RULES' : 'RULE DRIVER'
               : ego.policy === 'clone'
-                ? w < 420 ? 'CLONE' : 'HUMAN CLONE'
+                ? 'COPY (LOCKED)'
                 : ego.policy === 'neat'
-                  ? w < 420 ? 'EVOLVED' : 'EVOLVED AI'
-                  : w < 420 ? 'PPO' : 'REWARD AI';
+                  ? w < 420 ? 'STARTER' : 'HAND-TUNED'
+                  : w < 420 ? 'RISK' : 'RISK RULES');
         const tagW = ctx.measureText(tag).width + 6;
         const tagHalfW = tagW * 0.5;
         const tagX = Math.max(tagHalfW, Math.min(w - tagHalfW, pt.x));

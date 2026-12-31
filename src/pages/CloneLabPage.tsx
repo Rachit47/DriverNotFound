@@ -608,7 +608,7 @@ export function CloneLabPage() {
         </span>
       </div>
 
-      <button type="button" onClick={startTraining} disabled={training} className="dnf-btn dnf-btn-primary w-full !min-h-[46px] !text-[14px]">
+      <button type="button" onClick={startTraining} disabled={training} className="dnf-btn dnf-signal-go w-full !min-h-[48px] !text-[14px]">
         <Play className="w-4 h-4 fill-current" />
         {training ? 'Training in background...' : 'Train & Save Human Clone →'}
       </button>

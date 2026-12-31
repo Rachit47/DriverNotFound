@@ -1,4 +1,4 @@
-import { Mulberry32, getDailyUtcSeed } from './prng.ts';
+import { Mulberry32, getDailyIstSeed } from './prng.ts';
 import { CORRIDORS } from './roadSpline.ts';
 import type { CorridorId, MissionDef, SimConfig, WeatherId } from './types.ts';
 
@@ -11,6 +11,21 @@ export const WEATHER_META: Record<
   fog: { label: 'Winter Fog', muFactor: 0.85, noiseStd: 0.92, dropout: 0.18, tint: '#f59e0b' },
   monsoon: { label: 'Heavy Monsoon', muFactor: 0.52, noiseStd: 0.65, dropout: 0.12, tint: '#f43f5e' },
 };
+
+/**
+ * Single source of truth for demo / warmup road grip and reaction delays,
+ * derived directly from the canonical Bengaluru corridor baseMu and WEATHER_META.
+ */
+const DEMO_BASE_MU = CORRIDORS['bengaluru-orr'].baseMu;
+export const DEMO_ROAD_GRIP = {
+  dry: Number((DEMO_BASE_MU * WEATHER_META.dry.muFactor).toFixed(2)),
+  monsoon: Number((DEMO_BASE_MU * WEATHER_META.monsoon.muFactor).toFixed(2)),
+} as const;
+
+export const DEMO_REACTION_DELAY_SEC = {
+  avStack: 0.15,
+  human: 0.75,
+} as const;
 
 /**
  * Deterministic next-seed generator for Dynamic Traffic mode.
@@ -231,7 +246,7 @@ export function buildDailyConfig(
   config: SimConfig;
   dateKey: string;
 } {
-  const { seed, dateKey } = getDailyUtcSeed(date);
+  const { seed, dateKey } = getDailyIstSeed(date);
   const corridors: CorridorId[] = [
     'hyderabad-orr',
     'bengaluru-orr',

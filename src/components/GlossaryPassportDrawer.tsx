@@ -239,14 +239,19 @@ export function GlossaryPassportDrawer({ open, onClose }: Props) {
         onClick={(e) => e.stopPropagation()}
       >
         <div className="px-4 py-3 bg-[#090d13] border-b border-[rgba(180,194,214,0.14)] flex items-center justify-between gap-2 pt-safe">
-          <div className="flex items-center gap-2 font-display font-bold text-[16px]">
-            <BookOpen className="w-4 h-4 text-[#d98a4a]" />
-            Glossary &amp; Passport
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 font-display font-bold text-[16px]">
+              <BookOpen className="w-4 h-4 text-[#f5b982] shrink-0" />
+              Glossary &amp; Passport
+            </div>
+            <div className="text-[12px] text-[#9fb0c4] mt-0.5 leading-snug">
+              Plain-English road &amp; AI terms, A–Z acronyms, progress &amp; backups.
+            </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="dnf-btn !min-h-[44px] !w-[44px] !p-0 sm:!min-h-[34px] sm:!w-[34px]"
+            className="dnf-btn !min-h-[44px] !w-[44px] !p-0 sm:!min-h-[34px] sm:!w-[34px] shrink-0"
             aria-label="Close Glossary & Passport"
           >
             <X className="w-4 h-4" />
@@ -258,28 +263,28 @@ export function GlossaryPassportDrawer({ open, onClose }: Props) {
             <button
               type="button"
               onClick={() => setTab('glossary')}
-              className={`dnf-seg-btn flex-1 !px-1 !text-[11px] whitespace-nowrap ${tab === 'glossary' ? 'active' : ''}`}
+              className={`dnf-seg-btn flex-1 !min-h-[44px] sm:!min-h-[34px] !px-1 !text-[12px] sm:!text-[11.5px] whitespace-nowrap ${tab === 'glossary' ? 'active' : ''}`}
             >
               Terms<span className="hidden sm:inline"> ({Object.keys(TERM_REGISTRY).length})</span>
             </button>
             <button
               type="button"
               onClick={() => setTab('acronyms')}
-              className={`dnf-seg-btn flex-1 !px-1 !text-[11px] whitespace-nowrap ${tab === 'acronyms' ? 'active' : ''}`}
+              className={`dnf-seg-btn flex-1 !min-h-[44px] sm:!min-h-[34px] !px-1 !text-[12px] sm:!text-[11.5px] whitespace-nowrap ${tab === 'acronyms' ? 'active' : ''}`}
             >
               A–Z<span className="hidden sm:inline"> ({ACRONYM_LIST.length})</span>
             </button>
             <button
               type="button"
               onClick={() => setTab('mastery')}
-              className={`dnf-seg-btn flex-1 !px-1 !text-[11px] whitespace-nowrap ${tab === 'mastery' ? 'active' : ''}`}
+              className={`dnf-seg-btn flex-1 !min-h-[44px] sm:!min-h-[34px] !px-1 !text-[12px] sm:!text-[11.5px] whitespace-nowrap ${tab === 'mastery' ? 'active' : ''}`}
             >
               Mastery<span className="hidden sm:inline"> ({masteredCount}/9)</span>
             </button>
             <button
               type="button"
               onClick={() => setTab('passport')}
-              className={`dnf-seg-btn flex-1 !px-1 !text-[11px] whitespace-nowrap ${tab === 'passport' ? 'active' : ''}`}
+              className={`dnf-seg-btn flex-1 !min-h-[44px] sm:!min-h-[34px] !px-1 !text-[12px] sm:!text-[11.5px] whitespace-nowrap ${tab === 'passport' ? 'active' : ''}`}
             >
               Backup<span className="hidden sm:inline"> ({store.completedUnits.length}/35)</span>
             </button>

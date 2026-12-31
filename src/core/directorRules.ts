@@ -17,6 +17,8 @@ export interface DirectorContext {
   route: string;
   currentStep: JourneyStep;
   isFirstPlayVisit?: boolean;
+  manualMode?: boolean;
+  hasTrainedDriver?: boolean;
   crashed?: boolean;
   weather?: 'dry' | 'wet' | 'fog' | 'monsoon';
   shieldOff?: boolean;
@@ -104,9 +106,10 @@ export function getDirectorMessage(ctx: DirectorContext): DirectorMessage {
 
   // 6. 100-Road Exam completed
   if (typeof ctx.examSurvivalPct === 'number' && ctx.route.startsWith('/exam')) {
+    const subject = ctx.hasTrainedDriver ? 'Your trained driver' : 'The tested rule driver';
     return {
       id: 'exam-complete',
-      text: `Your driver survived ${ctx.examSurvivalPct.toFixed(0)}% of unseen roads. Tap any red tile to inspect why it failed in slow motion.`,
+      text: `${subject} avoided crashes on ${ctx.examSurvivalPct.toFixed(0)}% of unseen roads. Tap any red tile to inspect the recorded failure.`,
       actionLabel: 'Got It',
       actionKind: 'dismiss',
       tone: 'emerald',
@@ -137,8 +140,17 @@ export function getDirectorMessage(ctx: DirectorContext): DirectorMessage {
     };
   }
 
-  // 9. First visit to /play
+  // 9. First visit to /play (never show AI ray hints in manual mode)
   if (ctx.isFirstPlayVisit && ctx.route.startsWith('/play')) {
+    if (ctx.manualMode) {
+      return {
+        id: 'first-play',
+        text: 'You are driving Unit 404. Use the arrow keys, WASD, or touch pedals to steer and brake safely.',
+        actionLabel: 'Got It',
+        actionKind: 'dismiss',
+        tone: 'warm',
+      };
+    }
     return {
       id: 'first-play',
       text: "Watch the blue car's green sensor rays. Tap + Stalled Car below and tap the road ahead to test its reflexes.",

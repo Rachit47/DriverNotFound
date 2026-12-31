@@ -225,7 +225,7 @@ export class HighwayPpoEnv {
         : 'none'
       : ego.stateLabel === 'OFF-ROAD'
         ? 'off-road'
-        : this.slippedInEp || this.scenario.weather === 'monsoon'
+        : this.slippedInEp
           ? 'hydroplane'
           : 'collision';
 
@@ -267,7 +267,7 @@ export class HighwayPpoEnv {
         : 'timeout'
       : ego?.stateLabel === 'OFF-ROAD'
         ? 'off-road'
-        : this.slippedInEp || this.scenario.weather === 'monsoon'
+        : this.slippedInEp
           ? 'hydroplane'
           : 'collision';
 

@@ -19,10 +19,12 @@ import {
 } from 'lucide-react';
 import { ALL_MODULES, getModuleBySlug } from '../academy/curriculum.ts';
 import { getBenchLegend } from '../academy/benchLegends.ts';
+import { shuffleQuizOptions } from '../academy/quizShuffle.ts';
 import { BenchCanvas, type BenchTelemetry } from '../academy/BenchCanvas.tsx';
 import { ConceptDiagram } from '../academy/ConceptDiagrams.tsx';
 import type { BenchFidelity } from '../academy/types.ts';
 import { AppErrorBoundary } from '../components/AppErrorBoundary.tsx';
+import { ChapterShareCard } from '../components/ChapterShareCard.tsx';
 import { FormulaBreakdown } from '../components/FormulaBreakdown.tsx';
 import { InteractiveTerm } from '../components/InteractiveTerm.tsx';
 import { MathTex } from '../components/MathTex.tsx';
@@ -30,8 +32,12 @@ import { ProfessorDirectorBar } from '../components/ProfessorDirectorBar.tsx';
 import { TopBar } from '../components/TopBar.tsx';
 import { getDirectorMessage } from '../core/directorRules.ts';
 import { getCurrentJourneyStep } from '../core/journeySpine.ts';
+import { evaluateMobil } from '../core/trafficIdmMobil.ts';
+import { trackLocalEvent } from '../utils/localAnalytics.ts';
 import { useDocumentTitle } from '../hooks/useDocumentTitle.ts';
 import { audioEngine } from '../audio/audioEngine.ts';
+import { RuleDriverCard } from '../components/RuleDriverCard.tsx';
+import { computeChaiJerk, computeClosingSpeed } from '../core/physics.ts';
 import { useAppStore } from '../store/useAppStore.ts';
 import { decodePassport, encodePassport } from '../storage/localVault.ts';
 import { buildContextualCoachTip, buildRevisionQueue, computeSkillMastery } from '../storage/masteryTracker.ts';
@@ -45,6 +51,34 @@ const BEATS = [
   { full: '4. Formula', short: 'Math' },
   { full: '5. Check', short: 'Check' },
 ];
+
+const LESSON_BEATS_LS_KEY = 'dnf_lesson_beats_v1';
+
+function readSavedBeat(unitId: string): number | null {
+  try {
+    const raw = localStorage.getItem(LESSON_BEATS_LS_KEY);
+    if (!raw) return null;
+    const map = JSON.parse(raw) as Record<string, unknown>;
+    const v = map[unitId];
+    if (typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 4) {
+      return v;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function saveBeat(unitId: string, beat: number): void {
+  try {
+    const raw = localStorage.getItem(LESSON_BEATS_LS_KEY);
+    const map = raw ? (JSON.parse(raw) as Record<string, number>) : {};
+    map[unitId] = beat;
+    localStorage.setItem(LESSON_BEATS_LS_KEY, JSON.stringify(map));
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 const BENCH_FIDELITY_BADGE: Record<BenchFidelity, { label: string; color: string; tip: string }> = {
   'real-algorithm': { label: 'Real Algorithm', color: '#34d399', tip: 'Runs the real physics or graph/filter math live every frame.' },
@@ -68,7 +102,7 @@ function getLiveFormulaLatex(
     const egoV = params.egoSpeed ?? 80;
     const tgtV = params.targetSpeed ?? 60;
     const deg = params.headingDeg ?? 0;
-    const rel = egoV - tgtV * Math.cos((deg * Math.PI) / 180);
+    const rel = computeClosingSpeed(egoV, tgtV, deg);
     return {
       latex: `v_{\\text{rel}} = ${egoV} - (${tgtV})\\cos(${deg}^\\circ) = ${rel.toFixed(1)}\\text{ km/h}`,
       note:
@@ -80,14 +114,12 @@ function getLiveFormulaLatex(
     };
   }
   if (unitId === '1.2') {
-    const ramp = params.pedalRamp ?? 2;
+    const ramp = params.pedalRamp ?? 5;
     const force = params.brakeForce ?? 85;
-    const peakA = (force / 100) * 9.0;
-    const rampSec = 0.08 + (ramp - 1) * 0.14;
-    const jerk = peakA / rampSec;
+    const { peakDecel, rampTimeSec, peakJerk, spilled } = computeChaiJerk(force, ramp);
     return {
-      latex: `|j| \\approx \\frac{${peakA.toFixed(1)}\\text{ m/s}^2}{${rampSec.toFixed(2)}\\text{ s}} = ${jerk.toFixed(1)}\\text{ m/s}^3`,
-      note: jerk > 14 ? 'Too sharp — chai spills!' : jerk > 5.5 ? 'Noticeable slosh.' : 'Silky smooth stop.',
+      latex: `|j| \\approx \\frac{${peakDecel.toFixed(1)}\\text{ m/s}^2}{${rampTimeSec.toFixed(2)}\\text{ s}} = ${peakJerk.toFixed(1)}\\text{ m/s}^3`,
+      note: spilled ? 'Too sharp — chai spills! (> 3.5 m/s³)' : 'Silky smooth stop (≤ 3.5 m/s³).',
     };
   }
   if (unitId === '1.3') {
@@ -121,10 +153,11 @@ function getLiveFormulaLatex(
   if (unitId === '3.3') {
     const p = params.politeness ?? 0.3;
     const gain = params.selfGain ?? 1.5;
-    const net = gain + p * -3.0;
+    const otherLoss = -2.4;
+    const mobil = evaluateMobil(0, gain, 0, otherLoss, 0, 0, p, 0.25, -4.0, 0);
     return {
-      latex: `${gain.toFixed(1)} + ${p.toFixed(1)}\\,(-3.0) = ${net.toFixed(2)}\\text{ m/s}^2`,
-      note: net > 0.2 ? 'Cut-in passes threshold (> 0.2).' : 'Courteously blocked — waits for wider gap.',
+      latex: `${gain.toFixed(1)} + ${p.toFixed(1)}\\,(${otherLoss.toFixed(1)}) = ${mobil.incentive.toFixed(2)}\\text{ m/s}^2`,
+      note: mobil.shouldChange ? 'Cut-in passes threshold (> 0.25).' : 'Courteously blocked — waits for wider gap.',
     };
   }
   return null;
@@ -169,6 +202,9 @@ export function AcademyStudioPage() {
   const [benchLegendOpen, setBenchLegendOpen] = useState(false);
   const [predictionPin, setPredictionPin] = useState<string | null>(null);
   const unitTabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const beatTopRef = useRef<HTMLDivElement | null>(null);
+  const beatScrollRef = useRef<HTMLDivElement | null>(null);
+  const userChangedBeatRef = useRef(false);
 
   const DUAL_PANEL_UNITS = new Set(['1.1', '1.5', '2.2', '2.4', '3.5', '3.6', '4.1', '4.5', '5.1', '5.2']);
 
@@ -184,7 +220,7 @@ export function AcademyStudioPage() {
     }
   }, [unit.id]);
 
-  // Reset bench controls and progressive state whenever unit changes
+  // Reset bench controls and resume last saved beat whenever unit changes (§12.4 / A9)
   useEffect(() => {
     const defaults: Record<string, number> = {};
     unit.controls.forEach((c) => (defaults[c.id] = c.defaultValue));
@@ -196,9 +232,35 @@ export function AcademyStudioPage() {
     setRevealedSteps({ 0: 1, 1: 1 });
     setMistakesOpen(false);
     setPredictionPin(null);
-    // For deep pilot lessons, begin on Story & Intuition; for compact units, Bench keeps pace lively
-    setBeat(unit.deepLesson ? 0 : 2);
+    userChangedBeatRef.current = false;
+    const saved = readSavedBeat(unit.id);
+    setBeat(saved !== null ? saved : unit.deepLesson ? 0 : 2);
   }, [unit.id]);
+
+  // Persist beat & scroll new step content into view when learner switches beats (§8.4 / A5)
+  useEffect(() => {
+    saveBeat(unit.id, beat);
+    if (!userChangedBeatRef.current) return;
+    userChangedBeatRef.current = false;
+    if (beatScrollRef.current) {
+      beatScrollRef.current.scrollTop = 0;
+    }
+    const anchor = beatTopRef.current;
+    if (anchor) {
+      const reduced =
+        typeof window !== 'undefined' &&
+        window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
+      const top = anchor.getBoundingClientRect().top + window.scrollY - 60;
+      if (window.innerWidth < 1024) {
+        window.scrollTo({ top: Math.max(0, top), behavior: reduced ? 'auto' : 'smooth' });
+      }
+    }
+  }, [beat, unit.id]);
+
+  const selectBeat = (nextBeat: number) => {
+    userChangedBeatRef.current = true;
+    setBeat(nextBeat);
+  };
 
   // Honor ?unit= changes inside same module
   useEffect(() => {
@@ -282,13 +344,15 @@ export function AcademyStudioPage() {
     }
   };
 
-  const handleDeepAnswer = (checkIdx: number, optIdx: number) => {
+  const handleDeepAnswer = (checkIdx: number, shuffledOptIdx: number) => {
     if (!deep) return;
     setDeepAnswers((prev) => {
-      const next = { ...prev, [checkIdx]: optIdx };
+      const next = { ...prev, [checkIdx]: shuffledOptIdx };
       const allCorrect = deep.checks.every((ch, ci) => {
         const picked = next[ci];
-        return picked !== null && picked !== undefined && ch.options[picked]?.isCorrect;
+        if (picked === null || picked === undefined) return false;
+        const opts = shuffleQuizOptions(ch.options, `${unit.id}-${ci}`);
+        return Boolean(opts[picked]?.isCorrect);
       });
       if (allCorrect) {
         markUnitDone(unit.id);
@@ -310,6 +374,19 @@ export function AcademyStudioPage() {
   const liveFormula = getLiveFormulaLatex(unit.id, params);
   const modMastered = modDoneCount === mod.units.length;
   const modAction = MODULE_LINKED_PLAY[mod.num];
+
+  useEffect(() => {
+    if (mod.num === 1 && modMastered) {
+      try {
+        if (localStorage.getItem('dnf_ch1_evt_fired') !== '1') {
+          localStorage.setItem('dnf_ch1_evt_fired', '1');
+          trackLocalEvent('chapter1_done');
+        }
+      } catch {
+        // Ignore storage errors
+      }
+    }
+  }, [mod.num, modMastered]);
 
   return (
     <div className="dnf-studio-shell bg-[#07090d] text-[#f2f4f8]">
@@ -358,9 +435,9 @@ export function AcademyStudioPage() {
           })}
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
-          <span className="font-mono-tab text-[11px] text-[#4ade80] px-2.5 py-1 bg-[#090d13] border border-[rgba(180,194,214,0.16)] rounded-[4px]">
-            M{mod.num}: {modDoneCount}/7
+        <div className="hidden sm:flex items-center gap-2 shrink-0">
+          <span className="font-mono-tab text-[12px] text-[#4ade80] px-2.5 py-1 bg-[#090d13] border border-[rgba(180,194,214,0.16)] rounded-[4px]">
+            {modDoneCount} of {mod.units.length} in Ch. {mod.num}
           </span>
           <button
             type="button"
@@ -392,14 +469,16 @@ export function AcademyStudioPage() {
               <button
                 type="button"
                 onClick={() => setBenchLegendOpen((v) => !v)}
-                className={`inline-flex items-center gap-1 px-2 py-1 min-h-[34px] rounded-[4px] border font-mono-tab text-[10.5px] cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 min-h-[36px] rounded-[5px] font-mono-tab text-[11px] font-semibold cursor-pointer transition-colors ${
                   benchLegendOpen
-                    ? 'bg-[#d98a4a]/18 border-[#d98a4a]/55 text-[#f5b982]'
-                    : 'bg-[#121822] border-[rgba(180,194,214,0.24)] text-[#dbe6f5]'
+                    ? 'dnf-signal-help ring-1 ring-[#f5b982]/60'
+                    : 'dnf-signal-help'
                 }`}
                 aria-expanded={benchLegendOpen}
                 aria-label="Symbols map key"
+                title="Show what every arrow, dot, and line on this bench means"
               >
+                <span className="dnf-signal-dot" aria-hidden="true" />
                 <HelpCircle className="w-3.5 h-3.5" />
                 <span>Symbols</span>
               </button>
@@ -416,6 +495,9 @@ export function AcademyStudioPage() {
               </span>
               <span className="font-mono-tab text-[10.5px] text-[#fcd34d] px-2 py-0.5 border border-[#f59e0b]/40 bg-[#f59e0b]/10 rounded-[4px] whitespace-nowrap">
                 {unit.city}
+              </span>
+              <span className="sm:hidden font-mono-tab text-[11px] text-[#4ade80] px-2 py-0.5 bg-[#090d13] border border-[rgba(180,194,214,0.16)] rounded-[4px] whitespace-nowrap">
+                {modDoneCount} of {mod.units.length} in Ch. {mod.num}
               </span>
             </div>
           </div>
@@ -639,28 +721,23 @@ export function AcademyStudioPage() {
           )}
         </section>
 
-        {/* Right Progressive Disclosure Studio */}
-        <aside className="flex flex-col min-h-0 min-w-0 max-w-full bg-[#0c1017] pb-20 lg:pb-0">
+        {/* Right Progressive Disclosure Studio (approved light chalk reading panel paired with dark road) */}
+        <aside className="flex flex-col min-h-0 min-w-0 max-w-full pb-20 lg:pb-0 dnf-chalk-panel">
           {/* Animated Beat Navigation Bar */}
-          <div className="p-2 bg-[#090d13] border-b border-[rgba(180,194,214,0.14)]">
+          <div ref={beatTopRef} className="p-2 border-b scroll-mt-14 dnf-chalk-bar">
             <div className="relative grid grid-cols-5 gap-1">
               {BEATS.map((b, idx) => (
-                <button
-                  key={b.full}
-                  type="button"
-                  onClick={() => setBeat(idx)}
-                  aria-label={b.full}
-                  className={`py-2 px-1 min-h-[40px] sm:min-h-[36px] rounded-[5px] border font-ui text-[11px] sm:text-[11.5px] cursor-pointer text-center truncate transition-all ${
-                    beat === idx
-                      ? 'font-semibold text-[#f2f4f8]'
-                      : 'text-[#8e9cb2] border-transparent hover:text-[#f2f4f8] hover:bg-white/[0.03]'
-                  }`}
-                  style={
-                    beat === idx
-                      ? { background: `${mod.accent}1f`, borderColor: `${mod.accent}88`, color: '#f2f4f8' }
-                      : undefined
-                  }
-                >
+                  <button
+                    key={b.full}
+                    type="button"
+                    onClick={() => selectBeat(idx)}
+                    aria-label={b.full}
+                    className={`py-2 px-1 min-h-[40px] sm:min-h-[36px] rounded-[5px] border font-ui text-[12px] cursor-pointer text-center truncate transition-all ${
+                      beat === idx
+                        ? 'font-semibold text-[#ffffff] bg-[#0c6b45] border-[#084d32]'
+                        : 'text-[#31404e] border-transparent hover:bg-black/[0.05]'
+                    }`}
+                  >
                   <span className="hidden sm:inline">{b.full}</span>
                   <span className="sm:hidden">{idx + 1}. {b.short}</span>
                 </button>
@@ -675,7 +752,7 @@ export function AcademyStudioPage() {
             </div>
           </div>
 
-          <div className="flex-1 overflow-y-auto p-4 sm:p-5 flex flex-col gap-4">
+          <div ref={beatScrollRef} className="flex-1 overflow-y-auto p-4 sm:p-5 flex flex-col gap-4">
             {/* State-Aware Professor Easimov Director upon completing the current unit */}
             {completedUnits.includes(unit.id) && (
               <ProfessorDirectorBar
@@ -699,13 +776,18 @@ export function AcademyStudioPage() {
               <h2 className="font-display text-[22px] font-bold leading-tight tracking-[-0.02em]">
                 {unit.title}
               </h2>
-              <div className="text-[12.5px] text-[#8e9cb2] mt-1.5 flex items-center flex-wrap gap-1.5">
+              <div className="text-[12.5px] mt-1.5 flex items-center flex-wrap gap-1.5 dnf-chalk-muted">
                 <span>
-                  Module {mod.num} · ~{unit.durationMin} min · {unit.city}
+                  {unit.shortTitle} · Ch. {mod.num} · ~{unit.durationMin} min · {unit.city}
                 </span>
-                {unit.linkedTerms.map((tid, tidIdx) => (
-                  <InteractiveTerm key={tid} termId={tid} spotlight={tidIdx === 0 && !completedUnits.includes(unit.id)} />
+                {unit.linkedTerms.map((tid) => (
+                  <InteractiveTerm key={tid} termId={tid} />
                 ))}
+                {unit.linkedTerms.length > 0 && (
+                  <span className="font-mono-tab text-[11px] text-[#fcd39c] bg-[#d98a4a]/12 border border-[#d98a4a]/40 rounded-[4px] px-1.5 py-0.5">
+                    Tap ? terms to learn
+                  </span>
+                )}
               </div>
             </div>
 
@@ -748,32 +830,32 @@ export function AcademyStudioPage() {
                 {/* ==================== BEAT 1: STORY & INTUITION ==================== */}
                 {beat === 0 && (
                   <>
-                    <div className="bg-[#121822] border border-[rgba(180,194,214,0.14)] border-l-[3px] border-l-[#d98a4a] p-4 rounded-[6px]">
-                      <div className="font-mono-tab text-[10.5px] text-[#f5b982] font-bold uppercase mb-1.5">
-                        Real-World Incident · {unit.city}
+                    <div className="dnf-chalk-incident p-4 rounded-[8px]">
+                      <div className="font-mono-tab text-[12px] font-bold uppercase mb-1.5 text-[#e6f5ee]">
+                        Real Road Scene · {unit.city}
                       </div>
                       <p className="prose-workshop m-0">{unit.incident}</p>
                     </div>
 
                     {deep ? (
                       <>
-                        <div className="bg-[#090d13] border border-[rgba(180,194,214,0.14)] rounded-[8px] p-4">
-                          <div className="font-mono-tab text-[10.5px] text-[#34d399] uppercase tracking-[0.06em] mb-1.5">
+                        <div className="dnf-chalk-card rounded-[8px] p-4">
+                          <div className="font-mono-tab text-[12px] text-[#0c6b45] uppercase tracking-[0.04em] font-bold mb-1.5">
                             Why This Matters
                           </div>
-                          <p className="prose-workshop text-[#f2f4f8] m-0">{deep.whyItMatters}</p>
+                          <p className="prose-workshop m-0">{deep.whyItMatters}</p>
                         </div>
 
                         <div className="flex flex-col gap-2">
-                          <div className="font-mono-tab text-[10.5px] text-[#8e9cb2] uppercase tracking-[0.07em]">
+                          <div className="font-mono-tab text-[12px] uppercase tracking-[0.05em] dnf-chalk-muted font-bold">
                             Start From What You Already Know
                           </div>
                           {deep.startFromWhatYouKnow.map((line, i) => (
                             <div
                               key={i}
-                              className="flex gap-3 items-start bg-[#090d13] border border-[rgba(180,194,214,0.12)] rounded-[6px] p-3"
+                              className="flex gap-3 items-start rounded-[6px] p-3 dnf-chalk-card"
                             >
-                              <span className="w-6 h-6 rounded-full bg-[#d98a4a]/16 text-[#f5b982] font-mono-tab text-[11px] font-bold flex items-center justify-center shrink-0 mt-0.5">
+                              <span className="w-6 h-6 rounded-full font-mono-tab text-[12px] font-bold flex items-center justify-center shrink-0 mt-0.5 bg-[#0c6b45] text-[#ffffff]">
                                 {i + 1}
                               </span>
                               <p className="prose-workshop text-[14.5px] m-0">{line}</p>
@@ -1106,8 +1188,9 @@ export function AcademyStudioPage() {
                     {deep ? (
                       <>
                         {deep.checks.map((ch, cIdx) => {
+                          const shuffledOpts = shuffleQuizOptions(ch.options, `${unit.id}-${cIdx}`);
                           const pickedIdx = deepAnswers[cIdx] ?? null;
-                          const pickedOpt = pickedIdx !== null ? ch.options[pickedIdx] : null;
+                          const pickedOpt = pickedIdx !== null ? shuffledOpts[pickedIdx] : null;
                           const hintOpen = Boolean(hintsOpen[cIdx]);
 
                           return (
@@ -1138,7 +1221,7 @@ export function AcademyStudioPage() {
                               </div>
 
                               <div className="flex flex-col gap-2">
-                                {ch.options.map((opt, oIdx) => {
+                                {shuffledOpts.map((opt, oIdx) => {
                                   const isPicked = pickedIdx === oIdx;
                                   return (
                                     <button
@@ -1189,6 +1272,10 @@ export function AcademyStudioPage() {
                             <strong className="text-[#f5b982]">Up next:</strong> {deep.nextLessonBridge}
                           </div>
                         </div>
+
+                        {mod.num === 1 && unit.id === '1.5' && (
+                          <RuleDriverCard gapM={18} speedKmh={54} mu={0.85} />
+                        )}
                       </>
                     ) : (
                       <div className="workshop-card p-4 flex flex-col gap-3">
@@ -1247,15 +1334,24 @@ export function AcademyStudioPage() {
                 <div className="font-display text-[17px] font-bold text-[#f2f4f8] mb-2">
                   {modAction.subsystem}
                 </div>
-                <div className="flex flex-wrap gap-2">
-                  <Link to={modAction.to} className="dnf-btn dnf-btn-emerald !text-[12.5px]">
-                    {modAction.label} <ArrowRight className="w-3.5 h-3.5" />
-                  </Link>
-                  {nextModule && (
-                    <Link to={`/academy/${nextModule.slug}`} className="dnf-btn dnf-btn-warm !text-[12.5px]">
-                      Start Module {nextModule.num} <ArrowRight className="w-3.5 h-3.5" />
+                <div className="flex flex-col gap-2">
+                  <div className="flex flex-wrap gap-2">
+                    <Link to={modAction.to} className="dnf-btn dnf-btn-emerald !text-[12.5px]">
+                      {modAction.label} <ArrowRight className="w-3.5 h-3.5" />
                     </Link>
-                  )}
+                    {nextModule && (
+                      <Link to={`/academy/${nextModule.slug}`} className="dnf-btn dnf-btn-warm !text-[12.5px]">
+                        Start Module {nextModule.num} <ArrowRight className="w-3.5 h-3.5" />
+                      </Link>
+                    )}
+                  </div>
+                  <ChapterShareCard
+                    chapterNum={mod.num}
+                    chapterTitle={mod.title}
+                    unitsDone={modDoneCount}
+                    totalUnits={mod.units.length}
+                    learnerName={learnerName}
+                  />
                 </div>
               </div>
             )}
@@ -1275,7 +1371,7 @@ export function AcademyStudioPage() {
                         to={`/academy/${m.slug}`}
                         className="p-1.5 rounded-[4px] bg-[#121822] border border-[rgba(180,194,214,0.14)] text-center no-underline hover:border-[rgba(180,194,214,0.34)] transition-colors"
                       >
-                        <div className="font-mono-tab text-[10.5px] font-bold" style={{ color: m.accent }}>
+                        <div className="font-mono-tab text-[10.5px] font-bold" style={{ color: '#0c6b45' }}>
                           M{m.num}
                         </div>
                         <div className="font-mono-tab text-[10px] text-[#b6c2d4]">{done}/7</div>
@@ -1288,36 +1384,36 @@ export function AcademyStudioPage() {
           </div>
 
           {/* Sticky Bottom Navigation Bar */}
-          <div className="fixed lg:static bottom-0 left-0 right-0 z-50 bg-[#07090d]/95 border-t border-[rgba(180,194,214,0.16)] backdrop-blur-md px-3 py-2 pb-safe flex items-center justify-between gap-2">
+          <div className="fixed lg:static bottom-0 left-0 right-0 z-50 border-t backdrop-blur-md px-3 py-2 pb-safe flex items-center justify-between gap-2 dnf-chalk-sticky">
             <button
               type="button"
-              onClick={() => setBeat((b) => Math.max(0, b - 1))}
+              onClick={() => selectBeat(Math.max(0, beat - 1))}
               disabled={beat === 0}
               className="dnf-btn"
             >
               <ArrowLeft className="w-3.5 h-3.5" /> Back
             </button>
-            <span className="font-mono-tab text-[11px] text-[#b6c2d4]">
-              Step {beat + 1}/5
+            <span className="font-mono-tab text-[12px] text-[#26323d] font-bold">
+              Step {beat + 1} of 5
             </span>
             {beat < 4 ? (
               <button
                 type="button"
-                onClick={() => setBeat((b) => Math.min(4, b + 1))}
-                className="dnf-btn dnf-btn-warm"
+                onClick={() => selectBeat(Math.min(4, beat + 1))}
+                className="dnf-btn dnf-signal-go !min-h-[42px]"
               >
                 Continue <ArrowRight className="w-3.5 h-3.5" />
               </button>
             ) : unitIdx < mod.units.length - 1 ? (
-              <button type="button" onClick={goNextUnit} className="dnf-btn dnf-btn-emerald">
+              <button type="button" onClick={goNextUnit} className="dnf-btn dnf-signal-go !min-h-[42px]">
                 Next Unit <ArrowRight className="w-3.5 h-3.5" />
               </button>
             ) : nextModule ? (
-              <Link to={`/academy/${nextModule.slug}`} className="dnf-btn dnf-btn-primary">
+              <Link to={`/academy/${nextModule.slug}`} className="dnf-btn dnf-signal-go !min-h-[42px]">
                 Module {nextModule.num} <ArrowRight className="w-3.5 h-3.5" />
               </Link>
             ) : (
-              <Link to="/play" className="dnf-btn dnf-btn-primary">
+              <Link to="/play" className="dnf-btn dnf-signal-go !min-h-[42px]">
                 Proving Ground <ArrowRight className="w-3.5 h-3.5" />
               </Link>
             )}

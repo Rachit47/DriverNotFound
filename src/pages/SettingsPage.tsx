@@ -9,38 +9,21 @@ import {
 } from '../storage/backupCodec.ts';
 import { useAppStore } from '../store/useAppStore.ts';
 import { useDocumentTitle } from '../hooks/useDocumentTitle.ts';
+import {
+  readLocalAnalytics,
+  resetLocalAnalytics,
+  setLocalAnalyticsEnabled,
+  type LocalAnalyticsState,
+} from '../utils/localAnalytics.ts';
 
-const PREFS_KEY = 'dnf_ui_prefs_v1';
-
-interface UiPrefs {
-  textSize: 'normal' | 'large';
-  reducedMotion: boolean;
-}
-
-export function loadUiPrefs(): UiPrefs {
-  try {
-    const raw = localStorage.getItem(PREFS_KEY);
-    if (!raw) return { textSize: 'normal', reducedMotion: false };
-    const o = JSON.parse(raw) as Partial<UiPrefs>;
-    return {
-      textSize: o.textSize === 'large' ? 'large' : 'normal',
-      reducedMotion: Boolean(o.reducedMotion),
-    };
-  } catch {
-    return { textSize: 'normal', reducedMotion: false };
-  }
-}
-
-export function applyUiPrefs(prefs: UiPrefs): void {
-  if (typeof document === 'undefined') return;
-  document.documentElement.setAttribute('data-text-size', prefs.textSize);
-  document.documentElement.setAttribute('data-reduced-motion', prefs.reducedMotion ? 'true' : 'false');
-}
+import { applyUiPrefs, loadUiPrefs, UI_PREFS_KEY as PREFS_KEY, type UiPrefs } from '../utils/uiPrefs.ts';
+export { applyUiPrefs, loadUiPrefs };
 
 export function SettingsPage() {
   useDocumentTitle('Settings & Privacy — DriverNotFound');
   const store = useAppStore();
   const [prefs, setPrefs] = useState<UiPrefs>(loadUiPrefs);
+  const [analytics, setAnalytics] = useState<LocalAnalyticsState>(readLocalAnalytics);
   const [storage, setStorage] = useState<{ label: string; usedKb: number | null; quotaMb: number | null }>({
     label: 'Saved on this device',
     usedKb: null,
@@ -246,10 +229,10 @@ export function SettingsPage() {
           </div>
 
           <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={downloadBackup} className="dnf-btn dnf-btn-warm !min-h-[42px]">
+            <button type="button" onClick={downloadBackup} className="dnf-btn dnf-signal-go !min-h-[44px]">
               <Download className="w-4 h-4" /> Download Full Backup (.dnf)
             </button>
-            <button type="button" onClick={() => fileRef.current?.click()} className="dnf-btn !min-h-[42px]">
+            <button type="button" onClick={() => fileRef.current?.click()} className="dnf-btn dnf-signal-help !min-h-[44px]">
               <Upload className="w-4 h-4" /> Restore Backup
             </button>
             <input ref={fileRef} type="file" accept=".dnf,.json" className="hidden" onChange={handleRestore} />
@@ -289,7 +272,7 @@ export function SettingsPage() {
         </section>
 
         {/* Plain-English Privacy */}
-        <section className="workshop-card p-4 sm:p-5 flex flex-col gap-2 border-l-[3px] border-l-[#34d399]">
+        <section className="workshop-card p-4 sm:p-5 flex flex-col gap-3 border-l-[3px] border-l-[#34d399]">
           <div className="font-mono-tab text-[10.5px] uppercase font-bold text-[#4ade80] flex items-center gap-1.5">
             <ShieldCheck className="w-4 h-4" /> Your Privacy (Plain English)
           </div>
@@ -299,6 +282,53 @@ export function SettingsPage() {
           <p className="prose-workshop m-0 text-[13.5px] text-[#b6c2d4]">
             Want to move your progress to another phone or laptop? Download a <strong>.dnf backup file</strong> above and restore it on the new device anytime.
           </p>
+
+          {/* §9 Privacy-friendly on-device event counts */}
+          <div className="pt-3 border-t border-[rgba(180,194,214,0.14)] flex flex-col gap-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div className="text-[14px] font-semibold text-[#f2f4f8]">On-Device Event Counts (No Personal Data)</div>
+                <div className="text-[12.5px] text-[#b6c2d4]">
+                  Counts only 4 simple milestones right in this browser — zero cookies, zero tracking servers.
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAnalytics(setLocalAnalyticsEnabled(!analytics.enabled))}
+                className={`dnf-btn !min-h-[40px] ${analytics.enabled ? 'dnf-btn-emerald' : ''}`}
+              >
+                {analytics.enabled ? 'Counting ON' : 'Counting OFF'}
+              </button>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono-tab text-[12px]">
+              <div className="bg-[#090d13] border border-white/10 rounded-[6px] p-2.5">
+                <div className="text-[#8e9cb2] text-[12px]">first_brake</div>
+                <div className="text-[16px] font-bold text-[#f2f4f8]">{analytics.counts.first_brake}</div>
+              </div>
+              <div className="bg-[#090d13] border border-white/10 rounded-[6px] p-2.5">
+                <div className="text-[#8e9cb2] text-[12px]">chapter1_done</div>
+                <div className="text-[16px] font-bold text-[#f2f4f8]">{analytics.counts.chapter1_done}</div>
+              </div>
+              <div className="bg-[#090d13] border border-white/10 rounded-[6px] p-2.5">
+                <div className="text-[#8e9cb2] text-[12px]">daily_played</div>
+                <div className="text-[16px] font-bold text-[#f2f4f8]">{analytics.counts.daily_played}</div>
+              </div>
+              <div className="bg-[#090d13] border border-white/10 rounded-[6px] p-2.5">
+                <div className="text-[#8e9cb2] text-[12px]">share_clicked</div>
+                <div className="text-[16px] font-bold text-[#f2f4f8]">{analytics.counts.share_clicked}</div>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setAnalytics(resetLocalAnalytics());
+                setStatus('Local event counts cleared.');
+              }}
+              className="dnf-btn self-start !min-h-[38px] !text-[12px]"
+            >
+              Clear Local Counts
+            </button>
+          </div>
         </section>
       </main>
     </div>

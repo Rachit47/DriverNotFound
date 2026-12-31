@@ -32,10 +32,10 @@ export function solveCameraLayout(input: CameraLayoutInput): CameraLayout {
   const heightBasedScale = h / 46;
   const scale = clamp(Math.min(widthBasedScale, heightBasedScale * 1.45), 4.8, 18.0);
 
-  let egoScreenY = h < 420 ? h * 0.72 : w < 520 ? h * 0.70 : h * 0.74;
+  let egoScreenY = h < 300 ? h * 0.60 : h < 420 ? h * 0.68 : w < 520 ? h * 0.70 : h * 0.74;
   if (input.showTouchPedals) {
-    egoScreenY = Math.min(egoScreenY, h - Math.max(92, h * 0.24));
-    egoScreenY = Math.max(h * 0.48, egoScreenY);
+    egoScreenY = Math.min(egoScreenY, h - Math.max(82, h * 0.24));
+    egoScreenY = Math.max(h * 0.44, egoScreenY);
   }
 
   const uiScale = clamp(w / 520, 0.78, 1.15);

@@ -146,7 +146,7 @@ export const DEEP_LESSON_1_1: DeepLessonContent = {
       options: [
         { label: '180 km/h', isCorrect: false, feedback: 'You added the speeds—that only happens if the car drives straight toward you head-on.' },
         { label: '90 km/h', isCorrect: false, feedback: '90 km/h is the map speed on a drone camera, not how fast the gap shrinks.' },
-        { label: '0 km/h (gap stays constant)', isCorrect: true, feedback: 'Spot on! Both cars cover the same metres every second, so their gap stays steady.' },
+        { label: '0 km/h', isCorrect: true, feedback: 'Spot on! Both cars cover the same metres every second, so their gap stays steady.' },
         { label: '−45 km/h', isCorrect: false, feedback: 'A negative closing speed would mean the car ahead is pulling away faster than Unit 404.' },
       ],
       hint: 'Ask yourself: if both runners keep the exact same pace, does the distance between them change?',
@@ -155,9 +155,9 @@ export const DEEP_LESSON_1_1: DeepLessonContent = {
       type: 'spot-mistake',
       prompt: 'A student writes: “My car is at 50 km/h and a wrong-way auto comes at 30 km/h, so closing speed is 50 − 30 = 20 km/h.” What went wrong?',
       options: [
-        { label: 'They forgot to give the wrong-way auto a minus sign (−30), so it should be 50 − (−30) = 80 km/h.', isCorrect: true, feedback: 'Exactly right! Opposite directions reinforce each other and cut reaction time sharply.' },
-        { label: 'They should have multiplied 50 × 30 instead.', isCorrect: false, feedback: 'Multiplying speeds mixes up the units—relative motion only adds or subtracts velocity components.' },
-        { label: 'Nothing is wrong; the answer is 20 km/h.', isCorrect: false, feedback: 'Test dragging target speed to −30 on the bench—you will see the gap shrink much faster than 20 km/h!' },
+        { label: 'They forgot the minus sign on −30, so closing speed is 80 km/h.', isCorrect: true, feedback: 'Exactly right! Opposite directions reinforce each other and cut reaction time sharply.' },
+        { label: 'They should have multiplied 50 × 30 instead of subtracting them.', isCorrect: false, feedback: 'Multiplying speeds mixes up the units—relative motion only adds or subtracts velocity components.' },
+        { label: 'Nothing is wrong; the answer really is 20 km/h in that lane.', isCorrect: false, feedback: 'Test dragging target speed to −30 on the bench—you will see the gap shrink much faster than 20 km/h!' },
       ],
       hint: 'Both vehicles are actively eating away the empty road between them at the same time.',
     },
@@ -301,8 +301,8 @@ export const DEEP_LESSON_1_2: DeepLessonContent = {
       prompt: 'Which physical quantity is most directly responsible for sloshing and spilling the dashboard chai cup?',
       options: [
         { label: 'Steady cruising speed at 90 km/h', isCorrect: false, feedback: 'Cruising at steady speed exerts zero net forward/backward push on the cup.' },
-        { label: 'Constant gentle braking held perfectly steady', isCorrect: false, feedback: 'Constant braking tilts the liquid slightly to one angle, where it settles calmly.' },
-        { label: 'A sudden spike in Jerk (how fast acceleration snaps)', isCorrect: true, feedback: 'Correct! Sudden changes in acceleration whip the liquid surface back and forth.' },
+        { label: 'Constant gentle braking held steady', isCorrect: false, feedback: 'Constant braking tilts the liquid slightly to one angle, where it settles calmly.' },
+        { label: 'A sudden spike in jerk', isCorrect: true, feedback: 'Correct! Sudden changes in acceleration whip the liquid surface back and forth.' },
         { label: 'Driving on a wider highway lane', isCorrect: false, feedback: 'Lane width changes steering margin, not sudden longitudinal forces.' },
       ],
       hint: 'Compare holding a tray steady on a train versus someone suddenly yanking the tray sideways.',

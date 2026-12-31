@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { BarChart3, Play, AlertTriangle, Trophy, FileText, ArrowRight, ShieldAlert } from 'lucide-react';
+import { DriverInfoCard } from '../components/DriverInfoCard.tsx';
+import { DRIVER_DISPLAY, SHIPPED_NEAT_ARTIFACT, SHIPPED_PPO_ARTIFACT, SHIPPED_PPO_CHECKPOINT } from '../ai/shippedDrivers.ts';
 import { ProfessorDirectorBar } from '../components/ProfessorDirectorBar.tsx';
 import { TopBar } from '../components/TopBar.tsx';
 import { TermBadge } from '../components/TermRefresherModal.tsx';
@@ -76,33 +78,44 @@ export function ExamPage() {
       }
     };
 
+    const activePolicies: PolicyId[] = ['math', 'neat'];
+    if (cloneModel) activePolicies.push('clone');
+    if (SHIPPED_PPO_CHECKPOINT || (benchmarkTrainedPpo && ppoModel)) activePolicies.push('rl');
     w.postMessage({
       type: 'run',
-      policies: ['math', 'neat', 'clone', 'rl'] as PolicyId[],
+      policies: activePolicies,
       seedCount,
       shieldParity,
       neatChampion,
       cloneModel,
-      ppoModel: benchmarkTrainedPpo && ppoModel ? ppoModel : null,
+      ppoModel: benchmarkTrainedPpo && ppoModel ? ppoModel : SHIPPED_PPO_CHECKPOINT,
     });
   };
 
-  // Honest model status helper
+  // Honest model status helper (§5)
   const getModelStatus = (policy: PolicyId): { badge: string; color: string; trainTo?: string } => {
-    if (policy === 'math') return { badge: 'Built-in Rules', color: '#38bdf8' };
+    if (policy === 'math') return { badge: 'Written rules (no AI)', color: '#38bdf8' };
     if (policy === 'clone') {
       return cloneModel
-        ? { badge: 'Your Trained Model', color: '#34d399' }
-        : { badge: 'Starter Demo (Untrained)', color: '#f59e0b', trainTo: '/clone' };
+        ? { badge: 'Your Trained Copy Driver', color: '#34d399' }
+        : { badge: 'Locked (Not Trained)', color: '#f59e0b', trainTo: '/clone' };
     }
     if (policy === 'neat') {
       return neatChampion
-        ? { badge: 'Your Trained Model', color: '#34d399' }
-        : { badge: 'Starter Demo (Untrained)', color: '#f59e0b', trainTo: '/evolve' };
+        ? { badge: `Your Evolved Genome (gen ${neatChampion.generation})`, color: '#34d399' }
+        : { badge: `Shipped Evolved (seed ${SHIPPED_NEAT_ARTIFACT.seed} · gen ${SHIPPED_NEAT_ARTIFACT.genome.generation})`, color: '#a78bfa', trainTo: '/evolve' };
     }
-    return benchmarkTrainedPpo && ppoModel
-      ? { badge: 'Your Trained Model', color: '#34d399' }
-      : { badge: 'Risk Baseline (Untrained)', color: '#f59e0b', trainTo: '/evolve' };
+    if (benchmarkTrainedPpo && ppoModel) {
+      return { badge: 'Your Trained Reward Driver', color: '#34d399' };
+    }
+    if (SHIPPED_PPO_ARTIFACT.shipped) {
+      return {
+        badge: `Shipped PPO (seed ${SHIPPED_PPO_ARTIFACT.seed} · ${SHIPPED_PPO_ARTIFACT.evalSummary.completionRatePct}% unseen)`,
+        color: '#2dd4bf',
+        trainTo: '/evolve',
+      };
+    }
+    return { badge: 'LOCKED — Train me', color: '#f59e0b', trainTo: '/evolve' };
   };
 
   // Multi-category leaders computed strictly from real measured results
@@ -160,11 +173,15 @@ export function ExamPage() {
                 onClick={() => setBenchmarkTrainedPpo((v) => !v)}
                 className={`dnf-btn !text-[12px] ${benchmarkTrainedPpo ? 'dnf-btn-emerald' : ''}`}
               >
-                4th Slot: {benchmarkTrainedPpo ? 'Trained PPO' : 'Risk Heuristic'}
+                4th Slot: {benchmarkTrainedPpo ? 'Your Trained PPO' : `Shipped PPO (${SHIPPED_PPO_ARTIFACT.evalSummary.completionRatePct}%)`}
               </button>
+            ) : SHIPPED_PPO_ARTIFACT.shipped ? (
+              <span className="font-mono-tab text-[12px] px-2.5 py-2 rounded-[5px] bg-[#09241a] border border-[#2dd4bf]/50 text-[#99f6e4]">
+                Reward Driver: Unlocked ({SHIPPED_PPO_ARTIFACT.evalSummary.completionRatePct}% unseen)
+              </span>
             ) : (
-              <span className="font-mono-tab text-[11px] px-2.5 py-2 rounded-[5px] bg-[#090d13] border border-[rgba(180,194,214,0.16)] text-[#8e9cb2]">
-                4th Slot: Risk Heuristic (No PPO trained)
+              <span className="font-mono-tab text-[12px] px-2.5 py-2 rounded-[5px] bg-[#090d13] border border-[#f59e0b]/45 text-[#fde68a]">
+                Reward Driver: LOCKED (Train me)
               </span>
             )}
             <select
@@ -177,7 +194,7 @@ export function ExamPage() {
               <option value={50}>50 Seeds</option>
               <option value={100}>100 Seeds (Full Exam)</option>
             </select>
-            <button type="button" onClick={runBenchmark} disabled={running} className="dnf-btn dnf-btn-primary">
+            <button type="button" onClick={runBenchmark} disabled={running} className="dnf-btn dnf-signal-go !min-h-[44px]">
               <Play className="w-4 h-4 fill-current" />
               {running ? `Running ${progress.done}/${progress.total}...` : `Run Live ${seedCount}-Seed Exam`}
             </button>
@@ -208,7 +225,7 @@ export function ExamPage() {
                   topic: 'Benchmark & Safety',
                   linkedUnitId: '5.5',
                   policy: winner ? POLICY_META[winner.policy].shortLabel : 'all',
-                  settingsSummary: `${seedCount} seeds · PPO: ${benchmarkTrainedPpo && ppoModel ? 'Trained' : 'Risk Heuristic'}`,
+                  settingsSummary: `${seedCount} seeds · PPO: ${benchmarkTrainedPpo && ppoModel ? 'Yours' : 'Shipped PPO'}`,
                   observation: winner
                     ? `Leader: ${POLICY_META[winner.policy].shortLabel} (${winner.survivalRatePct.toFixed(1)}% survival, Med Min TTC ${winner.medianMinTtc.toFixed(2)}s)`
                     : '',
@@ -251,7 +268,7 @@ export function ExamPage() {
         {/* Dynamic Plain-English Takeaway */}
         {winner && (
           <>
-          <ProfessorDirectorBar
+            <ProfessorDirectorBar
             compact
             message={getDirectorMessage({
               route: '/exam',
@@ -263,6 +280,7 @@ export function ExamPage() {
                 hasPpoModel: Boolean(ppoModel),
                 hasExamDone: true,
               }),
+              hasTrainedDriver: Boolean(cloneModel || neatChampion || (benchmarkTrainedPpo && ppoModel)),
               examSurvivalPct: winner.survivalRatePct,
             })}
           />
@@ -274,7 +292,7 @@ export function ExamPage() {
                   Why Did This Driver Win? ({seedCount} Unseen Roads · {shieldParity ? 'Fair Shield Parity ON' : 'Raw Brains'})
                 </div>
                 <p className="prose-workshop m-0 text-[#f2f4f8] text-[14px]">
-                  <strong style={{ color: POLICY_META[winner.policy].color }}>{POLICY_META[winner.policy].shortLabel}</strong> led survival at{' '}
+                  <strong style={{ color: POLICY_META[winner.policy].color }}>{winner.policy !== 'manual' ? DRIVER_DISPLAY[winner.policy].name : POLICY_META[winner.policy].shortLabel}</strong> led survival at{' '}
                   <strong>{winner.survivalRatePct.toFixed(1)}%</strong> ({winner.completionRatePct.toFixed(1)}% finished, median crash margin{' '}
                   <strong>{winner.medianMinTtc.toFixed(2)} s</strong>).{' '}
                   {winner.policy === 'math'
@@ -293,7 +311,7 @@ export function ExamPage() {
               <div className="bg-[#090d13] rounded-[6px] p-2.5">
                 <div className="font-mono-tab text-[10px] uppercase text-[#4ade80]">Safest Driver</div>
                 <div className="text-[13.5px] font-semibold mt-0.5" style={{ color: POLICY_META[winner.policy].color }}>
-                  {POLICY_META[winner.policy].shortLabel}
+                  {winner.policy !== 'manual' ? DRIVER_DISPLAY[winner.policy].name : POLICY_META[winner.policy].shortLabel}
                 </div>
                 <div className="font-mono-tab text-[11px] text-[#b6c2d4]">{winner.survivalRatePct.toFixed(1)}% survival</div>
               </div>
@@ -301,7 +319,7 @@ export function ExamPage() {
                 <div className="bg-[#090d13] rounded-[6px] p-2.5">
                   <div className="font-mono-tab text-[10px] uppercase text-[#7dd3fc]">Smoothest Ride</div>
                   <div className="text-[13.5px] font-semibold mt-0.5" style={{ color: POLICY_META[smoothestWinner.policy].color }}>
-                    {POLICY_META[smoothestWinner.policy].shortLabel}
+                    {smoothestWinner.policy !== 'manual' ? DRIVER_DISPLAY[smoothestWinner.policy].name : POLICY_META[smoothestWinner.policy].shortLabel}
                   </div>
                   <div className="font-mono-tab text-[11px] text-[#b6c2d4]">{smoothestWinner.avgRmsJerk.toFixed(1)} m/s³ jerk</div>
                 </div>
@@ -310,7 +328,7 @@ export function ExamPage() {
                 <div className="bg-[#090d13] rounded-[6px] p-2.5">
                   <div className="font-mono-tab text-[10px] uppercase text-[#f5b982]">Fastest Safe Pace</div>
                   <div className="text-[13.5px] font-semibold mt-0.5" style={{ color: POLICY_META[fastestSafeWinner.policy].color }}>
-                    {POLICY_META[fastestSafeWinner.policy].shortLabel}
+                    {fastestSafeWinner.policy !== 'manual' ? DRIVER_DISPLAY[fastestSafeWinner.policy].name : POLICY_META[fastestSafeWinner.policy].shortLabel}
                   </div>
                   <div className="font-mono-tab text-[11px] text-[#b6c2d4]">{fastestSafeWinner.avgSpeedKmh.toFixed(1)} km/h</div>
                 </div>
@@ -324,9 +342,28 @@ export function ExamPage() {
         {summaries.length > 0 && (
           <div className="grid lg:grid-cols-[1.28fr_1fr] gap-4">
             <div className="reticle p-4">
-              <div className="font-mono-tab text-[10.5px] text-[#4ade80] uppercase font-bold mb-3">
-                4-Brain Performance Matrix ({seedCount} Seeds)
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                <div className="font-mono-tab text-[10.5px] text-[#4ade80] uppercase font-bold">
+                  Driver Performance Matrix ({seedCount} Seeds)
+                </div>
+                <span className="font-mono-tab text-[10px] px-2 py-0.5 rounded-[4px] bg-[#090d13] border border-[rgba(180,194,214,0.2)] text-[#b6c2d4]">
+                  Solo road test per seed · min 25 km/h limit ({summaries[0]?.maxStepsUsed ?? 2852} steps)
+                </span>
               </div>
+              {(!cloneModel || !(SHIPPED_PPO_ARTIFACT.shipped || (benchmarkTrainedPpo && ppoModel))) && (
+                <div className="mb-3 px-3 py-2 rounded-[6px] bg-[#f59e0b]/10 border border-[#f59e0b]/35 text-[12px] text-[#fde68a] flex flex-wrap items-center justify-between gap-2">
+                  <span>
+                    {!cloneModel && !(SHIPPED_PPO_ARTIFACT.shipped || (benchmarkTrainedPpo && ppoModel))
+                      ? <><strong>Copy Driver &amp; Reward Driver are LOCKED</strong> — excluded from score until trained.</>
+                      : !cloneModel
+                        ? <><strong>Copy Driver is LOCKED</strong> — record a drive in Clone Lab to include it.</>
+                        : <><strong>Reward Driver is LOCKED</strong> — train PPO in Evolution Lab to include it.</>}
+                  </span>
+                  <Link to={!cloneModel ? '/clone' : '/evolve'} className="font-mono-tab text-[11px] text-[#7dd3fc] no-underline hover:underline">
+                    {!cloneModel ? 'Open Clone Lab →' : 'Open Evolution Lab →'}
+                  </Link>
+                </div>
+              )}
 
               {/* Mobile Stacked Policy Scorecard Cards (< 768px) */}
               <div className="flex flex-col gap-2.5 md:hidden">
@@ -340,8 +377,9 @@ export function ExamPage() {
                     >
                       <div className="flex items-center justify-between gap-2">
                         <div>
-                          <div className="font-semibold text-[14px]" style={{ color: pm.color }}>
-                            {pm.shortLabel}
+                          <div className="font-semibold text-[14px] inline-flex items-center gap-1.5" style={{ color: pm.color }}>
+                            {s.policy !== 'manual' && <span aria-hidden="true">{DRIVER_DISPLAY[s.policy].shapeGlyph}</span>}
+                            {s.policy !== 'manual' ? DRIVER_DISPLAY[s.policy].name : pm.shortLabel}
                           </div>
                           {(() => {
                             const st = getModelStatus(s.policy);
@@ -393,6 +431,11 @@ export function ExamPage() {
                           <span className="text-[#8e9cb2] block text-[10px]">Med Min TTC</span>
                           <strong>{s.medianMinTtc.toFixed(2)} s</strong>
                         </div>
+                        <div className="col-span-2 pt-1 border-t border-[rgba(180,194,214,0.08)] flex flex-wrap gap-x-3 gap-y-1">
+                          <span><span className="text-[#8e9cb2] text-[10px]">Finished: </span><strong className="text-[#34d399]">{s.finishedCount ?? Math.round((s.completionRatePct / 100) * s.totalSeeds)}</strong></span>
+                          <span><span className="text-[#8e9cb2] text-[10px]">Crashed: </span><strong className="text-[#fda4af]">{s.crashedCount ?? Math.round(((100 - s.survivalRatePct) / 100) * s.totalSeeds)}</strong></span>
+                          <span><span className="text-[#8e9cb2] text-[10px]">Timed out: </span><strong className="text-[#fcd34d]">{s.timedOutCount ?? 0}</strong></span>
+                        </div>
                         <div className="col-span-2 pt-1 border-t border-[rgba(180,194,214,0.08)]">
                           <span className="text-[#8e9cb2] text-[10px]">Excessive Stop (&lt;12 km/h): </span>
                           <strong className={(s.excessiveStopPct ?? 0) > 10 ? 'text-[#fcd34d]' : 'text-[#dbe6f5]'}>
@@ -417,7 +460,7 @@ export function ExamPage() {
                     </th>
                     <th className="py-2 px-2">
                       <span className="font-mono-tab uppercase block text-[#b6c2d4]">Completion %</span>
-                      <span className="text-[10px] font-normal">95% Wilson CI</span>
+                      <span className="text-[10px] font-normal">Fin / Crash / Timeout</span>
                     </th>
                     <th className="py-2 px-2">
                       <span className="font-mono-tab uppercase block text-[#b6c2d4]">Avg Speed</span>
@@ -443,7 +486,10 @@ export function ExamPage() {
                     return (
                       <tr key={s.policy} className="border-b border-[rgba(180,194,214,0.1)]">
                         <td className="py-3 pr-2 font-sans font-semibold" style={{ color: pm.color }}>
-                          <div>{pm.shortLabel}</div>
+                          <div className="inline-flex items-center gap-1.5">
+                            {s.policy !== 'manual' && <span aria-hidden="true">{DRIVER_DISPLAY[s.policy].shapeGlyph}</span>}
+                            {s.policy !== 'manual' ? DRIVER_DISPLAY[s.policy].name : pm.shortLabel}
+                          </div>
                           {(() => {
                             const st = getModelStatus(s.policy);
                             return (
@@ -470,9 +516,16 @@ export function ExamPage() {
                         </td>
                         <td className="py-3 px-2">
                           <div>{s.completionRatePct.toFixed(1)}%</div>
+                          <div className="text-[10px] text-[#b6c2d4]">
+                            <span className="text-[#34d399]">{s.finishedCount ?? 0}F</span>
+                            {' / '}
+                            <span className="text-[#fda4af]">{s.crashedCount ?? 0}C</span>
+                            {' / '}
+                            <span className="text-[#fcd34d]">{s.timedOutCount ?? 0}T</span>
+                          </div>
                           {s.completionCi95 && (
-                            <div className="text-[10px] text-[#8e9cb2]">
-                              [{s.completionCi95.lowPct}–{s.completionCi95.highPct}%]
+                            <div className="text-[9.5px] text-[#8e9cb2]">
+                              CI [{s.completionCi95.lowPct}–{s.completionCi95.highPct}%]
                             </div>
                           )}
                         </td>
@@ -675,6 +728,42 @@ export function ExamPage() {
             </div>
           </div>
         )}
+
+        {/* §5 Four Honest Drivers Guide */}
+        <section className="flex flex-col gap-3 pt-2" aria-label="Meet the four drivers">
+          <div className="font-mono-tab text-[12px] text-[#b6c2d4] uppercase tracking-[0.06em]">
+            The Four Drivers — Honest Status &amp; How Each Was Made
+          </div>
+          <div className="grid md:grid-cols-2 gap-3">
+            <DriverInfoCard driverId="math" />
+            <DriverInfoCard
+              driverId="clone"
+              locked={!cloneModel}
+              provenanceOverride={
+                cloneModel
+                  ? `Trained by you in Clone Lab (${cloneModel.samplesTrained} examples, final loss ${cloneModel.finalLoss.toFixed(4)}).`
+                  : undefined
+              }
+            />
+            <DriverInfoCard
+              driverId="neat"
+              provenanceOverride={
+                neatChampion
+                  ? `Evolved by you in Evolution Lab (gen ${neatChampion.generation}, fitness ${neatChampion.fitness.toFixed(1)}).`
+                  : undefined
+              }
+            />
+            <DriverInfoCard
+              driverId="rl"
+              locked={!(ppoModel || SHIPPED_PPO_ARTIFACT.shipped)}
+              provenanceOverride={
+                ppoModel
+                  ? `Trained by you in Evolution Lab (${ppoModel.iterationsTrained} PPO rounds, avg reward ${ppoModel.lastAvgReward.toFixed(1)}).`
+                  : undefined
+              }
+            />
+          </div>
+        </section>
       </main>
     </div>
   );

@@ -30,13 +30,16 @@ import { Float32Mlp, makeClonePolicy } from '../ai/behavioralCloning.ts';
 import { classicalMathPolicy } from '../ai/classicalController.ts';
 import { ppoActorPolicy } from '../ai/ppoPolicy.ts';
 import { makeTrainedPpoPolicy } from '../ai/ppoTrainer.ts';
-import { makeNeatPolicy, STARTER_NEAT_CHAMPION } from '../ai/starterChampion.ts';
+import { makeNeatPolicy } from '../ai/starterChampion.ts';
+import { SHIPPED_NEAT_CHAMPION, SHIPPED_PPO_ARTIFACT, SHIPPED_PPO_CHECKPOINT } from '../ai/shippedDrivers.ts';
+import { ThinkingView } from '../components/ThinkingView.tsx';
 import { audioEngine } from '../audio/audioEngine.ts';
 import type { RecordedDriveFrame } from '../storage/localVault.ts';
 import { DecisionRecorderPanel } from '../components/DecisionRecorderPanel.tsx';
 import { ExperimentWorkbenchPanel } from '../components/ExperimentWorkbenchPanel.tsx';
 import { ProfessorDirectorBar } from '../components/ProfessorDirectorBar.tsx';
 import { ScenarioForgePanel } from '../components/ScenarioForgePanel.tsx';
+import { getDailyIstSeed } from '../core/prng.ts';
 import { getDirectorMessage } from '../core/directorRules.ts';
 import { getCurrentJourneyStep } from '../core/journeySpine.ts';
 import { TermBadge } from '../components/TermRefresherModal.tsx';
@@ -75,6 +78,8 @@ import { HighwayCanvas } from '../game/HighwayCanvas.tsx';
 import { useAppStore } from '../store/useAppStore.ts';
 import { useDocumentTitle } from '../hooks/useDocumentTitle.ts';
 import { serializeTelemetryCsv, type TelemetryRow } from '../utils/csvCodec.ts';
+import { trackLocalEvent } from '../utils/localAnalytics.ts';
+import { formatBeatMyRoadUrl, formatDailyShareText } from '../utils/shareText.ts';
 import { decodeReplayParams, encodeReplayParams } from '../utils/urlCodec.ts';
 
 type PlayTab = 'missions' | 'battle' | 'daily' | 'forge' | 'experiments';
@@ -211,6 +216,8 @@ export function ProvingGroundPage() {
   const [showRays, setShowRays] = useState(true);
   const [showShadows, setShowShadows] = useState(true);
   const [perceptionMode, setPerceptionMode] = useState<PerceptionQualityMode>('fused-kalman');
+  const [raceMode, setRaceMode] = useState<'ghost' | 'shared'>('ghost');
+  const [thinkingOpen, setThinkingOpen] = useState(false);
   const [beliefCurtainOn, setBeliefCurtainOn] = useState(false);
   const [beliefCurtainPct, setBeliefCurtainPct] = useState(50);
   const [compareInfoOpen, setCompareInfoOpen] = useState(false);
@@ -238,9 +245,13 @@ export function ProvingGroundPage() {
     const useTab = tabOverride ?? tab;
     const useManual = manualOverride ?? manualMode;
     const useEndless = useTab === 'daily' ? false : (endlessOverride ?? endlessMode);
+    const hasClone = Boolean(cloneModel);
+    const hasPpo = Boolean(SHIPPED_PPO_CHECKPOINT || (useTrainedPpo && ppoModel));
     const battlePolicies: PolicyId[] = useManual
-      ? ['manual', 'math', 'neat', 'rl']
-      : ['math', 'neat', 'clone', 'rl'];
+      ? hasPpo ? ['manual', 'math', 'neat', 'rl'] : ['manual', 'math', 'neat']
+      : hasClone
+        ? hasPpo ? ['math', 'neat', 'clone', 'rl'] : ['math', 'neat', 'clone']
+        : hasPpo ? ['math', 'neat', 'rl'] : ['math', 'neat'];
 
     if (useTab === 'daily') {
       return buildDailyConfig(battlePolicies);
@@ -266,6 +277,7 @@ export function ProvingGroundPage() {
           activePolicies: battlePolicies,
           endless: useEndless,
           perceptionMode,
+          raceMode,
         },
       };
     }
@@ -273,7 +285,7 @@ export function ProvingGroundPage() {
       config: {
         ...buildMissionConfig(
           activeMission,
-          useManual ? ['manual'] : ['math', 'neat', 'clone', 'rl'],
+          useManual ? ['manual'] : ['math'],
           { seed: seedOverride ?? activeSeed, endless: useEndless }
         ),
         perceptionMode,
@@ -298,15 +310,16 @@ export function ProvingGroundPage() {
         : activeSeed);
 
     const { config } = makeConfig(chosenSeed, opts?.endless, useTab, useManual);
-    const neatPol = makeNeatPolicy(neatChampion ?? STARTER_NEAT_CHAMPION);
+    const neatPol = makeNeatPolicy(neatChampion ?? SHIPPED_NEAT_CHAMPION);
     const cloneNet = cloneModel ? Float32Mlp.deserialize(cloneModel) : null;
     const clonePol = makeClonePolicy(cloneNet);
 
+    const rlCkpt = useTrainedPpo && ppoModel ? ppoModel : SHIPPED_PPO_CHECKPOINT;
     const sim = new HighwaySimulation(config, {
       math: classicalMathPolicy,
       neat: neatPol,
       clone: clonePol,
-      rl: useTrainedPpo && ppoModel ? makeTrainedPpoPolicy(ppoModel) : ppoActorPolicy,
+      rl: rlCkpt ? makeTrainedPpoPolicy(rlCkpt, { applyShield: false }) : ppoActorPolicy,
     });
     simRef.current = sim;
     ringRef.current.clear();
@@ -335,13 +348,14 @@ export function ProvingGroundPage() {
 
   const launchCustomScenario = (sc: CustomScenario) => {
     const cfg = scenarioToSimConfig(sc);
-    const neatPol = makeNeatPolicy(neatChampion ?? STARTER_NEAT_CHAMPION);
+    const neatPol = makeNeatPolicy(neatChampion ?? SHIPPED_NEAT_CHAMPION);
     const cloneNet = cloneModel ? Float32Mlp.deserialize(cloneModel) : null;
+    const rlCkpt = useTrainedPpo && ppoModel ? ppoModel : SHIPPED_PPO_CHECKPOINT;
     const sim = new HighwaySimulation(cfg, {
       math: classicalMathPolicy,
       neat: neatPol,
       clone: makeClonePolicy(cloneNet),
-      rl: useTrainedPpo && ppoModel ? makeTrainedPpoPolicy(ppoModel) : ppoActorPolicy,
+      rl: rlCkpt ? makeTrainedPpoPolicy(rlCkpt, { applyShield: false }) : ppoActorPolicy,
     });
     for (const hz of sc.hazards) {
       sim.injectChaos(hz.kind, hz.offsetM, hz.lane);
@@ -378,8 +392,9 @@ export function ProvingGroundPage() {
 
   const handleRunCounterfactual = (kind: CounterfactualKind) => {
     if (!simRef.current) return;
-    const neatPol = makeNeatPolicy(neatChampion ?? STARTER_NEAT_CHAMPION);
+    const neatPol = makeNeatPolicy(neatChampion ?? SHIPPED_NEAT_CHAMPION);
     const cloneNet = cloneModel ? Float32Mlp.deserialize(cloneModel) : null;
+    const rlCkpt = useTrainedPpo && ppoModel ? ppoModel : SHIPPED_PPO_CHECKPOINT;
     const cmp = runCounterfactualComparison({
       kind,
       baseConfig: simRef.current.config,
@@ -389,7 +404,7 @@ export function ProvingGroundPage() {
         math: classicalMathPolicy,
         neat: neatPol,
         clone: makeClonePolicy(cloneNet),
-        rl: useTrainedPpo && ppoModel ? makeTrainedPpoPolicy(ppoModel) : ppoActorPolicy,
+        rl: rlCkpt ? makeTrainedPpoPolicy(rlCkpt, { applyShield: false }) : ppoActorPolicy,
       },
     });
     setCfResult(cmp);
@@ -397,15 +412,16 @@ export function ProvingGroundPage() {
 
   const watchCounterfactualLive = () => {
     if (!cfResult) return;
-    const neatPol = makeNeatPolicy(neatChampion ?? STARTER_NEAT_CHAMPION);
+    const neatPol = makeNeatPolicy(neatChampion ?? SHIPPED_NEAT_CHAMPION);
     const cloneNet = cloneModel ? Float32Mlp.deserialize(cloneModel) : null;
+    const rlCkpt = useTrainedPpo && ppoModel ? ppoModel : SHIPPED_PPO_CHECKPOINT;
     const sim = new HighwaySimulation(
       { ...cfResult.altConfig, activePolicies: [cfResult.altPolicy], endless: false },
       {
         math: classicalMathPolicy,
         neat: neatPol,
         clone: makeClonePolicy(cloneNet),
-        rl: useTrainedPpo && ppoModel ? makeTrainedPpoPolicy(ppoModel) : ppoActorPolicy,
+        rl: rlCkpt ? makeTrainedPpoPolicy(rlCkpt, { applyShield: false }) : ppoActorPolicy,
       }
     );
     simRef.current = sim;
@@ -435,7 +451,7 @@ export function ProvingGroundPage() {
         ? activeMission.seed
         : activeSeed;
     resetSim({ seed: seedForRun, autoStart: !showWelcome });
-  }, [tab, missionIdx, manualMode, endlessMode, perceptionMode, useTrainedPpo, ppoModel, cloneModel, neatChampion]);
+  }, [tab, missionIdx, manualMode, endlessMode, perceptionMode, raceMode, useTrainedPpo, ppoModel, cloneModel, neatChampion]);
 
   // Auto-dismiss subtle inline telemetry toast after 4.5s
   useEffect(() => {
@@ -577,6 +593,7 @@ export function ProvingGroundPage() {
             } else if (tab === 'daily') {
               const { dateKey } = buildDailyConfig(['math']);
               recordDailyScore(dateKey, Math.round(focus.score));
+              trackLocalEvent('daily_played');
               setStatusMsg(`Daily Corridor finished! Score ${Math.round(focus.score)}.`);
             }
             if (!debriefShownRef.current) {
@@ -637,6 +654,15 @@ export function ProvingGroundPage() {
     window.addEventListener('blur', onBlur);
     return () => window.removeEventListener('blur', onBlur);
   }, []);
+
+  useEffect(() => {
+    if (!debriefEvent) return;
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setDebriefEvent(null);
+    };
+    window.addEventListener('keydown', onEsc);
+    return () => window.removeEventListener('keydown', onEsc);
+  }, [debriefEvent]);
 
   useEffect(() => {
     if (!drawerOpen || typeof window === 'undefined' || window.innerWidth >= 1024) return;
@@ -775,7 +801,8 @@ export function ProvingGroundPage() {
   const handleShare = async () => {
     const sim = simRef.current;
     if (!sim) return;
-    const qs = encodeReplayParams({
+    trackLocalEvent('share_clicked');
+    const url = formatBeatMyRoadUrl(window.location.origin, {
       seed: sim.config.seed,
       mode: manualMode ? 'manual' : tab === 'missions' || tab === 'forge' || tab === 'experiments' ? 'campaign' : tab,
       preset: sim.config.corridorId,
@@ -783,12 +810,23 @@ export function ProvingGroundPage() {
       focus: focusPolicy,
       lens,
     });
-    const full = `${window.location.origin}/play${qs}`;
+    const ego = snapshot?.egos.find((e) => e.policy === focusPolicy) ?? snapshot?.egos[0];
+    let text = `Beat my road on DriverNotFound — ${url}`;
+    if (tab === 'daily') {
+      const { dayNum } = getDailyIstSeed();
+      const shortM = Math.max(0, Math.round((sim.config.durationMeters - (ego?.s ?? 0))));
+      const outcomeLine = ego?.crashed
+        ? `stopped ${shortM} m short`
+        : ego?.finished
+          ? 'finished clean'
+          : `${Math.round(ego?.s ?? 0)} m driven`;
+      text = formatDailyShareText({ dayNum, outcomeLine, stars: debriefStars ?? (ego?.finished ? 2 : 0), url });
+    }
     try {
-      await navigator.clipboard.writeText(full);
-      setStatusMsg(`Copied replay link (Seed #${sim.config.seed})`);
+      await navigator.clipboard.writeText(text);
+      setStatusMsg(tab === 'daily' ? `Copied Daily share: ${text.slice(0, 48)}…` : `Copied "Beat my road" link (Seed #${sim.config.seed})`);
     } catch {
-      setStatusMsg(`URL: /play${qs}`);
+      setStatusMsg(`Share: ${text}`);
     }
   };
 
@@ -849,7 +887,7 @@ export function ProvingGroundPage() {
       <TopBar subtitle={`Proving Ground · ${corridorMeta.name}`} />
 
       {/* Top Mode & Variety Controls Bar */}
-      <div className="bg-[#0c1017] border-b border-[rgba(180,194,214,0.14)] px-2.5 sm:px-3 py-2 flex flex-wrap items-center justify-between gap-2 relative z-40">
+      <div className="dnf-play-toolbar bg-[#0c1017] border-b border-[rgba(180,194,214,0.14)] px-2.5 sm:px-3 py-2 flex flex-wrap items-center justify-between gap-2 relative z-40">
         <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden max-w-full">
           <div className="dnf-seg shrink-0">
             <button
@@ -969,11 +1007,12 @@ export function ProvingGroundPage() {
           <button
             type="button"
             onClick={() => setLegendOpen((v) => !v)}
-            className={`dnf-btn !min-h-[44px] sm:!min-h-[34px] !py-1 !px-2.5 !text-[12px] ${legendOpen ? 'dnf-btn-amber' : ''}`}
+            className={`dnf-btn dnf-signal-help !min-h-[44px] sm:!min-h-[34px] !py-1 !px-2.5 !text-[12px] ${legendOpen ? 'ring-1 ring-[#f5b982]/70' : ''}`}
             aria-expanded={legendOpen}
             aria-label="Symbols map key"
-            title="What's on screen?"
+            title="What's on screen? Tap to see road rays, arrows & hazards key"
           >
+            <span className="dnf-signal-dot" aria-hidden="true" />
             <HelpCircle className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
             <span>Symbols</span>
           </button>
@@ -1117,7 +1156,7 @@ export function ProvingGroundPage() {
         >
           {/* State-Aware Professor Easimov Director Strip (zero-cost, non-blocking) */}
           {tab !== 'forge' && tab !== 'experiments' && (
-            <div className="px-2 py-1 bg-[#090d13] border-b border-[rgba(180,194,214,0.12)]">
+            <div className="dnf-play-director px-2 py-1 bg-[#090d13] border-b border-[rgba(180,194,214,0.12)]">
               <ProfessorDirectorBar
                 compact
                 message={getDirectorMessage({
@@ -1130,6 +1169,7 @@ export function ProvingGroundPage() {
                     hasPpoModel: Boolean(ppoModel),
                   }),
                   isFirstPlayVisit: coachStage === 0,
+                  manualMode,
                   crashed: Boolean(focusEgo?.crashed),
                   weather: snapshot?.weather,
                   perceptionMode,
@@ -1146,22 +1186,42 @@ export function ProvingGroundPage() {
             </div>
           )}
 
-          {/* Calm 1-line live plain-English action caption */}
+          {/* Calm 1-line live plain-English action caption + honest Ghost badge for multi-car runs */}
           {tab !== 'forge' && (
-            <div className="bg-[#090d13] border-b border-[rgba(180,194,214,0.12)] px-3 py-1 flex items-center gap-2 text-[11.5px] sm:text-[12px] text-[#dbe6f5]">
-              <span
-                className="w-2 h-2 rounded-full shrink-0"
-                style={{
-                  background: !focusEgo
-                    ? '#38bdf8'
-                    : focusEgo.crashed || focusEgo.frontTtc < 1.2
-                      ? '#f43f5e'
-                      : focusEgo.frontTtc < 2.6 || focusEgo.mu < 0.6
-                        ? '#f59e0b'
-                        : '#34d399',
-                }}
-              />
-              <span className="truncate">{liveCaption}</span>
+            <div className="dnf-play-caption bg-[#090d13] border-b border-[rgba(180,194,214,0.12)] px-3 py-1 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[12px] text-[#dbe6f5]">
+              <div className="flex items-center gap-2 min-w-[200px] flex-1">
+                <span
+                  className="w-2 h-2 rounded-full shrink-0"
+                  style={{
+                    background: !focusEgo
+                      ? '#38bdf8'
+                      : focusEgo.crashed || focusEgo.frontTtc < 1.2
+                        ? '#f43f5e'
+                        : focusEgo.frontTtc < 2.6 || focusEgo.mu < 0.6
+                          ? '#f59e0b'
+                          : '#34d399',
+                  }}
+                />
+                <span className="truncate">{liveCaption}</span>
+              </div>
+              {snapshot && snapshot.egos.length > 1 && (
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <span className="font-mono-tab text-[10px] px-2 py-0.5 rounded-[4px] bg-[#171f2c] border border-[rgba(180,194,214,0.22)] text-[#fde68a] whitespace-nowrap">
+                    {raceMode === 'shared' && tab === 'battle'
+                      ? 'Shared road: sandbox only (not scored)'
+                      : 'Ghost: cars cannot touch each other'}
+                  </span>
+                  {tab === 'battle' && (
+                    <button
+                      type="button"
+                      onClick={() => setRaceMode((m) => (m === 'ghost' ? 'shared' : 'ghost'))}
+                      className="font-mono-tab text-[10px] px-2 py-0.5 rounded-[4px] border border-[rgba(180,194,214,0.28)] bg-[#0c1017] text-[#dbe6f5] cursor-pointer hover:border-[#38bdf8] whitespace-nowrap"
+                    >
+                      {raceMode === 'ghost' ? 'Switch to Shared' : 'Switch to Ghost'}
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
           )}
 
@@ -1169,7 +1229,7 @@ export function ProvingGroundPage() {
             className={
               tab === 'forge'
                 ? 'relative flex-1 min-h-[420px]'
-                : 'relative flex-1 min-h-[290px] sm:min-h-[340px] lg:min-h-0'
+                : 'dnf-play-stage relative flex-1 min-h-[290px] sm:min-h-[340px] lg:min-h-0'
             }
           >
             <HighwayCanvas
@@ -1178,6 +1238,17 @@ export function ProvingGroundPage() {
               showRays={showRays}
               showShadows={showShadows}
               showTouchPedals={showTouchPedals}
+              policyLabels={{
+                manual: 'YOU',
+                math: 'RULE DRIVER',
+                clone: cloneModel ? 'COPY DRIVER' : 'COPY (LOCKED)',
+                neat: neatChampion ? 'EVOLVED DRIVER' : 'EVOLVED (GEN 11)',
+                rl: useTrainedPpo && ppoModel
+                  ? 'REWARD DRIVER'
+                  : SHIPPED_PPO_ARTIFACT.shipped
+                    ? 'REWARD (PPO)'
+                    : 'REWARD (LOCKED)',
+              }}
               beliefCurtainPct={beliefCurtainOn ? beliefCurtainPct : null}
               onBeliefCurtainChange={setBeliefCurtainPct}
               onRoadClick={(sOff, laneIdx) => {
@@ -1570,7 +1641,7 @@ export function ProvingGroundPage() {
             {/* Guided First-Time Welcome Overlay (fixed responsive sheet) */}
             {showWelcome && (
               <div className="fixed inset-0 z-[110] bg-[#07090d]/72 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-2 sm:p-6">
-                <div className="anim-modal reticle w-full max-w-[500px] max-h-[88dvh] overflow-y-auto p-5 pb-safe sm:p-6 bg-[#121822]">
+                <div className="anim-modal reticle dnf-welcome-card w-full max-w-[500px] max-h-[88dvh] overflow-y-auto p-5 pb-safe sm:p-6 bg-[#121822]">
                   <div className="flex items-start justify-between gap-3 mb-3">
                     <div>
                       <span className="font-mono-tab text-[10.5px] uppercase tracking-[0.09em] text-[#d98a4a]">
@@ -1590,12 +1661,12 @@ export function ProvingGroundPage() {
                     </button>
                   </div>
 
-                  <p className="prose-workshop text-[14px] mb-4">
+                  <p className="dnf-welcome-desc prose-workshop text-[14px] mb-4">
                     Unit 404 is paused at the starting line of <strong className="text-[#f2f4f8]">{corridorMeta.name}</strong>. Choose a mode below—you can switch anytime.
                   </p>
 
                   {/* Visual sensor legend */}
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 p-2.5 mb-5 bg-[#090d13] border border-[rgba(180,194,214,0.14)] rounded-[6px] text-[11.5px]">
+                  <div className="dnf-welcome-legend grid grid-cols-2 sm:grid-cols-4 gap-2 p-2.5 mb-5 bg-[#090d13] border border-[rgba(180,194,214,0.14)] rounded-[6px] text-[12px]">
                     <div className="flex items-center gap-1.5 text-[#b6c2d4]">
                       <span className="w-2.5 h-2.5 rounded-full bg-[#34d399]" /> Clear ray
                     </div>
@@ -1648,11 +1719,16 @@ export function ProvingGroundPage() {
 
             {/* Causal Post-Crash / Off-Road / Mission Complete Debrief Card (fixed responsive sheet) */}
             {debriefEvent && (
-              <div className="fixed inset-0 z-[110] bg-[#07090d]/58 backdrop-blur-[1px] flex items-end sm:items-center justify-center p-2 sm:p-5">
+              <div
+                className="fixed inset-0 z-[110] bg-[#07090d]/58 backdrop-blur-[1px] flex items-end sm:items-center justify-center p-2 sm:p-5"
+                onClick={() => setDebriefEvent(null)}
+              >
                 <div
                   className="anim-modal reticle w-full sm:max-w-[460px] max-h-[88dvh] overflow-y-auto p-4 pb-safe sm:p-5 bg-[#121822]/98 border-[rgba(180,194,214,0.28)] shadow-2xl"
                   role="dialog"
+                  aria-modal="true"
                   aria-label={debriefEvent.title}
+                  onClick={(e) => e.stopPropagation()}
                 >
                   <div className="flex items-start justify-between gap-2 mb-2.5">
                     <div>
@@ -1681,16 +1757,27 @@ export function ProvingGroundPage() {
                       </h3>
                     </div>
 
-                    {debriefStars !== undefined && (
-                      <div className="flex items-center gap-0.5 text-[#f59e0b] shrink-0 pt-1">
-                        {[1, 2, 3].map((n) => (
-                          <Star
-                            key={n}
-                            className={`w-4 h-4 ${n <= debriefStars ? 'fill-[#f59e0b]' : 'opacity-25'}`}
-                          />
-                        ))}
-                      </div>
-                    )}
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {debriefStars !== undefined && (
+                        <div className="flex items-center gap-0.5 text-[#f59e0b] shrink-0">
+                          {[1, 2, 3].map((n) => (
+                            <Star
+                              key={n}
+                              className={`w-4 h-4 ${n <= debriefStars ? 'fill-[#f59e0b]' : 'opacity-25'}`}
+                            />
+                          ))}
+                        </div>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setDebriefEvent(null)}
+                        className="dnf-btn !min-h-[40px] !w-[40px] !p-0 shrink-0"
+                        aria-label="Close crash debrief"
+                        title="Close (Esc)"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
                   </div>
 
                   {/* Plain-English What & Why */}
@@ -1805,6 +1892,9 @@ export function ProvingGroundPage() {
                       </button>
                     </div>
                     <div className="flex flex-wrap gap-1.5">
+                      <button type="button" onClick={handleShare} className="dnf-btn dnf-btn-cyan !min-h-[30px] !py-0.5 !px-2 !text-[11px]">
+                        <Share2 className="w-3 h-3" /> {tab === 'daily' ? 'Copy Daily Result' : 'Beat my road'}
+                      </button>
                       <button type="button" onClick={() => handleRunCounterfactual('speed-minus-20')} className="dnf-btn !min-h-[30px] !py-0.5 !px-2 !text-[11px]">
                         Speed −20 km/h
                       </button>
@@ -1924,9 +2014,9 @@ export function ProvingGroundPage() {
           </div>
 
           {/* Red-Team Chaos Injection + Ring-Buffer Scrubber Strip */}
-          <div className="bg-[#0c1017] border-t border-[rgba(180,194,214,0.14)] px-2.5 sm:px-3 py-2 flex flex-wrap items-center justify-between gap-2 pb-safe">
+          <div className="dnf-play-chaos bg-[#0c1017] border-t border-[rgba(180,194,214,0.14)] px-2.5 sm:px-3 py-2 flex flex-wrap items-center justify-between gap-2 pb-safe">
             <div className="flex flex-wrap items-center gap-1.5 w-full sm:w-auto">
-              <span className="font-mono-tab text-[10px] text-[#f59e0b] uppercase shrink-0 flex items-center gap-1 mr-0.5">
+              <span className="font-mono-tab text-[12px] text-[#f59e0b] uppercase shrink-0 flex items-center gap-1 mr-0.5">
                 <AlertTriangle className="w-3.5 h-3.5" /> Drop:
               </span>
               {(['stalled-car', 'auto-cutin', 'wrong-way', 'puddle'] as ChaosKind[]).map((ck) => (
@@ -1934,7 +2024,7 @@ export function ProvingGroundPage() {
                   key={ck}
                   type="button"
                   onClick={() => handleChaos(ck)}
-                  className="dnf-btn !min-h-[40px] sm:!min-h-[32px] !py-1.5 sm:!py-1 !px-2.5 !text-[11.5px] shrink-0"
+                  className="dnf-btn !min-h-[44px] sm:!min-h-[34px] !py-1.5 sm:!py-1 !px-2.5 !text-[12px] shrink-0"
                 >
                   + {CHAOS_LABELS[ck]}
                 </button>
@@ -2008,7 +2098,8 @@ export function ProvingGroundPage() {
             </div>
 
             <div className="flex-1 overflow-y-auto p-3.5 flex flex-col gap-3.5">
-              {/* Competing Brains Selector + Honest Comparison Popover */}
+              {/* Competing Brains Selector + Honest Comparison Popover (hidden in manual mode) */}
+              {!manualMode && (
               <div>
                 <div className="flex items-center justify-between mb-1.5">
                   <span className="font-mono-tab text-[10px] text-[#8e9cb2] uppercase">
@@ -2026,10 +2117,10 @@ export function ProvingGroundPage() {
                 <div className="dnf-accordion mb-2" data-open={compareInfoOpen ? 'true' : 'false'}>
                   <div>
                     <div className="bg-[#090d13] border border-[#d98a4a]/35 rounded-[5px] p-2.5 text-[11.5px] text-[#b6c2d4] flex flex-col gap-1.5">
-                      <div><strong className="text-[#38bdf8]">Physics Pilot:</strong> Drives using geometry &amp; physics equations — no AI training.</div>
-                      <div><strong className="text-[#a78bfa]">Evolved AI:</strong> Grew its own neural brain across generations of trial &amp; error.</div>
-                      <div><strong className="text-[#f4f7fb]">Human Clone:</strong> Copies your driving examples from Clone Lab.</div>
-                      <div><strong className="text-[#2dd4bf]">Reward AI (PPO):</strong> Hand-coded risk baseline until you train &amp; turn on PPO in Evolution Lab.</div>
+                      <div><strong className="text-[#38bdf8]">Rule Driver:</strong> Drives using written rules &amp; geometry — no AI training.</div>
+                      <div><strong className="text-[#a78bfa]">Evolved Driver:</strong> {neatChampion ? `Your evolved neural network (gen ${neatChampion.generation}).` : 'Offline NEAT evolved genome (seed 4042026, gen 11, 66.7% unseen completion).'}</div>
+                      <div><strong className="text-[#f4f7fb]">Copy Driver:</strong> {cloneModel ? 'Copies your driving examples from Clone Lab.' : 'LOCKED until you record a drive and train in Clone Lab.'}</div>
+                      <div><strong className="text-[#2dd4bf]">Reward Driver:</strong> {useTrainedPpo && ppoModel ? 'Your trained PPO model from Evolution Lab.' : SHIPPED_PPO_ARTIFACT.shipped ? `Offline PPO (seed ${SHIPPED_PPO_ARTIFACT.seed}, ${SHIPPED_PPO_ARTIFACT.evalSummary.completionRatePct}% unseen completion, zero safety shield).` : 'LOCKED — train your own in Evolution Lab.'}</div>
                     </div>
                   </div>
                 </div>
@@ -2049,7 +2140,15 @@ export function ProvingGroundPage() {
                       >
                         <div className="flex items-center gap-1.5 font-mono-tab text-[11px] font-bold" style={{ color: pm.color }}>
                           <span className="w-2 h-2 rounded-[2px]" style={{ background: pm.color }} />
-                          {pm.shortLabel}
+                          {e.policy === 'neat'
+                            ? neatChampion ? 'Evolved (Yours)' : 'Evolved (Gen 11)'
+                            : e.policy === 'math'
+                              ? 'Rule Driver'
+                              : e.policy === 'clone'
+                                ? 'Copy Driver'
+                                : e.policy === 'rl'
+                                  ? 'Reward Driver'
+                                  : pm.shortLabel}
                         </div>
                         <div className="font-mono-tab text-[10px] text-[#b6c2d4] mt-0.5">
                           {e.crashed ? 'CRASH' : e.stateLabel} · {Math.round(e.s)}m
@@ -2059,9 +2158,10 @@ export function ProvingGroundPage() {
                   })}
                 </div>
               </div>
+              )}
 
-              {/* Plain-English / Engineer Counterfactual */}
-              {focusEgo && (
+              {/* Plain-English / Engineer Counterfactual (hidden in manual mode — §8.6) */}
+              {focusEgo && !manualMode && (
                 <div className="bg-[#090d13] border border-[rgba(180,194,214,0.16)] border-l-[3px] border-l-[#38bdf8] p-3 rounded-[5px]">
                   <div className="flex items-center justify-between font-mono-tab text-[10px] text-[#38bdf8] uppercase mb-1">
                     <span>Why Unit 404 chose this ({lens === 'plain' ? 'Plain' : 'Eng'})</span>
@@ -2073,15 +2173,50 @@ export function ProvingGroundPage() {
                 </div>
               )}
 
-              {/* Perturbation Saliency Bars */}
-              {focusEgo && (
+              {/* §15 Watching Algorithms Think — placed high in Inspector (hidden in manual mode) */}
+              {!manualMode && (
+                <div className="flex flex-col gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setThinkingOpen((v) => !v)}
+                    className={`dnf-btn !min-h-[40px] !text-[12px] ${thinkingOpen ? 'dnf-signal-go' : 'dnf-signal-help'}`}
+                    title="Inspect what the active AI sees, decides, and acts on frame by frame"
+                  >
+                    {!thinkingOpen && <span className="dnf-signal-dot" aria-hidden="true" />}
+                    <Eye className="w-3.5 h-3.5" /> {thinkingOpen ? 'Hide Thinking View' : 'Thinking View (See → Decide → Act)'}
+                  </button>
+                  {thinkingOpen && (
+                    <ThinkingView
+                      ego={focusEgo ?? null}
+                      playing={playing}
+                      slowMo={slowMoPlayback}
+                      onTogglePlay={() => setPlaying((v) => !v)}
+                      onStepOne={() => {
+                        if (!simRef.current) return;
+                        setPlaying(false);
+                        simRef.current.step();
+                        const nextSnap = simRef.current.snapshot();
+                        ringRef.current.push(nextSnap);
+                        setSnapshot(nextSnap);
+                        setBufferSize(ringRef.current.size);
+                      }}
+                      onToggleSlowMo={() => setSlowMoPlayback((v) => !v)}
+                      hasCloneModel={Boolean(cloneModel)}
+                      hasPpoModel={Boolean(ppoModel)}
+                    />
+                  )}
+                </div>
+              )}
+
+              {/* Perturbation Saliency Bars (hidden in manual mode — §8.6 / A7) */}
+              {focusEgo && !manualMode && (
                 <div className="bg-[#090d13] border border-[rgba(180,194,214,0.14)] p-3 rounded-[5px]">
                   <div className="font-mono-tab text-[10px] text-[#8e9cb2] uppercase mb-0.5 flex items-center justify-between">
                     <span>What mattered most</span>
                     <span className="text-[#34d399]">{showRays ? 'Rays ON' : 'Rays OFF'}</span>
                   </div>
                   <p className="text-[11.5px] text-[#8e9cb2] m-0 mb-2 leading-snug">
-                    Shows which sensor mattered most for the car&apos;s current turn or brake (real perturbation).
+                    These inputs changed the driver&apos;s output most (perturbation test).
                   </p>
                   <div className="flex flex-col gap-1.5">
                     {SALIENCY_LABELS.map((lbl, i) => {
@@ -2121,7 +2256,8 @@ export function ProvingGroundPage() {
                 </button>
               </div>
 
-              {/* Phase B: Perception Pipeline & Belief Split Curtain */}
+              {/* Phase B: Perception Pipeline & Belief Split Curtain (hidden in manual mode — §5) */}
+              {!manualMode && (
               <div className="bg-[#090d13] border border-[rgba(180,194,214,0.16)] rounded-[6px] p-3 flex flex-col gap-2">
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-mono-tab text-[10px] text-[#34d399] uppercase font-bold">
@@ -2190,8 +2326,12 @@ export function ProvingGroundPage() {
                       onClick={() => setUseTrainedPpo((v) => !v)}
                       className={`dnf-btn !min-h-[28px] !py-0.5 !px-2 !text-[10.5px] ${useTrainedPpo ? 'dnf-btn-emerald' : ''}`}
                     >
-                      {useTrainedPpo ? 'Trained PPO ✓' : 'Risk Heuristic'}
+                      {useTrainedPpo ? 'Your Trained PPO ✓' : SHIPPED_PPO_ARTIFACT.shipped ? `Shipped PPO (${SHIPPED_PPO_ARTIFACT.evalSummary.completionRatePct}%)` : 'Risk Heuristic'}
                     </button>
+                  ) : SHIPPED_PPO_ARTIFACT.shipped ? (
+                    <Link to="/evolve" className="text-[#2dd4bf] font-mono-tab no-underline hover:underline">
+                      Shipped PPO ({SHIPPED_PPO_ARTIFACT.evalSummary.completionRatePct}%) · Train Yours →
+                    </Link>
                   ) : (
                     <Link to="/evolve" className="text-[#2dd4bf] font-mono-tab no-underline hover:underline">
                       No PPO Yet · Train →
@@ -2210,9 +2350,12 @@ export function ProvingGroundPage() {
                   );
                 })()}
               </div>
+              )}
 
-              {/* Visual Autonomy Debugger Timeline (8-stage recorded decision chain) */}
-              <DecisionRecorderPanel record={latestDecision} records={decisionRecRef.current.getAll()} />
+              {/* Visual Autonomy Debugger Timeline (hidden in manual mode — §5) */}
+              {!manualMode && (
+                <DecisionRecorderPanel record={latestDecision} records={decisionRecRef.current.getAll()} />
+              )}
 
               {/* 10-Mission Selector */}
               {tab === 'missions' && (

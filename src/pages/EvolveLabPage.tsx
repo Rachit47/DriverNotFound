@@ -26,7 +26,8 @@ import {
   type PpoTrainingMode,
 } from '../ai/ppoTrainer.ts';
 import type { PpoEvalSummary } from '../ai/ppoSimEnv.ts';
-import { makeNeatPolicy, STARTER_NEAT_CHAMPION } from '../ai/starterChampion.ts';
+import { makeNeatPolicy } from '../ai/starterChampion.ts';
+import { SHIPPED_NEAT_CHAMPION } from '../ai/shippedDrivers.ts';
 import { MiniTestTrack } from '../components/MiniTestTrack.tsx';
 import { ProfessorDirectorBar } from '../components/ProfessorDirectorBar.tsx';
 import { TopBar } from '../components/TopBar.tsx';
@@ -196,7 +197,7 @@ export function EvolveLabPage() {
   const [history, setHistory] = useState<GenPoint[]>([]);
   const [speciesBreakdown, setSpeciesBreakdown] = useState<SpeciesMemberSummary[]>([]);
   const [deltaThreshold, setDeltaThreshold] = useState<number>(1.05);
-  const [champion, setChampion] = useState<NeatGenome>(savedChamp ?? STARTER_NEAT_CHAMPION);
+  const [champion, setChampion] = useState<NeatGenome>(savedChamp ?? SHIPPED_NEAT_CHAMPION);
   const [gen0Genome, setGen0Genome] = useState<NeatGenome>(() => makeDefaultGen0());
   const [watchTarget, setWatchTarget] = useState<'gen0' | 'champ'>('champ');
   const workerRef = useRef<Worker | null>(null);
@@ -453,7 +454,7 @@ export function EvolveLabPage() {
                 </label>
 
                 <div className="flex gap-2">
-                  <button type="button" onClick={startPpoTraining} disabled={ppoRunning} className="dnf-btn dnf-btn-emerald flex-1 !min-h-[46px] !text-[14px]">
+                  <button type="button" onClick={startPpoTraining} disabled={ppoRunning} className="dnf-btn dnf-signal-go flex-1 !min-h-[48px] !text-[14px]">
                     <Play className="w-4 h-4 fill-current" />
                     {ppoRunning ? `Training Round ${ppoHistory.length}/${ppoIterations}…` : 'Train & Save PPO Model →'}
                   </button>
@@ -717,10 +718,13 @@ export function EvolveLabPage() {
           <button
             type="button"
             onClick={() => setGuideOpen((v) => !v)}
-            className="w-full flex items-center justify-between px-4 py-3 bg-transparent border-0 text-[#f2f4f8] text-[14px] font-semibold cursor-pointer"
+            className="w-full flex items-center justify-between gap-2 px-4 py-3 bg-[#d98a4a]/10 border-0 border-b border-[#d98a4a]/30 text-[#fcd39c] text-[14px] font-semibold cursor-pointer hover:bg-[#d98a4a]/18 transition-colors"
           >
-            <span>Plain-English Walkthrough: 6 Evolution Ideas Before You Press Start</span>
-            <ChevronDown className={`w-4 h-4 text-[#8e9cb2] transition-transform duration-200 ${guideOpen ? 'rotate-180' : ''}`} />
+            <span className="inline-flex items-center gap-2 text-left">
+              <span className="dnf-signal-dot" aria-hidden="true" />
+              Plain-English Walkthrough: 6 Evolution Ideas Before You Press Start
+            </span>
+            <ChevronDown className={`w-4 h-4 text-[#f5b982] shrink-0 transition-transform duration-200 ${guideOpen ? 'rotate-180' : ''}`} />
           </button>
           <div className="dnf-accordion" data-open={guideOpen ? 'true' : 'false'}>
             <div>
@@ -748,7 +752,7 @@ export function EvolveLabPage() {
               </span>
             </div>
 
-            <button type="button" onClick={startEvolution} disabled={running} className="dnf-btn dnf-btn-violet w-full !min-h-[46px] !text-[14px]">
+            <button type="button" onClick={startEvolution} disabled={running} className="dnf-btn dnf-signal-go w-full !min-h-[48px] !text-[14px]">
               <Play className="w-4 h-4 fill-current" />
               {running ? `Evolving Gen ${history.length}/${generations}...` : 'Step 1: Evolve New Champion →'}
             </button>

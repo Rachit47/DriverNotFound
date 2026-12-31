@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { X, ArrowRight, BookOpen, ChevronDown } from 'lucide-react';
+import { MathTex } from './MathTex.tsx';
 import { TERM_REGISTRY } from '../ui/termRegistry.ts';
 import { useAppStore } from '../store/useAppStore.ts';
 
@@ -71,7 +72,7 @@ export function TermRefresherModal() {
         className="anim-modal reticle w-full sm:max-w-lg bg-[#121822] border border-[rgba(180,194,214,0.28)] p-5 pb-safe max-h-[88dvh] overflow-y-auto overscroll-contain"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-start justify-between gap-3 mb-4 sticky top-0 bg-[#121822] pb-2 z-10">
+        <div className="flex items-start justify-between gap-3 mb-4 pb-3 border-b border-[rgba(180,194,214,0.12)]">
           <div>
             <div className="font-mono-tab text-[10.5px] tracking-[0.08em] uppercase text-[#d98a4a] flex items-center gap-1.5">
               <BookOpen className="w-3.5 h-3.5" />
@@ -131,16 +132,28 @@ export function TermRefresherModal() {
               onClick={() => setShowFormal((v) => !v)}
               className="w-full flex items-center justify-between px-3.5 py-2.5 bg-transparent border-0 text-[#b6c2d4] hover:text-[#f2f4f8] text-[12.5px] font-medium cursor-pointer"
             >
-              <span>Formal engineering definition</span>
+              <span>Formal definition &amp; formula</span>
               <ChevronDown
                 className={`w-4 h-4 transition-transform duration-200 ${showFormal ? 'rotate-180' : ''}`}
               />
             </button>
             <div className="dnf-accordion" data-open={showFormal ? 'true' : 'false'}>
               <div>
-                <p className="px-3.5 pb-3.5 pt-0 m-0 text-[13.5px] font-mono-tab text-[#dbe6f5] leading-relaxed">
-                  {entry.engineer}
-                </p>
+                <div className="px-3.5 pb-3.5 pt-0 flex flex-col gap-2.5">
+                  <p className="m-0 text-[13.5px] text-[#dbe6f5] leading-relaxed">
+                    {entry.engineer}
+                  </p>
+                  {entry.formulaLatex && (
+                    <div className="bg-[#05070b] border border-[rgba(180,194,214,0.18)] rounded-[6px] px-3 py-2.5 text-[#f2f4f8] overflow-x-auto">
+                      <MathTex latex={entry.formulaLatex} displayMode ariaLabel={`${entry.label} formula`} />
+                      {entry.formulaNote && (
+                        <p className="m-0 mt-1.5 text-[12px] text-[#b6c2d4] leading-snug">
+                          {entry.formulaNote}
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
           </div>

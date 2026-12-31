@@ -445,6 +445,16 @@ input[type='range'].dnf-dial::-moz-range-thumb {
   }
 }
 
+/* Right-to-left road surface scroll so cars heading right feel genuinely moving */
+@keyframes roadSurfaceScroll {
+  from {
+    stroke-dashoffset: 0;
+  }
+  to {
+    stroke-dashoffset: 36;
+  }
+}
+
 @keyframes dnf-led {
   0%,
   100% {
@@ -499,6 +509,10 @@ input[type='range'].dnf-dial::-moz-range-thumb {
   stroke-dasharray: 8 10;
   animation: roadDashFlow 1.6s linear infinite;
 }
+.anim-road-flow {
+  stroke-dasharray: 18 18;
+  animation: roadSurfaceScroll 0.85s linear infinite;
+}
 .anim-float {
   animation: gentleFloat 3.6s ease-in-out infinite;
 }
@@ -542,10 +556,62 @@ input[type='range'].dnf-dial::-moz-range-thumb {
   transform: scale(1.06);
 }
 
-/* Accessible Focus Ring */
+/* Accessible Focus Ring (kerb yellow ties road art to keyboard nav) */
 :focus-visible {
-  outline: 2px solid var(--accent-warm);
+  outline: 2.5px solid #f2b705;
   outline-offset: 2px;
+}
+
+/* 3-Tier Semantic Signal System (Hick's Law, Recognition Over Recall, WCAG AA) */
+@layer components {
+  /* Tier 1: Single primary next action per screen (Indian NH Signboard green) */
+  .dnf-signal-go {
+    background: #0c6b45;
+    color: #ffffff;
+    border: 1.5px solid #4ade80;
+    font-weight: 600;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22), 0 4px 16px rgba(12, 107, 69, 0.32);
+  }
+  .dnf-signal-go:hover {
+    background: #0f8254;
+    border-color: #86efac;
+  }
+  .dnf-signal-go:disabled {
+    background: #142620;
+    border-color: rgba(74, 222, 128, 0.22);
+    color: #9fb0c4;
+    box-shadow: none;
+  }
+
+  /* Tier 2: Persistent calm comprehension / reference signal (Glossary, Symbols, Thinking View) */
+  .dnf-signal-help {
+    background: rgba(217, 138, 74, 0.13);
+    color: #fcd39c;
+    border: 1.25px solid rgba(217, 138, 74, 0.58);
+    box-shadow: inset 0 1px 0 rgba(255, 232, 200, 0.09);
+  }
+  .dnf-signal-help:hover {
+    background: rgba(217, 138, 74, 0.23);
+    border-color: rgba(245, 185, 130, 0.9);
+    color: #fff4e6;
+  }
+
+  /* Tier 3: Highway signboard danger / crash alert (always paired with words/icon) */
+  .dnf-signal-warn {
+    background: #a8102f;
+    color: #ffffff;
+    border: 1.5px solid rgba(255, 255, 255, 0.85);
+    box-shadow: inset 0 0 0 2px rgba(168, 16, 47, 0.9);
+  }
+
+  /* Steady non-distracting beacon dot for always-available reference tools */
+  .dnf-signal-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 9999px;
+    background: #f5b982;
+    flex-shrink: 0;
+  }
 }
 
 /* Safe Touch Targets on Mobile */
@@ -656,4 +722,250 @@ html[data-text-size='large'] body {
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
+}
+
+/* Readable baseline labels & compact phone-landscape cockpit (844x390 / §12.3 / A8) */
+@media (max-height: 460px) and (orientation: landscape) {
+  .dnf-topbar {
+    height: 42px !important;
+    padding-top: 0 !important;
+  }
+  .dnf-play-toolbar {
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    padding-top: 4px !important;
+    padding-bottom: 4px !important;
+    gap: 6px !important;
+  }
+  .dnf-play-director {
+    display: none !important;
+  }
+  .dnf-play-caption {
+    display: none !important;
+  }
+  .dnf-play-stage {
+    flex: none !important;
+    height: calc(100dvh - 96px) !important;
+    min-height: 0 !important;
+    max-height: calc(100dvh - 96px) !important;
+    overflow: hidden !important;
+  }
+  .dnf-play-chaos {
+    padding-top: 4px !important;
+    padding-bottom: 4px !important;
+  }
+  .dnf-welcome-card {
+    padding: 12px 16px !important;
+    max-height: 94dvh !important;
+  }
+  .dnf-welcome-card h2 {
+    font-size: 18px !important;
+    margin-top: 2px !important;
+  }
+  .dnf-welcome-card .dnf-welcome-desc,
+  .dnf-welcome-card .dnf-welcome-legend {
+    display: none !important;
+  }
+}
+
+/* Keep small labels readable on phone-first layout (§7: min ~12px UI labels) */
+.dnf-label-min {
+  font-size: max(12px, 0.75rem);
+}
+
+/* Unified Direction A Dark Reading Panel (cohesive dark mode across all 35 lessons) */
+.dnf-chalk-panel {
+  background: #10161d !important;
+  color: #edf2f7 !important;
+  border-color: rgba(238, 242, 245, 0.14) !important;
+}
+.dnf-chalk-panel .dnf-chalk-bar {
+  background: #0b1016 !important;
+  border-bottom-color: rgba(238, 242, 245, 0.12) !important;
+}
+.dnf-chalk-panel .dnf-chalk-bar button {
+  color: #a9b8ca;
+}
+.dnf-chalk-panel .dnf-chalk-bar button:hover {
+  background: rgba(238, 242, 245, 0.06) !important;
+  color: #f4f7f8 !important;
+}
+.dnf-chalk-panel .dnf-chalk-bar button.bg-\[\#0c6b45\] {
+  background: #0c6b45 !important;
+  color: #ffffff !important;
+  border-color: #34d399 !important;
+}
+.dnf-chalk-panel h2,
+.dnf-chalk-panel h3,
+.dnf-chalk-panel strong {
+  color: #f4f7f8 !important;
+}
+.dnf-chalk-panel .prose-workshop,
+.dnf-chalk-panel p,
+.dnf-chalk-panel li {
+  color: #d3dde8 !important;
+}
+.dnf-chalk-panel .dnf-chalk-muted {
+  color: #9fb0c4 !important;
+}
+.dnf-chalk-panel .katex,
+.dnf-chalk-panel .katex-workshop,
+.dnf-chalk-panel .katex-display,
+.dnf-chalk-panel .katex span {
+  color: #f4f7f8 !important;
+}
+/* Nested cards match the unified dark NH system */
+.dnf-chalk-panel .workshop-card,
+.dnf-chalk-panel [class*='bg-[#121822]'] {
+  background: #161e27 !important;
+  border-color: rgba(238, 242, 245, 0.14) !important;
+  color: #edf2f7 !important;
+}
+.dnf-chalk-panel [class*='bg-[#090d13]'] {
+  background: #0c1117 !important;
+  border-color: rgba(238, 242, 245, 0.13) !important;
+  color: #edf2f7 !important;
+}
+.dnf-chalk-panel [class*='text-[#f2f4f8]'],
+.dnf-chalk-panel [class*='text-[#dbe6f5]'] {
+  color: #edf2f7 !important;
+}
+.dnf-chalk-panel [class*='text-[#b6c2d4]'],
+.dnf-chalk-panel [class*='text-[#8e9cb2]'] {
+  color: #9fb0c4 !important;
+}
+.dnf-chalk-panel [class*='text-[#34d399]'],
+.dnf-chalk-panel [class*='text-[#4ade80]'],
+.dnf-chalk-panel [class*='text-[#6ee7b7]'],
+.dnf-chalk-panel [class*='text-[#a7f3d0]'] {
+  color: #4ade80 !important;
+}
+.dnf-chalk-panel [class*='text-[#38bdf8]'],
+.dnf-chalk-panel [class*='text-[#7dd3fc]'] {
+  color: #7dd3fc !important;
+}
+.dnf-chalk-panel [class*='text-[#f5b982]'],
+.dnf-chalk-panel [class*='text-[#fcd34d]'],
+.dnf-chalk-panel [class*='text-[#d98a4a]'] {
+  color: #f5b982 !important;
+}
+.dnf-chalk-panel [class*='text-[#fda4af]'],
+.dnf-chalk-panel [class*='text-[#fecdd3]'] {
+  color: #fda4af !important;
+}
+.dnf-chalk-panel .dnf-chalk-incident {
+  background: #0c6b45 !important;
+  border: 2px solid rgba(238, 242, 245, 0.85) !important;
+  border-left: 5px solid #34d399 !important;
+  color: #ffffff !important;
+}
+.dnf-chalk-panel .dnf-chalk-incident p,
+.dnf-chalk-panel .dnf-chalk-incident strong,
+.dnf-chalk-panel .dnf-chalk-incident div {
+  color: #f4faf7 !important;
+}
+.dnf-chalk-panel .dnf-chalk-card {
+  background: #161e27 !important;
+  border: 1px solid rgba(238, 242, 245, 0.14) !important;
+  color: #edf2f7 !important;
+}
+.dnf-chalk-panel .dnf-chalk-card .text-\[\#0c6b45\] {
+  color: #4ade80 !important;
+}
+.dnf-chalk-panel .dnf-chalk-card .text-\[\#34d399\],
+.dnf-chalk-panel .dnf-chalk-card .text-\[\#7dd3fc\] {
+  color: #4ade80 !important;
+}
+.dnf-chalk-panel .bg-white\/\[0\.06\] {
+  background: rgba(238, 242, 245, 0.1) !important;
+}
+.dnf-chalk-panel .dnf-chalk-sticky {
+  background: rgba(11, 16, 22, 0.96) !important;
+  border-top-color: rgba(238, 242, 245, 0.14) !important;
+}
+.dnf-chalk-panel .dnf-chalk-sticky > span {
+  color: #cbd5e1 !important;
+}
+.dnf-chalk-panel .dnf-chalk-sticky .dnf-btn {
+  background: #1a232e !important;
+  color: #f4f7f8 !important;
+  border-color: rgba(238, 242, 245, 0.24) !important;
+}
+.dnf-chalk-panel .dnf-chalk-sticky .dnf-btn:disabled {
+  background: #121820 !important;
+  color: #64748b !important;
+  border-color: rgba(238, 242, 245, 0.1) !important;
+}
+.dnf-chalk-panel .dnf-chalk-sticky .dnf-signal-go,
+.dnf-chalk-panel .dnf-signal-go,
+.dnf-chalk-panel .dnf-chalk-sticky .dnf-btn-warm,
+.dnf-chalk-panel .dnf-btn-warm,
+.dnf-chalk-panel .dnf-btn-emerald {
+  background: #0c6b45 !important;
+  color: #ffffff !important;
+  border-color: #4ade80 !important;
+}
+.dnf-chalk-panel [class*='text-[#c4b5fd]'] {
+  color: #c4b5fd !important;
+}
+/* Ensure RuleDriverCard / DriverInfoCard keeps crisp dark status colors */
+.dnf-chalk-panel .dnf-rule-card {
+  background: #0f1620 !important;
+  color: #f2f4f8 !important;
+  border-color: rgba(56, 189, 248, 0.7) !important;
+}
+.dnf-chalk-panel .dnf-rule-card strong,
+.dnf-chalk-panel .dnf-rule-card div,
+.dnf-chalk-panel .dnf-rule-card span,
+.dnf-chalk-panel .dnf-rule-card code {
+  color: inherit !important;
+}
+.dnf-chalk-panel .dnf-chalk-dark-preserve {
+  background: #0c131d !important;
+  border-color: rgba(238, 242, 245, 0.18) !important;
+  color: #f2f4f8 !important;
+}
+.dnf-chalk-panel .dnf-chalk-dark-preserve p,
+.dnf-chalk-panel .dnf-chalk-dark-preserve strong,
+.dnf-chalk-panel .dnf-chalk-dark-preserve span,
+.dnf-chalk-panel .dnf-chalk-dark-preserve div {
+  color: #dbe6f5 !important;
+}
+/* Compact landscape layout for FirstBrakeChallenge on 844x390 */
+@media (max-height: 460px) and (orientation: landscape) {
+  .dnf-firstbrake-wrap {
+    padding-top: 4px !important;
+    padding-bottom: 8px !important;
+  }
+  .dnf-firstbrake-grid {
+    display: grid !important;
+    grid-template-columns: 1.08fr 1fr !important;
+    max-height: calc(100dvh - 58px) !important;
+  }
+  .dnf-firstbrake-canvas {
+    height: calc(100dvh - 62px) !important;
+    min-height: 240px !important;
+    max-height: 330px !important;
+  }
+  .dnf-firstbrake-panel {
+    padding: 10px 12px !important;
+    gap: 8px !important;
+    border-top: 0 !important;
+    border-left: 2px solid rgba(244, 247, 245, 0.2) !important;
+    justify-content: center !important;
+  }
+  .dnf-firstbrake-sign {
+    padding: 9px 11px !important;
+  }
+  .dnf-firstbrake-sign h1 {
+    font-size: 17px !important;
+  }
+  .dnf-firstbrake-sign p {
+    font-size: 12px !important;
+    margin-top: 3px !important;
+  }
+  .dnf-firstbrake-btn {
+    min-height: 46px !important;
+    font-size: 17px !important;
+  }
 }

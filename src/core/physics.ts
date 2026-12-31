@@ -31,6 +31,33 @@ export function computeStoppingDistance(
   return { reaction, braking, total: reaction + braking };
 }
 
+/** Shared relative closing speed (km/h) used by both Unit 1.1's live bench and its formula panel. */
+export function computeClosingSpeed(
+  egoSpeedKmh: number,
+  targetSpeedKmh: number,
+  mergeAngleDeg = 0
+): number {
+  return egoSpeedKmh - targetSpeedKmh * Math.cos((mergeAngleDeg * Math.PI) / 180);
+}
+
+/** Shared Chai-Cup jerk model used by both Unit 1.2's live bench and its formula panel. */
+export function computeChaiJerk(
+  brakeForcePct: number,
+  pedalRampSmoothness: number
+): { peakDecel: number; rampTimeSec: number; peakJerk: number; spilled: boolean } {
+  const force = clamp(brakeForcePct, 0, 100) / 100;
+  const smooth = clamp(pedalRampSmoothness, 1, 10);
+  const peakDecel = force * 9.0;
+  const rampTimeSec = 0.08 + smooth * 0.22;
+  const peakJerk = peakDecel / rampTimeSec;
+  return {
+    peakDecel,
+    rampTimeSec,
+    peakJerk,
+    spilled: peakJerk > 3.5,
+  };
+}
+
 /** Time-to-Collision (s) from distance gap and closing speed (vEgo - vTarget). */
 export function computeTtc(distanceM: number, closingSpeedMs: number): number {
   if (distanceM <= 0) return 0;

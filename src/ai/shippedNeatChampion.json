@@ -1,0 +1,484 @@
+{
+  "schemaVersion": 1,
+  "seed": 4042026,
+  "popSize": 20,
+  "generations": 12,
+  "trainSeeds": [
+    710101,
+    710102,
+    710103,
+    710104,
+    710105,
+    710106,
+    710107,
+    710108
+  ],
+  "evalSeeds": [
+    920201,
+    920202,
+    920203,
+    920204,
+    920205,
+    920206
+  ],
+  "genome": {
+    "id": "g-10-14",
+    "inputCount": 9,
+    "outputCount": 2,
+    "nodes": [
+      {
+        "id": 0,
+        "kind": "input",
+        "layer": 0,
+        "bias": 0,
+        "activation": "tanh"
+      },
+      {
+        "id": 1,
+        "kind": "input",
+        "layer": 0,
+        "bias": 0,
+        "activation": "tanh"
+      },
+      {
+        "id": 2,
+        "kind": "input",
+        "layer": 0,
+        "bias": 0,
+        "activation": "tanh"
+      },
+      {
+        "id": 3,
+        "kind": "input",
+        "layer": 0,
+        "bias": 0,
+        "activation": "tanh"
+      },
+      {
+        "id": 4,
+        "kind": "input",
+        "layer": 0,
+        "bias": 0,
+        "activation": "tanh"
+      },
+      {
+        "id": 5,
+        "kind": "input",
+        "layer": 0,
+        "bias": 0,
+        "activation": "tanh"
+      },
+      {
+        "id": 6,
+        "kind": "input",
+        "layer": 0,
+        "bias": 0,
+        "activation": "tanh"
+      },
+      {
+        "id": 7,
+        "kind": "input",
+        "layer": 0,
+        "bias": 0,
+        "activation": "tanh"
+      },
+      {
+        "id": 8,
+        "kind": "input",
+        "layer": 0,
+        "bias": 0,
+        "activation": "tanh"
+      },
+      {
+        "id": 9,
+        "kind": "output",
+        "layer": 1,
+        "bias": 0.6172087826251179,
+        "activation": "tanh"
+      },
+      {
+        "id": 10,
+        "kind": "output",
+        "layer": 1,
+        "bias": 0.15976383266581026,
+        "activation": "tanh"
+      },
+      {
+        "id": 11,
+        "kind": "hidden",
+        "layer": 0.5,
+        "bias": -0.0709451512306863,
+        "activation": "tanh"
+      },
+      {
+        "id": 12,
+        "kind": "hidden",
+        "layer": 0.5,
+        "bias": 0.5178043219780026,
+        "activation": "tanh"
+      },
+      {
+        "id": 13,
+        "kind": "hidden",
+        "layer": 0.5,
+        "bias": 0.20371461085636053,
+        "activation": "tanh"
+      }
+    ],
+    "connections": [
+      {
+        "innovation": 1,
+        "from": 0,
+        "to": 9,
+        "weight": -0.3588890425379918,
+        "enabled": true
+      },
+      {
+        "innovation": 2,
+        "from": 0,
+        "to": 10,
+        "weight": 1.1615876645602803,
+        "enabled": true
+      },
+      {
+        "innovation": 3,
+        "from": 1,
+        "to": 9,
+        "weight": -0.19619324086763035,
+        "enabled": true
+      },
+      {
+        "innovation": 4,
+        "from": 1,
+        "to": 10,
+        "weight": 1.6098103131767272,
+        "enabled": true
+      },
+      {
+        "innovation": 5,
+        "from": 2,
+        "to": 9,
+        "weight": -3.2812718484303063,
+        "enabled": false
+      },
+      {
+        "innovation": 6,
+        "from": 2,
+        "to": 10,
+        "weight": 0.15589810198324835,
+        "enabled": false
+      },
+      {
+        "innovation": 7,
+        "from": 3,
+        "to": 9,
+        "weight": 1.2003757915899804,
+        "enabled": false
+      },
+      {
+        "innovation": 8,
+        "from": 3,
+        "to": 10,
+        "weight": -0.7535947069928546,
+        "enabled": false
+      },
+      {
+        "innovation": 9,
+        "from": 4,
+        "to": 9,
+        "weight": 0.5429289776578757,
+        "enabled": false
+      },
+      {
+        "innovation": 10,
+        "from": 4,
+        "to": 10,
+        "weight": 1.1408096997882446,
+        "enabled": false
+      },
+      {
+        "innovation": 11,
+        "from": 5,
+        "to": 9,
+        "weight": -0.23289631588769413,
+        "enabled": true
+      },
+      {
+        "innovation": 12,
+        "from": 5,
+        "to": 10,
+        "weight": 1.0191652576110366,
+        "enabled": true
+      },
+      {
+        "innovation": 13,
+        "from": 6,
+        "to": 9,
+        "weight": -1.4989745319294492,
+        "enabled": true
+      },
+      {
+        "innovation": 14,
+        "from": 6,
+        "to": 10,
+        "weight": -0.41958474737235696,
+        "enabled": true
+      },
+      {
+        "innovation": 15,
+        "from": 7,
+        "to": 9,
+        "weight": -1.0271420613729614,
+        "enabled": true
+      },
+      {
+        "innovation": 16,
+        "from": 7,
+        "to": 10,
+        "weight": 1.95227797784952,
+        "enabled": true
+      },
+      {
+        "innovation": 17,
+        "from": 8,
+        "to": 9,
+        "weight": -0.49534091353416443,
+        "enabled": true
+      },
+      {
+        "innovation": 18,
+        "from": 8,
+        "to": 10,
+        "weight": 1.046203167463799,
+        "enabled": false
+      },
+      {
+        "innovation": 19,
+        "from": 8,
+        "to": 11,
+        "weight": 0.5219854895433734,
+        "enabled": true
+      },
+      {
+        "innovation": 20,
+        "from": 11,
+        "to": 10,
+        "weight": 0.6902506944630475,
+        "enabled": true
+      },
+      {
+        "innovation": 35,
+        "from": 4,
+        "to": 12,
+        "weight": 0.74655135417127,
+        "enabled": true
+      },
+      {
+        "innovation": 28,
+        "from": 12,
+        "to": 9,
+        "weight": 0.46911912431094843,
+        "enabled": false
+      },
+      {
+        "innovation": 30,
+        "from": 5,
+        "to": 11,
+        "weight": -0.9294578767521684,
+        "enabled": true
+      },
+      {
+        "innovation": 41,
+        "from": 0,
+        "to": 12,
+        "weight": 0.28973502492583453,
+        "enabled": true
+      },
+      {
+        "innovation": 45,
+        "from": 2,
+        "to": 13,
+        "weight": 1.063536662501198,
+        "enabled": true
+      },
+      {
+        "innovation": 43,
+        "from": 13,
+        "to": 10,
+        "weight": 0.09589642869456899,
+        "enabled": true
+      },
+      {
+        "innovation": 46,
+        "from": 12,
+        "to": 13,
+        "weight": -0.23521223245188594,
+        "enabled": true
+      }
+    ],
+    "fitness": 417.53,
+    "generation": 11
+  },
+  "generationHistory": [
+    {
+      "gen": 1,
+      "bestFitness": 21.37,
+      "meanFitness": -63.78,
+      "speciesCount": 1,
+      "nodes": 11,
+      "enabledConnections": 18
+    },
+    {
+      "gen": 2,
+      "bestFitness": 41.39,
+      "meanFitness": -31.53,
+      "speciesCount": 1,
+      "nodes": 11,
+      "enabledConnections": 18
+    },
+    {
+      "gen": 3,
+      "bestFitness": 413.86,
+      "meanFitness": -23.99,
+      "speciesCount": 1,
+      "nodes": 11,
+      "enabledConnections": 13
+    },
+    {
+      "gen": 4,
+      "bestFitness": 54.31,
+      "meanFitness": 2.01,
+      "speciesCount": 1,
+      "nodes": 11,
+      "enabledConnections": 13
+    },
+    {
+      "gen": 5,
+      "bestFitness": 393.54,
+      "meanFitness": 27.17,
+      "speciesCount": 1,
+      "nodes": 11,
+      "enabledConnections": 13
+    },
+    {
+      "gen": 6,
+      "bestFitness": 405.41,
+      "meanFitness": 57.44,
+      "speciesCount": 1,
+      "nodes": 11,
+      "enabledConnections": 13
+    },
+    {
+      "gen": 7,
+      "bestFitness": 135.25,
+      "meanFitness": -15.91,
+      "speciesCount": 2,
+      "nodes": 11,
+      "enabledConnections": 13
+    },
+    {
+      "gen": 8,
+      "bestFitness": 149.88,
+      "meanFitness": 3.49,
+      "speciesCount": 6,
+      "nodes": 11,
+      "enabledConnections": 13
+    },
+    {
+      "gen": 9,
+      "bestFitness": 416.47,
+      "meanFitness": 26.66,
+      "speciesCount": 6,
+      "nodes": 11,
+      "enabledConnections": 12
+    },
+    {
+      "gen": 10,
+      "bestFitness": 413.11,
+      "meanFitness": 16.48,
+      "speciesCount": 4,
+      "nodes": 11,
+      "enabledConnections": 12
+    },
+    {
+      "gen": 11,
+      "bestFitness": 417.53,
+      "meanFitness": 57.14,
+      "speciesCount": 4,
+      "nodes": 14,
+      "enabledConnections": 19
+    },
+    {
+      "gen": 12,
+      "bestFitness": 43.51,
+      "meanFitness": 1.27,
+      "speciesCount": 4,
+      "nodes": 14,
+      "enabledConnections": 19
+    }
+  ],
+  "evalSummary": {
+    "episodes": 6,
+    "finished": 4,
+    "crashed": 2,
+    "completionRatePct": 66.7,
+    "crashRatePct": 33.3,
+    "avgSpeedKmh": 66.9,
+    "perSeed": [
+      {
+        "seed": 920201,
+        "corridorId": "hyderabad-orr",
+        "weather": "dry",
+        "fitness": 393.48,
+        "finished": true,
+        "crashed": false,
+        "speedKmh": 60.681040369478474
+      },
+      {
+        "seed": 920202,
+        "corridorId": "indore-corridor",
+        "weather": "wet",
+        "fitness": -8.73,
+        "finished": false,
+        "crashed": true,
+        "speedKmh": 73.33152348984156
+      },
+      {
+        "seed": 920203,
+        "corridorId": "mumbai-sea-link",
+        "weather": "monsoon",
+        "fitness": 404.6,
+        "finished": true,
+        "crashed": false,
+        "speedKmh": 39.10058245901797
+      },
+      {
+        "seed": 920204,
+        "corridorId": "agra-lucknow",
+        "weather": "fog",
+        "fitness": -5.56,
+        "finished": false,
+        "crashed": true,
+        "speedKmh": 76.53018876653456
+      },
+      {
+        "seed": 920205,
+        "corridorId": "bengaluru-orr",
+        "weather": "wet",
+        "fitness": 434.71,
+        "finished": true,
+        "crashed": false,
+        "speedKmh": 65.72366221833205
+      },
+      {
+        "seed": 920206,
+        "corridorId": "nh-909",
+        "weather": "monsoon",
+        "fitness": 440.82,
+        "finished": true,
+        "crashed": false,
+        "speedKmh": 85.76720553094123
+      }
+    ]
+  }
+}

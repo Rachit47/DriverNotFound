@@ -1,284 +1,49 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Play, AlertTriangle, CloudRain, Radar } from 'lucide-react';
+import {
+  ArrowDown,
+  ArrowRight,
+  CheckCircle2,
+  Eye,
+  Gauge,
+  GitBranch,
+  Lock,
+  Play,
+  ShieldCheck,
+} from 'lucide-react';
 import { TopBar } from '../components/TopBar.tsx';
+import { FirstBrakeChallenge } from '../components/FirstBrakeChallenge.tsx';
 import { MathTex } from '../components/MathTex.tsx';
-import { ALL_MODULES } from '../academy/curriculum.ts';
+import { LIGHT_MODULES } from '../academy/curriculumMeta.ts';
+import {
+  DRIVER_DISPLAY,
+  SHIPPED_NEAT_ARTIFACT,
+  SHIPPED_PPO_ARTIFACT,
+  isDriverLocked,
+} from '../ai/shippedDrivers.ts';
 import { getCurrentJourneyStep } from '../core/journeySpine.ts';
+import { GRAVITY, computeStoppingDistance } from '../core/physics.ts';
+import { DEMO_REACTION_DELAY_SEC, DEMO_ROAD_GRIP } from '../core/scenarios.ts';
 import { CORRIDOR_LIST } from '../core/roadSpline.ts';
-import { POLICY_META } from '../core/types.ts';
-import { audioEngine } from '../audio/audioEngine.ts';
 import { useAppStore } from '../store/useAppStore.ts';
 import { useDocumentTitle } from '../hooks/useDocumentTitle.ts';
-
-interface LivePreviewStats {
-  distanceM: number;
-  closingMs: number;
-  ttcSec: number;
-  speedKmh: number;
-  mu: number;
-  caption: string;
-}
-
-function HeroProvingStrip({
-  coneNonce,
-  monsoon,
-  xray,
-  onStats,
-}: {
-  coneNonce: number;
-  monsoon: boolean;
-  xray: boolean;
-  onStats: (s: LivePreviewStats) => void;
-}) {
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const coneRef = useRef<{ active: boolean; y: number; lane: number }>({
-    active: false,
-    y: 0,
-    lane: 1,
-  });
-  const monsoonRef = useRef(monsoon);
-  monsoonRef.current = monsoon;
-  const xrayRef = useRef(xray);
-  xrayRef.current = xray;
-  const onStatsRef = useRef(onStats);
-  onStatsRef.current = onStats;
-
-  useEffect(() => {
-    if (coneNonce > 0) {
-      const lane = coneNonce % 2 === 0 ? 1 : 0;
-      coneRef.current = { active: true, y: 42, lane };
-      audioEngine.unlock();
-      audioEngine.playSonar(lane === 0 ? -0.45 : 0.45, 1.3);
-    }
-  }, [coneNonce]);
-
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-
-    let raf = 0;
-    let w = 520;
-    let h = 340;
-    let t = 0;
-    let egoLaneX = 0;
-    let speedKmh = 84;
-    let lastReport = 0;
-
-    const resize = () => {
-      const r = canvas.getBoundingClientRect();
-      const dpr = Math.min(2, window.devicePixelRatio || 1);
-      w = Math.max(260, r.width);
-      h = Math.max(260, r.height);
-      canvas.width = Math.round(w * dpr);
-      canvas.height = Math.round(h * dpr);
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    };
-    resize();
-    const ro = new ResizeObserver(resize);
-    ro.observe(canvas);
-
-    const frame = (now: number) => {
-      raf = requestAnimationFrame(frame);
-      if (document.hidden) return;
-      t += 1 / 60;
-
-      const isWet = monsoonRef.current;
-      const showXray = xrayRef.current;
-      const mu = isWet ? 0.48 : 0.95;
-      const targetV = isWet ? 58 : 84;
-      speedKmh += (targetV - speedKmh) * 0.04;
-      const vMs = speedKmh / 3.6;
-
-      ctx.fillStyle = isWet ? '#070c12' : '#090d13';
-      ctx.fillRect(0, 0, w, h);
-
-      const roadW = Math.min(264, w * 0.64);
-      const curveAt = (py: number) => Math.sin((py / h) * 2.1 - t * (isWet ? 0.4 : 0.58)) * 22;
-
-      // Asphalt surface
-      for (let py = 0; py < h; py += 6) {
-        const cx = w * 0.5 + curveAt(py);
-        ctx.fillStyle = isWet ? '#0e1621' : '#131a26';
-        ctx.fillRect(cx - roadW / 2 - 5, py, roadW + 10, 7);
-        ctx.fillStyle = isWet ? '#131e2c' : '#182130';
-        ctx.fillRect(cx - roadW / 2, py, roadW, 7);
-      }
-
-      // Shoulders
-      ctx.strokeStyle = isWet ? 'rgba(56,189,248,0.34)' : 'rgba(217,138,74,0.36)';
-      ctx.lineWidth = 2;
-      [-roadW / 2, roadW / 2].forEach((off) => {
-        ctx.beginPath();
-        for (let py = 0; py <= h; py += 8) {
-          const x = w * 0.5 + curveAt(py) + off;
-          if (py === 0) ctx.moveTo(x, py);
-          else ctx.lineTo(x, py);
-        }
-        ctx.stroke();
-      });
-
-      // Lane dashes
-      const scroll = (t * vMs * 7.2) % 44;
-      ctx.strokeStyle = 'rgba(180,194,214,0.22)';
-      ctx.lineWidth = 1.5;
-      [-roadW / 6, roadW / 6].forEach((off) => {
-        for (let py = -44 + scroll; py < h; py += 44) {
-          ctx.beginPath();
-          ctx.moveTo(w * 0.5 + curveAt(py) + off, py);
-          ctx.lineTo(w * 0.5 + curveAt(py + 22) + off, py + 22);
-          ctx.stroke();
-        }
-      });
-
-      // Monsoon rain streaks
-      if (isWet) {
-        ctx.strokeStyle = 'rgba(125,211,252,0.16)';
-        ctx.lineWidth = 1;
-        for (let i = 0; i < 28; i++) {
-          const rx = ((i * 73 + t * 240) % (w + 40)) - 20;
-          const ry = ((i * 41 + t * 520) % (h + 40)) - 20;
-          ctx.beginPath();
-          ctx.moveTo(rx, ry);
-          ctx.lineTo(rx - 6, ry + 18);
-          ctx.stroke();
-        }
-      }
-
-      const cone = coneRef.current;
-      const egoY = h * 0.68;
-      let targetOffset = 0;
-      let distM = 48;
-      let caption = isWet
-        ? 'Monsoon active (grip μ = 0.48): Unit 404 slowed gently to protect wet braking margin.'
-        : 'Dry corridor ahead: Unit 404 sweeps rays forward and holds the center line.';
-
-      if (cone.active) {
-        cone.y += isWet ? 1.95 : 2.65;
-        const coneOff = cone.lane === 0 ? -roadW / 3 : 0;
-        const cx = w * 0.5 + curveAt(cone.y) + coneOff;
-
-        if (cone.y < egoY) {
-          distM = Math.max(1.5, ((egoY - cone.y) / 10));
-          targetOffset = cone.lane === 0 ? roadW / 3 : -roadW / 3;
-          caption =
-            cone.y < egoY - 60
-              ? 'Hazard detected early — shifting gently into the open adjacent lane.'
-              : 'Passing cone smoothly with comfortable lateral clearance.';
-        } else {
-          distM = 48;
-          caption = 'Cone cleared! Drifting smoothly back toward lane center.';
-        }
-
-        ctx.strokeStyle = 'rgba(245,158,11,0.45)';
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.arc(cx, cone.y, 14 + Math.sin(t * 9) * 2.5, 0, Math.PI * 2);
-        ctx.stroke();
-
-        ctx.fillStyle = '#f59e0b';
-        ctx.beginPath();
-        ctx.moveTo(cx, cone.y - 11);
-        ctx.lineTo(cx + 9, cone.y + 8);
-        ctx.lineTo(cx - 9, cone.y + 8);
-        ctx.closePath();
-        ctx.fill();
-
-        if (cone.y > h + 26) cone.active = false;
-      }
-
-      egoLaneX += (targetOffset - egoLaneX) * (isWet ? 0.055 : 0.085);
-      const egoX = w * 0.5 + curveAt(egoY) + egoLaneX;
-
-      if (showXray) {
-        // Planned smooth curve ribbon
-        ctx.strokeStyle = 'rgba(56, 189, 248, 0.56)';
-        ctx.lineWidth = 2.4;
-        ctx.setLineDash([6, 6]);
-        ctx.beginPath();
-        ctx.moveTo(egoX, egoY - 22);
-        for (let py = egoY - 28; py >= egoY - 122; py -= 12) {
-          ctx.lineTo(w * 0.5 + curveAt(py) + egoLaneX * 0.9, py);
-        }
-        ctx.stroke();
-        ctx.setLineDash([]);
-
-        // Sensor TTC fan
-        for (let i = -3; i <= 3; i++) {
-          const ang = -Math.PI / 2 + i * 0.16;
-          const coneHit =
-            cone.active &&
-            cone.y < egoY &&
-            Math.abs(
-              w * 0.5 +
-                curveAt(cone.y) +
-                (cone.lane === 0 ? -roadW / 3 : 0) -
-                (egoX + Math.cos(ang) * (egoY - cone.y))
-            ) < 26;
-          const rDist = coneHit ? Math.max(20, egoY - cone.y) : 118;
-          ctx.strokeStyle = coneHit
-            ? rDist < 70
-              ? 'rgba(244,63,94,0.85)'
-              : 'rgba(245,158,11,0.8)'
-            : 'rgba(52,211,153,0.34)';
-          ctx.lineWidth = coneHit ? 2.2 : 1.3;
-          ctx.beginPath();
-          ctx.moveTo(egoX, egoY - 12);
-          ctx.lineTo(egoX + Math.cos(ang) * rDist, egoY - 12 + Math.sin(ang) * rDist);
-          ctx.stroke();
-        }
-      }
-
-      // Unit 404 chassis silhouette
-      ctx.save();
-      ctx.translate(egoX, egoY);
-      ctx.fillStyle = '#090d13';
-      ctx.strokeStyle = '#38bdf8';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.roundRect(-13, -24, 26, 48, 5);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#38bdf8';
-      ctx.beginPath();
-      ctx.roundRect(-9, -17, 18, 10, 2);
-      ctx.fill();
-      ctx.restore();
-
-      if (now - lastReport > 140) {
-        lastReport = now;
-        const closingMs = cone.active && cone.y < egoY ? vMs : 4.2;
-        const ttcSec = Math.min(9.9, distM / Math.max(0.5, closingMs));
-        onStatsRef.current({ distanceM: distM, closingMs, ttcSec, speedKmh, mu, caption });
-      }
-    };
-
-    raf = requestAnimationFrame(frame);
-    return () => {
-      cancelAnimationFrame(raf);
-      ro.disconnect();
-    };
-  }, []);
-
-  return <canvas ref={canvasRef} className="w-full h-[300px] sm:h-[340px] block" />;
-}
 
 const ANATOMY_LAYERS = [
   {
     num: 1,
     slug: 'module-1',
     label: '01 Chassis & Control',
+    short: '01 · Chassis',
     zone: 'Wheels & steering geometry',
     startIdea: 'Why a car spills masala chai when you slam the brake.',
-    masterySkill: 'Bicycle model, friction circle, PID, Pure Pursuit & Stanley steering.',
+    masterySkill: 'Stopping distance, friction circle, PID, Pure Pursuit & Stanley steering.',
     color: '#38bdf8',
   },
   {
     num: 2,
     slug: 'module-2',
     label: '02 Optical Eyes & Kalman',
+    short: '02 · Sensors',
     zone: 'Sensor fan & blind-spot cone',
     startIdea: 'How a tall city bus hides a scooter right behind its corner.',
     masterySkill: 'Gaussian noise, log-odds grids, 2D Kalman & particle filtering.',
@@ -288,33 +53,43 @@ const ANATOMY_LAYERS = [
     num: 3,
     slug: 'module-3',
     label: '03 Fast Algorithms & A*',
+    short: '03 · Planning',
     zone: 'Forward corridor & path arcs',
     startIdea: 'Why one brief brake tap turns into a standstill traffic wave.',
-    masterySkill: 'Quadtrees, IDM waves, A* min-heap, Frenet curves & safety shields.',
+    masterySkill: 'Quadtrees, IDM waves, A* path search, Frenet curves & safety shields.',
     color: '#38bdf8',
   },
   {
     num: 4,
     slug: 'module-4',
     label: '04 Neural Minds',
+    short: '04 · Neural AI',
     zone: 'On-board compute core',
-    startIdea: 'Teaching a tiny brain using driving flashcards instead of rules.',
-    masterySkill: 'Float32Array MLP + Adam + DAgger, DAG NEAT evolution & reward shaping.',
+    startIdea: 'Teaching a tiny brain using driving examples instead of rules.',
+    masterySkill: 'MLP + Adam + DAgger, NEAT evolution & PPO reward shaping.',
     color: '#a78bfa',
   },
   {
     num: 5,
     slug: 'module-5',
     label: '05 Safety & Forensics',
+    short: '05 · Safety',
     zone: 'Outer verification halo',
     startIdea: 'Checking why a car braked or crashed — never trusting black-box magic.',
-    masterySkill: 'Saliency attribution, SOTIF risk, ODD pullovers & 100-seed exams.',
+    masterySkill: 'Saliency attribution, SOTIF risk, ODD pullovers & 100-road exams.',
     color: '#d98a4a',
   },
 ];
 
+const LEARNING_LOOP = [
+  { step: '01', title: 'Predict', desc: 'Call the outcome before the car rolls.', icon: Eye, color: '#7dd3fc' },
+  { step: '02', title: 'Drive', desc: 'One or two controls on live Indian roads.', icon: Gauge, color: '#4ade80' },
+  { step: '03', title: 'See why', desc: 'Inspect slow-mo replays and exact numbers.', icon: GitBranch, color: '#f5b982' },
+  { step: '04', title: 'Fix it', desc: 'Tune the rule, model, or reward and retest.', icon: ShieldCheck, color: '#c4b5fd' },
+];
+
 export function LandingPage() {
-  useDocumentTitle('DriverNotFound — Interactive Self-Driving Studio');
+  useDocumentTitle('DriverNotFound — Can you teach a car to understand the road?');
 
   const completedUnits = useAppStore((s) => s.completedUnits);
   const completedCount = completedUnits.length;
@@ -335,476 +110,692 @@ export function LandingPage() {
     [completedUnits, missionStars, cloneModel, neatChampion, ppoModel]
   );
 
-  const [coneNonce, setConeNonce] = useState(0);
-  const [monsoon, setMonsoon] = useState(false);
-  const [xray, setXray] = useState(true);
   const [activeLayer, setActiveLayer] = useState(0);
   const [demoSpeedKmh, setDemoSpeedKmh] = useState(60);
   const [demoMonsoon, setDemoMonsoon] = useState(false);
-  const [stats, setStats] = useState<LivePreviewStats>({
-    distanceM: 48,
-    closingMs: 4.2,
-    ttcSec: 9.9,
-    speedKmh: 84,
-    mu: 0.95,
-    caption: 'Dry corridor ahead: Unit 404 sweeps rays forward and holds the center line.',
-  });
 
-  const demoMu = demoMonsoon ? 0.48 : 0.85;
+  const demoMu = demoMonsoon ? DEMO_ROAD_GRIP.monsoon : DEMO_ROAD_GRIP.dry;
   const demoVms = demoSpeedKmh / 3.6;
-  const demoReaction = demoVms * 0.15;
-  const demoBraking = (demoVms * demoVms) / (2 * demoMu * 9.81);
-  const demoTotal = demoReaction + demoBraking;
-  const baseBraking60 = ((60 / 3.6) ** 2) / (2 * demoMu * 9.81);
-  const ratioVs60 = demoBraking / baseBraking60;
+  const demoDelay = DEMO_REACTION_DELAY_SEC.avStack;
+  const demoStop = computeStoppingDistance(demoVms, demoMu, demoDelay);
+  const demoReaction = demoStop.reaction;
+  const demoBraking = demoStop.braking;
+  const demoTotal = demoStop.total;
+  const baseBraking60 = computeStoppingDistance(60 / 3.6, demoMu, demoDelay).braking;
+  const ratioVs60 = demoBraking / Math.max(0.01, baseBraking60);
   const maxBarM = 128;
 
-  const selectedMod = ALL_MODULES[activeLayer] ?? ALL_MODULES[0];
+  const selectedMod = LIGHT_MODULES[activeLayer] ?? LIGHT_MODULES[0];
   const selectedMeta = ANATOMY_LAYERS[activeLayer] ?? ANATOMY_LAYERS[0];
   const modDone = selectedMod.units.filter((u) => completedUnits.includes(u.id)).length;
 
   return (
-    <div className="min-h-screen bg-[#07090d] text-[#f2f4f8] relative overflow-x-clip">
-      {/* Ultra-subtle GPU-composited drifting contour backdrop */}
+    <div className="min-h-screen bg-[#080c11] text-[#f2f4f8] relative overflow-x-clip">
+      {/* Subtle NH-night atmospheric backdrop (pure CSS, GPU composited) */}
       <div
-        className="pointer-events-none fixed inset-0 opacity-[0.36]"
+        className="pointer-events-none fixed inset-0 opacity-60"
         style={{
           backgroundImage:
-            'radial-gradient(ellipse 75% 45% at 18% 0%, rgba(217,138,74,0.08), transparent 62%), radial-gradient(ellipse 65% 40% at 85% 18%, rgba(56,189,248,0.06), transparent 60%), linear-gradient(to right, rgba(180,194,214,0.025) 1px, transparent 1px), linear-gradient(to bottom, rgba(180,194,214,0.025) 1px, transparent 1px)',
-          backgroundSize: 'auto, auto, 48px 48px, 48px 48px',
+            'radial-gradient(ellipse 68% 44% at 18% 0%, rgba(16,185,129,0.14), transparent 62%), radial-gradient(ellipse 56% 42% at 88% 8%, rgba(56,189,248,0.10), transparent 58%), linear-gradient(to right, rgba(238,242,245,0.025) 1px, transparent 1px), linear-gradient(to bottom, rgba(238,242,245,0.025) 1px, transparent 1px)',
+          backgroundSize: 'auto, auto, 56px 56px, 56px 56px',
         }}
         aria-hidden="true"
       />
 
       <TopBar />
 
-      <main className="relative max-w-[1220px] mx-auto px-4 sm:px-6 pb-24">
-        {/* 1. Editorial Architectural Hero */}
-        <section className="grid lg:grid-cols-[1.06fr_0.94fr] gap-10 lg:gap-12 items-start py-10 sm:py-16 border-b border-[rgba(180,194,214,0.14)]">
-          <div className="lg:pr-4">
-            <div className="anim-enter font-mono-tab text-[11px] tracking-[0.12em] uppercase text-[#d98a4a] mb-5">
-              Autonomous Research Studio · Unit 404
+      <main className="relative max-w-[1180px] mx-auto px-4 sm:px-6 pb-20">
+        {/* 1. Flagship Hero — Editorial Value Prop + Live Highway Telemetry Card */}
+        <section className="grid lg:grid-cols-[1.08fr_0.92fr] gap-8 lg:gap-12 items-center pt-8 pb-10 sm:pt-14 sm:pb-14 border-b border-[rgba(238,242,245,0.1)]">
+          <div className="flex flex-col">
+            <div className="inline-flex items-center gap-2 self-start px-3 py-1.5 rounded-full bg-[#0c1b18] border border-[#34d399]/35 font-mono-tab text-[12px] text-[#6ee7b7] mb-5">
+              <span className="w-2 h-2 rounded-full bg-[#34d399] motion-safe:animate-pulse" aria-hidden="true" />
+              Self-Driving Studio · 100% In-Browser
             </div>
 
-            <h1 className="anim-enter anim-delay-1 font-display text-[clamp(28px,6vw,56px)] font-bold tracking-[-0.038em] leading-[1.03] m-0 mb-5">
+            <h1 className="font-display text-[clamp(30px,5vw,56px)] font-bold tracking-[-0.03em] leading-[1.07] m-0 mb-5 text-[#f7fafc]">
               Can you teach a car to{' '}
-              <span className="text-[#d98a4a]">understand</span> the road?
+              <span
+                className="text-transparent bg-clip-text"
+                style={{ backgroundImage: 'linear-gradient(100deg, #4ade80 0%, #2dd4bf 55%, #38bdf8 100%)' }}
+              >
+                understand the road?
+              </span>
             </h1>
 
-            <p className="anim-enter anim-delay-2 prose-workshop text-[16.5px] sm:text-[17.5px] max-w-[50ch] mb-7">
-              Start with everyday driving ideas—no maths degree, coding, or robotics background needed. Experiment on live Indian highways, inspect every equation cleanly, and build real self-driving intelligence step by step.
+            <p className="prose-workshop text-[16px] sm:text-[17.5px] leading-[1.58] max-w-[49ch] m-0 mb-7 text-[#c9d6e5]">
+              35 interactive physics benches, a real 60 Hz highway proving ground, and four honest driving brains you can inspect, train, and crash-test with zero sign-up.
             </p>
 
-            {/* Primary One-Spine CTA (cleanly swaps between Start & Continue) */}
-            <div className="anim-enter anim-delay-3 flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-3">
+            <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-3">
               <Link
                 to={completedCount === 0 ? '/academy/module-1?unit=1.1' : journeyStep.route}
-                className="dnf-btn dnf-btn-primary !min-h-[46px] !px-5 !py-3 !text-[14.5px]"
+                className="dnf-btn dnf-signal-go !min-h-[48px] !px-6 !text-[15px] transition-transform hover:-translate-y-0.5"
               >
                 <Play className="w-4 h-4 fill-current" />
                 {completedCount === 0
-                  ? 'Start Your Journey (Unit 1.1)'
-                  : `Continue: ${journeyStep.stepTitle} →`}
+                  ? 'Start Chapter 1'
+                  : `Continue: ${journeyStep.stepTitle}`}
+                <ArrowRight className="w-4 h-4" />
               </Link>
-              <Link
-                to="/play"
-                className="dnf-btn dnf-btn-warm !min-h-[46px] !px-5 !py-3 !text-[14.5px]"
+              <a
+                href="#try-it"
+                className="dnf-btn dnf-signal-help !min-h-[48px] !px-5 !text-[14.5px] transition-transform hover:-translate-y-0.5"
               >
-                Free Sandbox <ArrowRight className="w-4 h-4" />
-              </Link>
+                <span className="dnf-signal-dot" aria-hidden="true" />
+                Try 10-sec challenge <ArrowDown className="w-4 h-4" />
+              </a>
             </div>
+
             {completedCount > 0 && (
               <div className="mt-3">
-                <Link to="/home" className="text-[12.5px] text-[#7dd3fc] no-underline hover:underline">
-                  View full 5-Chapter Journey ({journeyStep.percentComplete}% complete) →
+                <Link to="/home" className="inline-flex py-2 text-[13px] text-[#7dd3fc] no-underline hover:underline">
+                  Open 5-Chapter Journey ({journeyStep.percentComplete}% complete) →
                 </Link>
               </div>
             )}
 
-            <div className="flex flex-wrap gap-x-6 gap-y-2 mt-9 pt-5 border-t border-[rgba(180,194,214,0.12)] font-mono-tab text-[11px] text-[#8e9cb2]">
-              <span>35 Interactive Benches</span>
-              <span>Real KaTeX Maths</span>
-              <span>Zero Sign-Up · Local Vault</span>
-            </div>
+            <dl className="grid grid-cols-4 gap-3 sm:gap-5 mt-8 pt-6 border-t border-[rgba(238,242,245,0.1)] max-w-[460px] m-0">
+              {[
+                { v: '35', l: 'Live benches' },
+                { v: '4', l: 'AI & rule brains' },
+                { v: '7', l: 'Indian roads' },
+                { v: '0', l: 'Servers needed' },
+              ].map((s) => (
+                <div key={s.l}>
+                  <dt className="sr-only">{s.l}</dt>
+                  <dd className="m-0">
+                    <div className="font-display text-[22px] sm:text-[26px] font-bold text-[#f7fafc] leading-none">{s.v}</div>
+                    <div className="text-[12px] text-[#9fb0c4] mt-1 leading-tight">{s.l}</div>
+                  </dd>
+                </div>
+              ))}
+            </dl>
           </div>
 
-          {/* Interactive Proof-of-Craft Hero Viewport */}
-          <div className="anim-enter anim-delay-2 border border-[rgba(180,194,214,0.2)] rounded-[10px] bg-[#121822] overflow-hidden">
-            <div className="flex items-center justify-between px-3.5 py-2.5 bg-[#090d13] border-b border-[rgba(180,194,214,0.14)] font-mono-tab text-[10.5px] text-[#8e9cb2]">
-              <span>HYDERABAD ORR · LIVE 60 HZ PROOF</span>
-              <span className="text-[#34d399]">μ = {stats.mu.toFixed(2)} · {Math.round(stats.speedKmh)} km/h</span>
+          {/* Right Hero Visual — Crisp Stylized Top-Down Highway Telemetry Card (zero heavy bundle) */}
+          <div className="relative rounded-[16px] bg-[#0e141c] border border-[rgba(238,242,245,0.15)] shadow-[0_24px_70px_rgba(0,0,0,0.52)] overflow-hidden">
+            {/* Instrument header */}
+            <div className="flex items-center justify-between gap-2 px-3 sm:px-4 py-2.5 bg-[#0a0f16] border-b border-[rgba(238,242,245,0.1)] font-mono-tab text-[12px]">
+              <span className="inline-flex items-center gap-1.5 sm:gap-2 text-[#d3dde8] min-w-0 truncate">
+                <span className="w-2 h-2 rounded-full bg-[#38bdf8] shrink-0" aria-hidden="true" />
+                <span className="truncate">NH-44 · Live Preview</span>
+              </span>
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[4px] bg-[#09241a] border border-[#34d399]/50 text-[#6ee7b7] whitespace-nowrap shrink-0">
+                <CheckCircle2 className="w-3 h-3 shrink-0" /> SAFE · 2.8s
+              </span>
             </div>
 
-            <HeroProvingStrip
-              coneNonce={coneNonce}
-              monsoon={monsoon}
-              xray={xray}
-              onStats={setStats}
-            />
+            {/* Minimal top-down 3-lane highway telemetry SVG */}
+            <svg
+              viewBox="0 0 460 280"
+              className="w-full h-auto block bg-[#111820]"
+              role="img"
+              aria-label="Top-down preview of Unit 404 scanning a three-lane highway with radar fan and safe path curve"
+            >
+              <defs>
+                <linearGradient id="dnfSensorCone" x1="0" y1="0" x2="1" y2="0">
+                  <stop offset="0%" stopColor="#38bdf8" stopOpacity="0.34" />
+                  <stop offset="100%" stopColor="#38bdf8" stopOpacity="0.02" />
+                </linearGradient>
+                <linearGradient id="dnfRoadAsphalt" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#1b222a" />
+                  <stop offset="50%" stopColor="#202832" />
+                  <stop offset="100%" stopColor="#1a2129" />
+                </linearGradient>
+              </defs>
 
-            {/* 3 Tactile Switches */}
-            <div className="grid grid-cols-3 gap-2 p-2.5 bg-[#090d13] border-t border-[rgba(180,194,214,0.14)]">
-              <button
-                type="button"
-                onClick={() => setConeNonce((n) => n + 1)}
-                className="dnf-btn dnf-btn-amber !min-h-[40px] !px-2 !text-[12px]"
-              >
-                <AlertTriangle className="w-3.5 h-3.5 shrink-0" /> Drop Cone
-              </button>
-              <button
-                type="button"
-                onClick={() => setMonsoon((m) => !m)}
-                className={`dnf-btn !min-h-[40px] !px-2 !text-[12px] ${monsoon ? 'dnf-btn-cyan' : ''}`}
-              >
-                <CloudRain className="w-3.5 h-3.5 shrink-0" /> Monsoon
-              </button>
-              <button
-                type="button"
-                onClick={() => setXray((x) => !x)}
-                className={`dnf-btn !min-h-[40px] !px-2 !text-[12px] ${xray ? 'dnf-btn-emerald' : ''}`}
-              >
-                <Radar className="w-3.5 h-3.5 shrink-0" /> X-Ray
-              </button>
-            </div>
+              {/* Verge */}
+              <rect x="0" y="0" width="460" height="280" fill="#101816" />
+              {/* Shoulders */}
+              <rect x="0" y="34" width="460" height="212" fill="#28303a" />
+              {/* Matte NH tarmac */}
+              <rect x="0" y="44" width="460" height="192" fill="url(#dnfRoadAsphalt)" />
 
-            {/* Live 1-line KaTeX substitution strip */}
-            <div className="px-3.5 py-2.5 bg-[#121822] border-t border-[rgba(180,194,214,0.14)] flex flex-col gap-1">
-              <div className="flex flex-wrap items-center justify-between gap-2 text-[12.5px]">
-                <span className="font-mono-tab text-[10.5px] uppercase text-[#d98a4a]">Live Margin</span>
-                <MathTex
-                  latex={`\\text{TTC} = \\frac{d}{\\Delta v} = \\frac{${stats.distanceM.toFixed(1)}\\text{ m}}{${stats.closingMs.toFixed(1)}\\text{ m/s}} = ${stats.ttcSec.toFixed(1)}\\text{ s}`}
-                />
-              </div>
-              <p className="text-[12px] text-[#b6c2d4] m-0 leading-snug">{stats.caption}</p>
-            </div>
-          </div>
-        </section>
+              {/* Kerb yellow markings — locked in exact sync with white lane dashes */}
+              <line
+                x1="0"
+                y1="41"
+                x2="496"
+                y2="41"
+                stroke="#f2b705"
+                strokeWidth="6"
+                opacity="0.88"
+                className="anim-road-flow"
+              />
+              <line
+                x1="-12"
+                y1="239"
+                x2="496"
+                y2="239"
+                stroke="#f2b705"
+                strokeWidth="6"
+                opacity="0.88"
+                className="anim-road-flow"
+              />
 
-        {/* 2. Interactive "Anatomy of Unit 404" 5-Module Blueprint */}
-        <section className="py-14 border-b border-[rgba(180,194,214,0.14)]">
-          <div className="flex flex-wrap items-end justify-between gap-4 mb-8">
-            <div>
-              <div className="font-mono-tab text-[11px] uppercase tracking-[0.1em] text-[#d98a4a] mb-2">
-                Anatomy of Unit 404
-              </div>
-              <h2 className="font-display text-[28px] sm:text-[34px] font-bold tracking-[-0.025em] m-0">
-                Five layers turn steel into a careful driver.
-              </h2>
-            </div>
-            <span className="text-[13px] text-[#8e9cb2]">Tap any layer to inspect the module</span>
-          </div>
+              {/* Animated white lane dashes — exact same period (36 px) & speed */}
+              <line
+                x1="0"
+                y1="108"
+                x2="496"
+                y2="108"
+                stroke="rgba(242,244,248,0.42)"
+                strokeWidth="2.4"
+                className="anim-road-flow"
+              />
+              <line
+                x1="0"
+                y1="172"
+                x2="496"
+                y2="172"
+                stroke="rgba(242,244,248,0.42)"
+                strokeWidth="2.4"
+                className="anim-road-flow"
+              />
 
-          <div className="grid lg:grid-cols-[1.05fr_1fr] gap-8 items-center">
-            {/* Top-down SVG Chassis Schematic */}
-            <div className="bg-[#090d13] border border-[rgba(180,194,214,0.16)] rounded-[10px] p-4 sm:p-6">
-              <svg viewBox="0 0 460 220" className="w-full h-auto block" role="img" aria-label="Interactive top-down schematic of Unit 404 showing all 5 autonomy layers">
-                {/* Layer 5: Outer safety halo */}
-                <rect
-                  x="22"
-                  y="24"
-                  width="416"
-                  height="172"
-                  rx="26"
-                  fill={activeLayer === 4 ? 'rgba(217,138,74,0.09)' : 'transparent'}
-                  stroke={activeLayer === 4 ? '#d98a4a' : 'rgba(180,194,214,0.18)'}
-                  strokeWidth={activeLayer === 4 ? 2.5 : 1.2}
-                  strokeDasharray="6 5"
-                  className="cursor-pointer transition-all"
-                  onClick={() => setActiveLayer(4)}
-                  onMouseEnter={() => setActiveLayer(4)}
-                />
+              {/* Radar / Lidar sensor fan */}
+              <path d="M 134 140 L 385 62 L 385 218 Z" fill="url(#dnfSensorCone)" />
+              <line x1="134" y1="140" x2="316" y2="140" stroke="#34d399" strokeWidth="1.6" strokeDasharray="5 5" opacity="0.8" />
+              <line x1="134" y1="140" x2="365" y2="86" stroke="#38bdf8" strokeWidth="1.1" opacity="0.45" />
+              <line x1="134" y1="140" x2="365" y2="196" stroke="#38bdf8" strokeWidth="1.1" opacity="0.45" />
 
-                {/* Layer 3: Forward path corridor */}
-                <path
-                  d="M 276 110 C 330 110, 352 84, 422 84 M 276 110 C 330 110, 352 136, 422 136"
-                  fill="none"
-                  stroke={activeLayer === 2 ? '#38bdf8' : 'rgba(56,189,248,0.28)'}
-                  strokeWidth={activeLayer === 2 ? 3.5 : 1.6}
-                  className="cursor-pointer anim-dash-flow"
-                  onClick={() => setActiveLayer(2)}
-                  onMouseEnter={() => setActiveLayer(2)}
-                />
+              {/* Planned smooth lane-change Frenet arc (visual telemetry) */}
+              <path
+                d="M 136 140 C 205 140, 225 76, 310 76 L 430 76"
+                fill="none"
+                stroke="#4ade80"
+                strokeWidth="3"
+                strokeLinecap="round"
+                opacity="0.9"
+              />
+              <circle cx="310" cy="76" r="4" fill="#4ade80" />
 
-                {/* Layer 2: LiDAR optical fan */}
-                <path
-                  d="M 262 110 L 386 48 L 386 172 Z"
-                  fill={activeLayer === 1 ? 'rgba(52,211,153,0.16)' : 'rgba(52,211,153,0.04)'}
-                  stroke={activeLayer === 1 ? '#34d399' : 'rgba(52,211,153,0.28)'}
-                  strokeWidth={activeLayer === 1 ? 2.2 : 1.1}
-                  className="cursor-pointer transition-all"
-                  onClick={() => setActiveLayer(1)}
-                  onMouseEnter={() => setActiveLayer(1)}
-                />
+              {/* Braking margin band ahead of Ego */}
+              <rect x="138" y="132" width="112" height="16" rx="4" fill="#38bdf8" opacity="0.16" stroke="#38bdf8" strokeWidth="1" strokeDasharray="3 3" />
+              <text x="194" y="164" textAnchor="middle" fill="#7dd3fc" fontSize="12" fontFamily="JetBrains Mono, monospace">
+                Stop 24.4 m
+              </text>
 
-                {/* Layer 1: Wheels & chassis */}
-                <g
-                  className="cursor-pointer"
-                  onClick={() => setActiveLayer(0)}
-                  onMouseEnter={() => setActiveLayer(0)}
-                >
-                  <rect x="108" y="64" width="168" height="92" rx="18" fill="#121822" stroke={activeLayer === 0 ? '#38bdf8' : 'rgba(180,194,214,0.42)'} strokeWidth={activeLayer === 0 ? 2.8 : 1.6} />
-                  {[
-                    [126, 56],
-                    [224, 56],
-                    [126, 152],
-                    [224, 152],
-                  ].map(([wx, wy]) => (
-                    <rect key={`${wx}-${wy}`} x={wx} y={wy} width="32" height="12" rx="4" fill={activeLayer === 0 ? '#38bdf8' : '#334158'} />
-                  ))}
-                  <rect x="234" y="76" width="24" height="68" rx="4" fill="#090d13" stroke="rgba(180,194,214,0.28)" />
-                </g>
-
-                {/* Layer 4: Neural compute core */}
-                <g
-                  className="cursor-pointer"
-                  onClick={() => setActiveLayer(3)}
-                  onMouseEnter={() => setActiveLayer(3)}
-                >
-                  <rect
-                    x="152"
-                    y="88"
-                    width="64"
-                    height="44"
-                    rx="8"
-                    fill={activeLayer === 3 ? 'rgba(167,139,250,0.26)' : '#090d13'}
-                    stroke={activeLayer === 3 ? '#a78bfa' : 'rgba(167,139,250,0.5)'}
-                    strokeWidth={activeLayer === 3 ? 2.6 : 1.4}
-                  />
-                  <text x="184" y="114" textAnchor="middle" fill="#e9d5ff" fontSize="11" fontFamily="JetBrains Mono, monospace" fontWeight="700">
-                    MIND
-                  </text>
-                </g>
-
-                <text x="38" y="42" fill="#8e9cb2" fontSize="10" fontFamily="JetBrains Mono, monospace">
-                  UNIT 404 SCHEMATIC · TOP VIEW
+              {/* Lead slow vehicle in middle lane (bounding box detected) */}
+              <g transform="translate(320 124)">
+                <rect x="-8" y="-8" width="70" height="48" rx="6" fill="none" stroke="#f59e0b" strokeWidth="1.4" strokeDasharray="4 3" />
+                <rect x="0" y="0" width="54" height="32" rx="7" fill="#3b2f1e" stroke="#f59e0b" strokeWidth="1.8" />
+                <rect x="34" y="5" width="11" height="22" rx="3" fill="#1b2430" />
+                <rect x="-28" y="-33" width="110" height="20" rx="5" fill="#0b1118" fillOpacity="0.94" stroke="#f59e0b" strokeOpacity="0.45" strokeWidth="1" />
+                <text x="27" y="-19" textAnchor="middle" fill="#fde68a" fontSize="12" fontFamily="JetBrains Mono, monospace">
+                  Slow · 34 km/h
                 </text>
-              </svg>
+              </g>
 
-              <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5 mt-4">
-                {ANATOMY_LAYERS.map((layer, idx) => (
-                  <button
-                    key={layer.slug}
-                    type="button"
-                    onClick={() => setActiveLayer(idx)}
-                    className={`px-2 py-2 min-h-[40px] rounded-[5px] border text-[11px] font-mono-tab cursor-pointer transition-colors ${
-                      idx === 4 ? 'col-span-2 sm:col-span-1' : ''
-                    } ${
-                      activeLayer === idx
-                        ? 'bg-[#171f2c] text-[#f2f4f8]'
-                        : 'bg-transparent text-[#8e9cb2] border-[rgba(180,194,214,0.12)] hover:text-[#f2f4f8]'
-                    }`}
-                    style={activeLayer === idx ? { borderColor: layer.color } : undefined}
-                  >
-                    0{layer.num} · {selectedMod && layer.label.split(' ')[1]}
-                  </button>
-                ))}
-              </div>
-            </div>
+              {/* Distant traffic in right lane */}
+              <g transform="translate(242 189)">
+                <rect x="0" y="0" width="46" height="28" rx="6" fill="#232c38" stroke="#64748b" strokeWidth="1.5" />
+                <rect x="29" y="4" width="9" height="20" rx="2" fill="#0f151d" />
+              </g>
 
-            {/* Adjacent Editorial Panel */}
-            <div key={selectedMod.slug} className="anim-enter flex flex-col gap-4 border-l-2 pl-6 py-2" style={{ borderColor: selectedMeta.color }}>
-              <div className="font-mono-tab text-[11px] uppercase tracking-[0.09em]" style={{ color: selectedMeta.color }}>
-                {selectedMeta.label} · {selectedMeta.zone}
-              </div>
-              <h3 className="font-display text-[26px] font-bold tracking-[-0.02em] m-0 leading-tight">
-                {selectedMod.title}
-              </h3>
-              <p className="prose-workshop m-0">
-                <strong className="text-[#f2f4f8]">Where you start:</strong> {selectedMeta.startIdea}
-              </p>
-              <p className="prose-workshop m-0">
-                <strong className="text-[#f2f4f8]">Where you finish:</strong> {selectedMeta.masterySkill}
-              </p>
+              {/* Ego car — Unit 404 */}
+              <g transform="translate(76 123)">
+                <rect x="-6" y="-6" width="68" height="46" rx="10" fill="#38bdf8" opacity="0.12" />
+                <rect x="0" y="0" width="56" height="34" rx="8" fill="#0b3a53" stroke="#38bdf8" strokeWidth="2.2" />
+                <rect x="31" y="5" width="14" height="24" rx="3" fill="#09131c" />
+                <rect x="52" y="5" width="3" height="6" rx="1" fill="#e0f2fe" />
+                <rect x="52" y="23" width="3" height="6" rx="1" fill="#e0f2fe" />
+                <rect x="1" y="6" width="3" height="6" rx="1" fill="#fb7185" />
+                <rect x="1" y="22" width="3" height="6" rx="1" fill="#fb7185" />
+                <rect x="-10" y="-32" width="76" height="20" rx="5" fill="#0b1118" fillOpacity="0.94" stroke="#38bdf8" strokeOpacity="0.5" strokeWidth="1" />
+                <text x="28" y="-18" textAnchor="middle" fill="#e0f2fe" fontSize="12" fontWeight="700" fontFamily="JetBrains Mono, monospace">
+                  UNIT 404
+                </text>
+              </g>
 
-              <div className="max-w-xs">
-                <div className="flex justify-between font-mono-tab text-[11px] text-[#8e9cb2] mb-1.5">
-                  <span>Progress</span>
-                  <span style={{ color: selectedMeta.color }}>{modDone} / 7 units</span>
+              {/* Planned overtake callout */}
+              <text x="372" y="64" textAnchor="middle" fill="#6ee7b7" fontSize="12" fontFamily="JetBrains Mono, monospace">
+                Clear lane →
+              </text>
+            </svg>
+
+            {/* Clean instrument telemetry footer */}
+            <div className="grid grid-cols-4 divide-x divide-[rgba(238,242,245,0.09)] bg-[#0a0f16] border-t border-[rgba(238,242,245,0.1)] font-mono-tab text-center">
+              {[
+                { k: 'Speed', v: '68 km/h', c: '#f7fafc' },
+                { k: 'Grip μ', v: '0.85', c: '#6ee7b7' },
+                { k: 'TTC', v: '2.8 s', c: '#7dd3fc' },
+                { k: 'Sim', v: '60 Hz', c: '#d3dde8' },
+              ].map((m) => (
+                <div key={m.k} className="py-2.5 px-1">
+                  <div className="text-[12px] text-[#9fb0c4]">{m.k}</div>
+                  <div className="text-[13px] font-bold mt-0.5" style={{ color: m.c }}>{m.v}</div>
                 </div>
-                <div className="h-1.5 bg-[#171f2c] rounded-full overflow-hidden">
-                  <div
-                    className="h-full progress-fill rounded-full"
-                    style={{ width: `${Math.round((modDone / 7) * 100)}%`, background: selectedMeta.color }}
-                  />
-                </div>
-              </div>
-
-              <div className="pt-1">
-                <Link to={`/academy/${selectedMod.slug}`} className="dnf-btn dnf-btn-warm">
-                  Open Module {selectedMod.num} <ArrowRight className="w-4 h-4" />
-                </Link>
-              </div>
+              ))}
             </div>
           </div>
         </section>
 
-        {/* 3. From Static Equation to Living Physics */}
-        <section className="py-14 border-b border-[rgba(180,194,214,0.14)]">
-          <div className="font-mono-tab text-[11px] uppercase tracking-[0.1em] text-[#d98a4a] mb-2">
+        {/* 2. Honest Four Drivers Snapshot — live status right under hero */}
+        <section className="py-8 border-b border-[rgba(238,242,245,0.1)]" aria-label="Four driving brains status">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+            <span className="font-mono-tab text-[12px] uppercase tracking-[0.07em] text-[#9fb0c4]">
+              Four Honest Drivers · Live Provenance
+            </span>
+            <Link to="/exam" className="inline-flex items-center gap-1 py-1.5 text-[13px] text-[#7dd3fc] no-underline hover:underline min-h-[40px]">
+              Compare on 100 unseen roads <ArrowRight className="w-3.5 h-3.5" />
+            </Link>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            {(['math', 'neat', 'rl', 'clone'] as const).map((pid) => {
+              const d = DRIVER_DISPLAY[pid];
+              const locked = isDriverLocked(pid, {
+                hasCloneModel: Boolean(cloneModel),
+                hasPpoModel: Boolean(ppoModel),
+              });
+              const badge = locked
+                ? 'Locked'
+                : pid === 'neat' || (pid === 'rl' && !ppoModel && SHIPPED_PPO_ARTIFACT.shipped)
+                  ? `${(pid === 'neat' ? SHIPPED_NEAT_ARTIFACT : SHIPPED_PPO_ARTIFACT).evalSummary.completionRatePct}%`
+                  : 'Ready';
+              const metaNote = locked
+                ? 'Record a drive in Clone Lab to unlock'
+                : pid === 'neat'
+                  ? `Gen ${SHIPPED_NEAT_ARTIFACT.genome.generation} evolved · unseen roads`
+                  : pid === 'rl' && !ppoModel && SHIPPED_PPO_ARTIFACT.shipped
+                    ? `PPO trained (seed ${SHIPPED_PPO_ARTIFACT.seed}) · unseen`
+                    : pid === 'math'
+                      ? 'If-then physics rules · no AI'
+                      : 'Trained from your recorded drive';
+              return (
+                <Link
+                  key={pid}
+                  to={pid === 'clone' && locked ? '/clone' : '/exam'}
+                  className="rounded-[10px] bg-[#10161e] border p-3.5 no-underline text-[#f2f4f8] flex flex-col justify-between gap-2.5 transition-all duration-150 hover:-translate-y-0.5 hover:bg-[#141c26]"
+                  style={{ borderColor: locked ? 'rgba(245,158,11,0.38)' : `${d.color}4d` }}
+                >
+                  <div className="flex flex-col gap-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-display font-bold text-[15px] inline-flex items-center gap-1.5 whitespace-nowrap">
+                        <span style={{ color: d.color }} aria-hidden="true">{d.shapeGlyph}</span>
+                        {d.name}
+                      </span>
+                      <span
+                        className={`inline-flex items-center gap-1 font-mono-tab text-[12px] px-2 py-0.5 rounded-[4px] border shrink-0 whitespace-nowrap ${
+                          locked
+                            ? 'bg-[#2b1f08] border-[#f59e0b]/55 text-[#fde68a]'
+                            : 'bg-[#09241a] border-[#34d399]/55 text-[#a7f3d0]'
+                        }`}
+                      >
+                        {locked ? <Lock className="w-3 h-3 shrink-0" /> : <CheckCircle2 className="w-3 h-3 shrink-0" />}
+                        {badge}
+                      </span>
+                    </div>
+                    <p className="text-[13px] text-[#b6c2d4] m-0 leading-snug">{d.whatIsIt}</p>
+                  </div>
+                  <div className="font-mono-tab text-[11px] text-[#9fb0c4] pt-2 border-t border-[rgba(238,242,245,0.08)]">
+                    {metaNote}
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* 3. Interactive 10-Second Braking Challenge (moved below hero where it belongs!) */}
+        <section id="try-it" className="py-12 sm:py-16 border-b border-[rgba(238,242,245,0.1)] scroll-mt-16">
+          <div className="max-w-[64ch] mb-6">
+            <div className="font-mono-tab text-[12px] uppercase tracking-[0.08em] text-[#4ade80] mb-2">
+              Hands-On Warmup · 10 Seconds
+            </div>
+            <h2 className="font-display text-[26px] sm:text-[34px] font-bold tracking-[-0.025em] m-0 mb-2 text-[#f7fafc]">
+              Test your instinct before reading a single formula.
+            </h2>
+            <p className="prose-workshop text-[15px] m-0 text-[#b6c2d4]">
+              Most drivers underestimate wet-road braking distance. Try one stop on dry tarmac, then flip on monsoon rain and watch the numbers change.
+            </p>
+          </div>
+          <FirstBrakeChallenge />
+        </section>
+
+        {/* 4. Four-Step Learning Loop */}
+        <section className="py-12 sm:py-14 border-b border-[rgba(238,242,245,0.1)]">
+          <div className="font-mono-tab text-[12px] uppercase tracking-[0.08em] text-[#7dd3fc] mb-2">
+            How Every Lesson Works
+          </div>
+          <h2 className="font-display text-[26px] sm:text-[32px] font-bold tracking-[-0.025em] m-0 mb-7 text-[#f7fafc]">
+            Intuition first. Equations second.
+          </h2>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+            {LEARNING_LOOP.map((item) => {
+              const Icon = item.icon;
+              return (
+                <div
+                  key={item.step}
+                  className="rounded-[12px] bg-[#10161e] border border-[rgba(238,242,245,0.12)] p-5 flex flex-col gap-2.5 transition-all duration-200 hover:-translate-y-0.5 hover:border-[rgba(238,242,245,0.28)]"
+                  style={{ borderTop: `2px solid ${item.color}` }}
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="font-mono-tab text-[12px] font-bold" style={{ color: item.color }}>
+                      STEP {item.step}
+                    </span>
+                    <Icon className="w-4 h-4" style={{ color: item.color }} />
+                  </div>
+                  <div className="font-display font-bold text-[19px] text-[#f7fafc]">{item.title}</div>
+                  <p className="text-[14px] leading-snug text-[#b6c2d4] m-0">{item.desc}</p>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* 5. Static Equation → Live Physics Intuition (KaTeX lazy-loaded off initial paint) */}
+        <section className="py-12 sm:py-14 border-b border-[rgba(238,242,245,0.1)]">
+          <div className="font-mono-tab text-[12px] uppercase tracking-[0.08em] text-[#f5b982] mb-2">
             From Static Equation to Living Physics
           </div>
-          <h2 className="font-display text-[28px] sm:text-[32px] font-bold tracking-[-0.025em] mb-7">
+          <h2 className="font-display text-[26px] sm:text-[32px] font-bold tracking-[-0.025em] mb-6 mt-0 text-[#f7fafc]">
             Clear theory paired with live simulations from minute one.
           </h2>
 
           <div className="grid md:grid-cols-2 gap-4 items-stretch">
-            {/* Left Panel — On Paper */}
-            <div className="bg-[#090d13] border border-[rgba(180,194,214,0.18)] rounded-[10px] p-5 flex flex-col justify-between gap-5">
+            {/* Left: Static paper equation (KaTeX) */}
+            <div className="bg-[#0e141c] border border-[rgba(238,242,245,0.14)] rounded-[12px] p-5 flex flex-col justify-between gap-5">
               <div>
-                <div className="font-mono-tab text-[10.5px] uppercase tracking-[0.08em] text-[#b6c2d4] mb-3">
+                <div className="font-mono-tab text-[12px] uppercase tracking-[0.06em] text-[#9fb0c4] mb-3">
                   On Paper (Static Equation)
                 </div>
-                <div className="bg-[#121822] border border-[rgba(180,194,214,0.16)] px-4 py-5 rounded-[6px] text-center overflow-x-auto">
+                <div
+                  className="bg-[#080c11] border border-[rgba(238,242,245,0.14)] px-4 py-7 rounded-[8px] flex items-center justify-center text-[#f7fafc]"
+                  aria-label="Stopping distance equals speed times delay plus speed squared divided by 2 mu g"
+                >
                   <MathTex
                     latex="d_{\text{stop}} = v \cdot t_{\text{delay}} + \frac{v^2}{2\mu g}"
                     displayMode
                   />
                 </div>
               </div>
-              <p className="prose-workshop text-[14.5px] m-0">
-                A clean formula states the exact physics, but on a static page it is hard to feel how fast{' '}
-                <MathTex latex="v^2" /> escalates or how rain reshapes your safety margin.
+              <p className="prose-workshop text-[14.5px] m-0 text-[#c9d6e5]">
+                A clean formula states the exact physics, but on a static page it is hard to feel how fast <MathTex latex="v^2" /> jumps or how monsoon rain shrinks your safety margin.
               </p>
             </div>
 
-            {/* Right Panel — In DriverNotFound */}
-            <div className="bg-[#121822] border border-[#34d399]/35 rounded-[10px] p-5 flex flex-col gap-4">
+            {/* Right: Live interactive formula (KaTeX) + color-coded variable chips */}
+            <div className="bg-[#0e171c] border border-[#34d399]/40 rounded-[12px] p-5 flex flex-col gap-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-mono-tab text-[10.5px] uppercase tracking-[0.08em] text-[#4ade80]">
-                  In DriverNotFound (Interactive Intuition)
+                <span className="font-mono-tab text-[12px] uppercase tracking-[0.06em] text-[#4ade80]">
+                  In DriverNotFound (Interactive)
                 </span>
                 <div className="dnf-seg" role="group" aria-label="Road surface grip">
                   <button
                     type="button"
                     onClick={() => setDemoMonsoon(false)}
-                    className={`dnf-seg-btn !min-h-[30px] !py-1 !px-2.5 !text-[11.5px] ${!demoMonsoon ? 'active' : ''}`}
+                    className={`dnf-seg-btn !min-h-[40px] !px-3 !text-[12.5px] ${!demoMonsoon ? 'active' : ''}`}
                   >
-                    Dry (μ 0.85)
+                    Dry (μ {DEMO_ROAD_GRIP.dry.toFixed(2)})
                   </button>
                   <button
                     type="button"
                     onClick={() => setDemoMonsoon(true)}
-                    className={`dnf-seg-btn !min-h-[30px] !py-1 !px-2.5 !text-[11.5px] ${demoMonsoon ? 'active' : ''}`}
+                    className={`dnf-seg-btn !min-h-[40px] !px-3 !text-[12.5px] ${demoMonsoon ? 'active' : ''}`}
                   >
-                    Monsoon (μ 0.48)
+                    Monsoon (μ {DEMO_ROAD_GRIP.monsoon.toFixed(2)})
                   </button>
                 </div>
               </div>
 
-              <div className="bg-[#090d13] border border-[rgba(180,194,214,0.18)] px-3.5 py-3 rounded-[6px] text-center overflow-x-auto">
+              {/* Real KaTeX display math with live substituted colored values */}
+              <div className="bg-[#080c11] border border-[rgba(238,242,245,0.14)] px-3 py-4 rounded-[8px] flex items-center justify-center text-[#f7fafc] overflow-x-auto">
                 <MathTex
-                  latex={`d_{\\text{stop}} = ${demoVms.toFixed(1)} \\cdot 0.15 + \\frac{${demoVms.toFixed(1)}^2}{2 \\cdot ${demoMu.toFixed(2)} \\cdot 9.81} = ${demoTotal.toFixed(1)}\\text{ m}`}
+                  latex={`d_{\\text{stop}} = \\textcolor{#7dd3fc}{${demoVms.toFixed(1)}} \\cdot \\textcolor{#f5b982}{${demoDelay.toFixed(2)}} + \\frac{\\textcolor{#7dd3fc}{${demoVms.toFixed(1)}}^2}{2 \\cdot \\textcolor{#6ee7b7}{${demoMu.toFixed(2)}} \\cdot ${GRAVITY.toFixed(2)}} = \\textcolor{#4ade80}{${demoTotal.toFixed(1)}\\text{ m}}`}
                   displayMode
+                  ariaLabel={`Stopping distance equals ${demoTotal.toFixed(1)} metres`}
                 />
               </div>
 
-              {/* Colour-coded symbol chips with units */}
-              <div className="flex flex-wrap gap-2 text-[12px]">
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[4px] bg-[#38bdf8]/14 border border-[#38bdf8]/40 text-[#7dd3fc]">
+              {/* Color-coded variable chips matching the equation & bar */}
+              <div className="flex flex-wrap gap-1.5 font-mono-tab text-[12px]" aria-label="Equation variables legend">
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[5px] bg-[#0b2538] border border-[#38bdf8]/55 text-[#7dd3fc]">
                   <MathTex latex="v" /> Speed ({demoVms.toFixed(1)} m/s)
                 </span>
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[4px] bg-[#d98a4a]/14 border border-[#d98a4a]/40 text-[#f5b982]">
-                  <MathTex latex="t_{\text{delay}}" /> Delay (0.15 s)
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[5px] bg-[#2a1b0d] border border-[#d98a4a]/60 text-[#fcd39c]">
+                  <MathTex latex="t_{\text{delay}}" /> Car delay ({demoDelay.toFixed(2)} s)
                 </span>
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[4px] bg-[#34d399]/14 border border-[#34d399]/40 text-[#6ee7b7]">
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[5px] bg-[#0b261e] border border-[#34d399]/55 text-[#6ee7b7]">
                   <MathTex latex="\mu" /> Grip ({demoMu.toFixed(2)})
                 </span>
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[4px] bg-white/[0.06] border border-[rgba(180,194,214,0.22)] text-[#dbe6f5]">
-                  <MathTex latex="g" /> 9.81 m/s²
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[5px] bg-[#141a24] border border-[rgba(180,194,214,0.28)] text-[#cbd5e1]">
+                  <MathTex latex="g" /> {GRAVITY.toFixed(2)} m/s²
                 </span>
               </div>
 
-              {/* Live speed slider + proportional stopping-zone bar */}
-              <div className="pt-2 border-t border-[rgba(180,194,214,0.12)]">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-[13px] mb-1">
-                  <span className="text-[#b6c2d4]">Speed (40–120 km/h):</span>
-                  <strong className="font-mono-tab text-[#f2f4f8]">
+              <div className="flex flex-col gap-2">
+                <div className="flex flex-wrap justify-between items-center gap-1 text-[12.5px] sm:text-[13px] font-mono-tab">
+                  <label htmlFor="landing-speed-slider" className="text-[#c9d6e5]">Speed (40–120 km/h):</label>
+                  <span className="text-[#f7fafc] font-semibold">
                     {demoSpeedKmh} km/h → {demoTotal.toFixed(1)} m ({ratioVs60.toFixed(1)}× braking vs 60)
-                  </strong>
+                  </span>
                 </div>
                 <input
+                  id="landing-speed-slider"
                   type="range"
-                  className="dnf-dial"
                   min={40}
                   max={120}
-                  step={10}
+                  step={5}
                   value={demoSpeedKmh}
                   onChange={(e) => setDemoSpeedKmh(Number(e.target.value))}
-                  aria-label="Test speed from 40 to 120 km/h"
+                  className="w-full h-2 rounded-lg appearance-none bg-[#1e2736] accent-[#4ade80] cursor-pointer"
                 />
-                <div className="h-3 bg-[#090d13] border border-[rgba(180,194,214,0.12)] rounded-full overflow-hidden flex mt-1">
+                <div className="h-3 w-full bg-[#080c11] rounded-full overflow-hidden flex border border-[rgba(238,242,245,0.12)] mt-1">
                   <div
-                    className="h-full bg-[#d98a4a] progress-fill"
-                    title={`Reaction distance: ${demoReaction.toFixed(1)} m`}
+                    className="h-full bg-[#d98a4a] transition-all duration-200"
                     style={{ width: `${Math.min(100, (demoReaction / maxBarM) * 100)}%` }}
+                    title={`Reaction travel: ${demoReaction.toFixed(1)} m`}
                   />
                   <div
-                    className="h-full progress-fill"
+                    className="h-full bg-[#38bdf8] transition-all duration-200"
+                    style={{ width: `${Math.min(100, (demoBraking / maxBarM) * 100)}%` }}
                     title={`Braking distance: ${demoBraking.toFixed(1)} m`}
-                    style={{
-                      width: `${Math.min(100 - Math.min(100, (demoReaction / maxBarM) * 100), (demoBraking / maxBarM) * 100)}%`,
-                      background: demoMonsoon ? '#f59e0b' : '#38bdf8',
-                    }}
                   />
                 </div>
-                <div className="flex justify-between font-mono-tab text-[10.5px] text-[#8e9cb2] mt-1.5">
-                  <span>Reaction: {demoReaction.toFixed(1)} m · Braking: {demoBraking.toFixed(1)} m</span>
+                <div className="flex flex-wrap justify-between gap-2 font-mono-tab text-[12px] text-[#9fb0c4]">
+                  <span>
+                    <span className="inline-block w-2 h-2 rounded-[2px] bg-[#d98a4a] mr-1.5" aria-hidden="true" />
+                    Reaction: {demoReaction.toFixed(1)} m ·{' '}
+                    <span className="inline-block w-2 h-2 rounded-[2px] bg-[#38bdf8] mr-1.5 ml-1" aria-hidden="true" />
+                    Braking: {demoBraking.toFixed(1)} m
+                  </span>
                   <span>Scale: 0 → {maxBarM} m</span>
+                </div>
+                <div className="text-[12px] text-[#9fb0c4] leading-snug">
+                  Car computer reacts in {DEMO_REACTION_DELAY_SEC.avStack.toFixed(2)} s (vs {DEMO_REACTION_DELAY_SEC.human.toFixed(2)} s average human in the cow challenge above).
                 </div>
               </div>
             </div>
           </div>
         </section>
 
-        {/* 4. Competing Minds & Indian Corridors */}
-        <section className="py-12 grid lg:grid-cols-2 gap-10">
-          <div>
-            <div className="font-mono-tab text-[11px] uppercase tracking-[0.1em] text-[#8e9cb2] mb-2">
-              Four Driving Minds
+        {/* 6. Interactive Five-Chapter Blueprint */}
+        <section className="py-12 sm:py-14 border-b border-[rgba(238,242,245,0.1)]">
+          <div className="flex flex-wrap items-end justify-between gap-3 mb-7">
+            <div>
+              <div className="font-mono-tab text-[12px] uppercase tracking-[0.08em] text-[#4ade80] mb-2">
+                Five-Chapter Path
+              </div>
+              <h2 className="font-display text-[26px] sm:text-[32px] font-bold tracking-[-0.025em] m-0 text-[#f7fafc]">
+                Five layers turn steel into a careful driver.
+              </h2>
             </div>
-            <h2 className="font-display text-[24px] font-bold mb-5">
-              Honest labels on every AI driver.
-            </h2>
-            <div className="flex flex-col divide-y divide-[rgba(180,194,214,0.12)]">
-              {(['math', 'neat', 'clone', 'rl'] as const).map((pid) => {
-                const pm = POLICY_META[pid];
-                return (
-                  <div key={pid} className="py-3.5 flex items-start gap-3">
-                    <span className="w-2.5 h-2.5 rounded-[2px] mt-1.5 shrink-0" style={{ background: pm.color }} />
-                    <div>
-                      <div className="text-[14.5px] font-semibold text-[#f2f4f8]">{pm.shortLabel}</div>
-                      <div className="text-[13.5px] text-[#b6c2d4] leading-relaxed">{pm.description}</div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+            <span className="text-[13px] text-[#9fb0c4]">Tap any layer to preview</span>
           </div>
 
-          <div>
-            <div className="font-mono-tab text-[11px] uppercase tracking-[0.1em] text-[#8e9cb2] mb-2">
-              Seven Indian Corridors
+          <div className="grid lg:grid-cols-[1.05fr_1fr] gap-8 items-center">
+            <div className="bg-[#0c1118] border border-[rgba(238,242,245,0.13)] rounded-[12px] p-4 sm:p-6">
+              <svg
+                viewBox="0 0 460 220"
+                className="w-full h-auto block"
+                role="img"
+                aria-label="Interactive five-layer schematic of Unit 404"
+              >
+                <rect
+                  x="48"
+                  y="24"
+                  width="364"
+                  height="172"
+                  rx="24"
+                  fill="none"
+                  stroke={activeLayer === 4 ? '#d98a4a' : 'rgba(238,242,245,0.12)'}
+                  strokeWidth={activeLayer === 4 ? 2.5 : 1.5}
+                  strokeDasharray="6 6"
+                />
+                <path
+                  d="M 278 110 L 408 42 L 408 178 Z"
+                  fill={activeLayer === 1 ? 'rgba(52,211,153,0.18)' : 'rgba(52,211,153,0.04)'}
+                  stroke={activeLayer === 1 ? '#34d399' : 'rgba(52,211,153,0.28)'}
+                  strokeWidth={activeLayer === 1 ? 2.2 : 1.2}
+                />
+                <path
+                  d="M 278 110 Q 345 110 398 76"
+                  fill="none"
+                  stroke={activeLayer === 2 ? '#38bdf8' : 'rgba(56,189,248,0.28)'}
+                  strokeWidth={activeLayer === 2 ? 3 : 1.6}
+                  className="anim-dash-flow"
+                />
+                <path
+                  d="M 278 110 Q 345 110 398 144"
+                  fill="none"
+                  stroke={activeLayer === 2 ? '#38bdf8' : 'rgba(56,189,248,0.18)'}
+                  strokeWidth={activeLayer === 2 ? 2.2 : 1.2}
+                  strokeDasharray="4 4"
+                />
+                <rect
+                  x="130"
+                  y="68"
+                  width="152"
+                  height="84"
+                  rx="18"
+                  fill="#121822"
+                  stroke={activeLayer === 0 ? '#38bdf8' : 'rgba(238,242,245,0.34)'}
+                  strokeWidth={activeLayer === 0 ? 2.8 : 1.6}
+                />
+                <rect x="148" y="60" width="32" height="10" rx="3" fill={activeLayer === 0 ? '#38bdf8' : '#3d4859'} />
+                <rect x="148" y="150" width="32" height="10" rx="3" fill={activeLayer === 0 ? '#38bdf8' : '#3d4859'} />
+                <rect x="234" y="60" width="32" height="10" rx="3" fill={activeLayer === 0 ? '#38bdf8' : '#3d4859'} />
+                <rect x="234" y="150" width="32" height="10" rx="3" fill={activeLayer === 0 ? '#38bdf8' : '#3d4859'} />
+                <rect
+                  x="176"
+                  y="88"
+                  width="56"
+                  height="44"
+                  rx="8"
+                  fill={activeLayer === 3 ? 'rgba(167,139,250,0.22)' : '#090d13'}
+                  stroke={activeLayer === 3 ? '#a78bfa' : 'rgba(238,242,245,0.28)'}
+                  strokeWidth={activeLayer === 3 ? 2.5 : 1.2}
+                />
+                <text x="204" y="114" textAnchor="middle" fill={activeLayer === 3 ? '#c4b5fd' : '#c9d6e5'} fontSize="12" fontFamily="JetBrains Mono, monospace" fontWeight="700">
+                  MIND
+                </text>
+                <text x="68" y="48" fill="#9fb0c4" fontSize="12" fontFamily="JetBrains Mono, monospace">
+                  UNIT 404 · TOP VIEW
+                </text>
+              </svg>
+
+              <div className="flex flex-wrap gap-2 mt-4">
+                {ANATOMY_LAYERS.map((layer, idx) => (
+                  <button
+                    key={layer.slug}
+                    type="button"
+                    onClick={() => setActiveLayer(idx)}
+                    className="flex-1 min-w-[96px] min-h-[42px] px-2.5 py-2 rounded-[6px] font-mono-tab text-[12px] border cursor-pointer transition-all"
+                    style={
+                      activeLayer === idx
+                        ? { background: `${layer.color}1c`, borderColor: layer.color, color: '#f7fafc' }
+                        : { background: '#090d13', borderColor: 'rgba(238,242,245,0.14)', color: '#9fb0c4' }
+                    }
+                  >
+                    {layer.short}
+                  </button>
+                ))}
+              </div>
             </div>
-            <h2 className="font-display text-[24px] font-bold mb-5">
-              Distinct road curves, grip, and traffic.
-            </h2>
-            <div className="grid sm:grid-cols-2 gap-2.5">
-              {CORRIDOR_LIST.map((c) => (
-                <Link
-                  key={c.id}
-                  to={`/play?preset=${c.id}&mode=battle`}
-                  className="p-3.5 rounded-[6px] bg-[#121822] border border-[rgba(180,194,214,0.14)] hover:border-[rgba(180,194,214,0.34)] no-underline text-[#f2f4f8] transition-colors"
-                >
-                  <div className="flex items-center justify-between font-mono-tab text-[10.5px] mb-1">
-                    <span style={{ color: c.accent }} className="font-bold">{c.city}</span>
-                    <span className="text-[#8e9cb2]">μ {c.baseMu.toFixed(2)}</span>
-                  </div>
-                  <div className="font-display font-semibold text-[14.5px]">{c.name}</div>
+
+            <div className="flex flex-col gap-3 pl-4 border-l-2" style={{ borderColor: selectedMeta.color }}>
+              <div className="font-mono-tab text-[12px] uppercase tracking-[0.06em]" style={{ color: selectedMeta.color }}>
+                {selectedMeta.label} · {selectedMeta.zone}
+              </div>
+              <h3 className="font-display text-[24px] font-bold m-0 text-[#f7fafc]">{selectedMod.title}</h3>
+              <p className="prose-workshop text-[14.5px] m-0 text-[#c9d6e5]">
+                <strong className="text-[#f7fafc]">Start:</strong> {selectedMeta.startIdea}
+              </p>
+              <p className="prose-workshop text-[14.5px] m-0 text-[#c9d6e5]">
+                <strong className="text-[#f7fafc]">Finish:</strong> {selectedMeta.masterySkill}
+              </p>
+              <div className="pt-1">
+                <div className="flex justify-between font-mono-tab text-[12px] text-[#9fb0c4] mb-1.5">
+                  <span>Chapter progress</span>
+                  <span>{modDone} of 7</span>
+                </div>
+                <div className="h-2 bg-[#161e29] rounded-full overflow-hidden">
+                  <div
+                    className="h-full transition-all duration-300 rounded-full"
+                    style={{ width: `${Math.round((modDone / 7) * 100)}%`, background: selectedMeta.color }}
+                  />
+                </div>
+              </div>
+              <div className="pt-1">
+                <Link to={`/academy/${selectedMod.slug}`} className="dnf-btn dnf-signal-go !min-h-[44px]">
+                  Open Chapter {selectedMod.num} <ArrowRight className="w-4 h-4" />
                 </Link>
-              ))}
+              </div>
             </div>
           </div>
         </section>
+
+        {/* 7. Seven Indian Corridors */}
+        <section className="py-12 border-b border-[rgba(238,242,245,0.1)]">
+          <div className="flex flex-wrap items-end justify-between gap-2 mb-6">
+            <div>
+              <div className="font-mono-tab text-[12px] uppercase tracking-[0.08em] text-[#9fb0c4] mb-2">
+                Seven Indian Corridors
+              </div>
+              <h2 className="font-display text-[24px] sm:text-[28px] font-bold m-0 text-[#f7fafc]">
+                Real curves, variable grip, and dense traffic.
+              </h2>
+            </div>
+            <Link to="/play" className="inline-flex items-center gap-1 py-1.5 text-[13px] text-[#7dd3fc] no-underline hover:underline min-h-[40px]">
+              Open Proving Ground <ArrowRight className="w-3.5 h-3.5" />
+            </Link>
+          </div>
+          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            {CORRIDOR_LIST.map((c) => (
+              <Link
+                key={c.id}
+                to={`/play?preset=${c.id}&mode=battle`}
+                className="p-4 rounded-[10px] bg-[#10161e] border border-[rgba(238,242,245,0.12)] hover:border-[rgba(238,242,245,0.34)] no-underline text-[#f7fafc] transition-all duration-150 hover:-translate-y-0.5"
+              >
+                <div className="flex items-center justify-between font-mono-tab text-[12px] mb-1.5">
+                  <span style={{ color: c.accent }} className="font-bold">{c.city}</span>
+                  <span className="text-[#9fb0c4]">μ {c.baseMu.toFixed(2)}</span>
+                </div>
+                <div className="font-display font-semibold text-[15.5px]">{c.name}</div>
+              </Link>
+            ))}
+          </div>
+        </section>
+
+        {/* Minimal Footer */}
+        <footer className="pt-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-[13px] text-[#9fb0c4]">
+          <div>
+            <strong className="text-[#f7fafc]">DriverNotFound</strong> — runs 100% in your browser. Zero accounts, zero servers, zero trackers.
+          </div>
+          <div className="flex flex-wrap gap-4">
+            <Link to="/academy/module-1?unit=1.1" className="py-1 text-[#c9d6e5] no-underline hover:text-[#f7fafc] min-h-[40px] inline-flex items-center">
+              Academy
+            </Link>
+            <Link to="/exam" className="py-1 text-[#c9d6e5] no-underline hover:text-[#f7fafc] min-h-[40px] inline-flex items-center">
+              100-Road Exam
+            </Link>
+            <Link to="/settings" className="py-1 text-[#c9d6e5] no-underline hover:text-[#f7fafc] min-h-[40px] inline-flex items-center">
+              Settings &amp; Privacy
+            </Link>
+          </div>
+        </footer>
       </main>
     </div>
   );

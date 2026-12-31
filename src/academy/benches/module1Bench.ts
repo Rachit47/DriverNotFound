@@ -1,4 +1,4 @@
-import { computeStoppingDistance, computeTtc, turningRadius, ttcColor, stepPid } from '../../core/physics.ts';
+import { computeChaiJerk, computeClosingSpeed, computeStoppingDistance, computeTtc, turningRadius, ttcColor, stepPid } from '../../core/physics.ts';
 import { drawClampedText, getBenchLayout, type BenchFrameArgs, type BenchTelemetry } from './drawHelpers.ts';
 
 export function renderModule1Bench(args: BenchFrameArgs): BenchTelemetry {
@@ -13,8 +13,9 @@ export function renderModule1Bench(args: BenchFrameArgs): BenchTelemetry {
       if (unitId === '1.1') {
         const egoV = p.egoSpeed ?? 80;
         const tgtV = p.targetSpeed ?? 60;
-        const ang = ((p.headingDeg ?? 0) * Math.PI) / 180;
-        const rel = egoV - tgtV * Math.cos(ang);
+        const deg = p.headingDeg ?? 0;
+        const ang = (deg * Math.PI) / 180;
+        const rel = computeClosingSpeed(egoV, tgtV, deg);
         const stacked = layout.stackVertically;
         const halfW = stacked ? w : w * 0.5;
         const halfH = stacked ? h * 0.5 : h;
@@ -50,9 +51,11 @@ export function renderModule1Bench(args: BenchFrameArgs): BenchTelemetry {
         drawCarTop(egoX, laneY + 28, 0, 36, 17, '#38bdf8', 'UNIT 404 (YOU)');
         drawCarTop(tgtX, laneY - 26, tgtV >= 0 ? ang : Math.PI + ang, 36, 17, tgtV < 0 ? '#f43f5e' : '#f59e0b', 'FRONT CAR');
 
-        // Panel B: Ego Frame
+        // Panel B: Ego Frame (explicitly reset textAlign so drawCarTop never leaks center alignment)
         const ox = stacked ? 0 : halfW;
         const oy = stacked ? halfH : 0;
+        ctx.textAlign = 'left';
+        ctx.font = `600 ${Math.round(10 * layout.fontScale)}px ui-monospace, monospace`;
         ctx.fillStyle = '#34d399';
         drawClampedText(ctx, stacked ? 'YOUR CAR VIEW (LOCKED)' : 'YOUR BUMPER VIEW (LOCKED)', ox + layout.pad, oy + 20, halfW - layout.pad * 2);
         const cx = ox + halfW * 0.28;
@@ -78,12 +81,9 @@ export function renderModule1Bench(args: BenchFrameArgs): BenchTelemetry {
           { k: 'Camera View', v: 'Map ↔ Car' },
         ];
       } else if (unitId === '1.2') {
-        const smooth = p.pedalRamp ?? 2;
-        const force = (p.brakeForce ?? 85) / 100;
-        const peakDecel = force * 9.0;
-        const rampTime = 0.08 + smooth * 0.22;
-        const peakJerk = peakDecel / rampTime;
-        const spilled = peakJerk > 3.5;
+        const smooth = p.pedalRamp ?? 5;
+        const brakeForcePct = p.brakeForce ?? 85;
+        const { rampTimeSec: rampTime, peakJerk, spilled } = computeChaiJerk(brakeForcePct, smooth);
 
         // Animated timeline phase
         const cyc = (t * 0.45) % 1;
@@ -201,7 +201,7 @@ export function renderModule1Bench(args: BenchFrameArgs): BenchTelemetry {
         ];
       } else if (unitId === '1.4') {
         const L = p.wheelbase ?? 2.7;
-        const delta = ((p.steerDeg ?? 18) * Math.PI) / 180;
+        const delta = ((p.steerDeg ?? 6) * Math.PI) / 180;
         const R = turningRadius(L, delta);
         const cx = w * 0.42;
         const cy = h * 0.56;
@@ -255,15 +255,15 @@ export function renderModule1Bench(args: BenchFrameArgs): BenchTelemetry {
         if (Math.abs(R) < 15) goalsHit.push('tight');
         items = [
           { k: 'Wheelbase L', v: `${L.toFixed(1)} m` },
-          { k: 'Steer δ', v: `${(p.steerDeg ?? 18)}°`, c: '#f59e0b' },
+          { k: 'Steer δ', v: `${(p.steerDeg ?? 6)}°`, c: '#f59e0b' },
           { k: 'Turn Radius R', v: Number.isFinite(R) ? `${Math.abs(R).toFixed(1)} m` : '∞', c: '#38bdf8' },
           { k: 'Curvature κ', v: Number.isFinite(R) ? `${(1 / Math.abs(R)).toFixed(3)} m⁻¹` : '0' },
         ];
       } else if (unitId === '1.5') {
-        const vMs = (p.entrySpeed ?? 75) / 3.6;
+        const vMs = (p.entrySpeed ?? 55) / 3.6;
         const mu = p.mu ?? 0.55;
         const aLat = (vMs * vMs) / 68;
-        const aLong = ((p.brakePct ?? 30) / 100) * 7.8;
+        const aLong = ((p.brakePct ?? 15) / 100) * 7.8;
         const total = Math.hypot(aLat, aLong);
         const cap = mu * 9.81;
         const skid = total > cap;

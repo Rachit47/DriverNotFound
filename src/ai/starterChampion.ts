@@ -4,15 +4,16 @@ import type { PolicyDecisionFn } from '../core/simulation.ts';
 import { computePerturbationSaliency } from './saliency.ts';
 
 /**
- * Verified pre-tuned Starter NEAT DAG Champion (9 inputs -> 2 hidden -> 2 outputs).
- * Steers away from near ray blockages, tracks centerline, and respects wet friction.
+ * Hand-tuned starter acyclic network (NOT evolved by NEAT yet).
+ * Kept only as a deterministic starting graph until the learner evolves a real genome
+ * in Evolution Lab (or Phase 4 ships a verified offline-evolved genome + generation log).
  */
 export const STARTER_NEAT_CHAMPION: NeatGenome = {
-  id: 'champion-v1',
+  id: 'starter-hand-tuned-v1',
   inputCount: 9,
   outputCount: 2,
-  fitness: 412.5,
-  generation: 24,
+  fitness: 0,
+  generation: 0,
   nodes: [
     { id: 0, kind: 'input', layer: 0, bias: 0, activation: 'tanh' }, // far-left ray
     { id: 1, kind: 'input', layer: 0, bias: 0, activation: 'tanh' }, // near-left ray
@@ -56,7 +57,7 @@ export function makeNeatPolicy(genome: NeatGenome): PolicyDecisionFn {
     const steer = clamp(rawSteer * 0.42, -0.42, 0.42);
     let throttle = clamp(rawThrottle, -1, 1);
     let shieldActive = false;
-    let stateLabel = 'EVOLVED';
+    let stateLabel = genome.generation > 0 ? 'EVOLVED' : 'HAND-TUNED';
     if (ego.frontTtc < 1.15) {
       throttle = -1;
       shieldActive = true;
@@ -75,8 +76,10 @@ export function makeNeatPolicy(genome: NeatGenome): PolicyDecisionFn {
       shieldActive,
       saliency,
       counterfactual: shieldActive
-        ? `Hybrid shield overrode NEAT graph (TTC ${ego.frontTtc.toFixed(2)} s).`
-        : `NEAT DAG (${genome.nodes.length} nodes · ${genome.connections.filter((c) => c.enabled).length} wires) steered ${(steer * 57.3).toFixed(1)}°.`,
+        ? `Safety shield overrode network (TTC ${ego.frontTtc.toFixed(2)} s).`
+        : genome.generation > 0
+          ? `Evolved network (${genome.nodes.length} nodes · gen ${genome.generation}) steered ${(steer * 57.3).toFixed(1)}°.`
+          : `Hand-tuned starter graph (NOT evolved yet) steered ${(steer * 57.3).toFixed(1)}°.`,
     };
   };
 }

@@ -28,10 +28,12 @@ test.describe('DriverNotFound Sprint 4A Smoke Suite', () => {
   test('2. Proving Ground -> welcome -> manual mode -> zero horizontal overflow on 375x812', async ({ page }) => {
     await page.goto('/play');
     const takeControl = page.getByRole('button', { name: /Take Control Yourself/i });
+    const modeBtn = page.getByRole('button', { name: /Auto AI|Manual: ON/i }).first();
+    await expect(takeControl.or(modeBtn).first()).toBeVisible();
     if (await takeControl.isVisible().catch(() => false)) {
       await takeControl.click();
     } else {
-      await page.getByRole('button', { name: /Auto AI|Manual: ON/i }).first().click();
+      await modeBtn.click();
     }
     await expect(page.getByRole('button', { name: /Manual: ON/i })).toBeVisible();
 
@@ -58,14 +60,10 @@ test.describe('DriverNotFound Sprint 4A Smoke Suite', () => {
 
   test('4. Backup/Restore -> export .dnf, reject malformed file, and preview valid backup', async ({ page }) => {
     await page.goto('/');
-    // Open Glossary & Passport drawer (desktop button or mobile menu)
-    const desktopDrawerBtn = page.getByTitle('Open Searchable Glossary, Acronyms & Backup');
-    if (await desktopDrawerBtn.isVisible().catch(() => false)) {
-      await desktopDrawerBtn.click();
-    } else {
-      await page.getByRole('button', { name: 'Open menu' }).click();
-      await page.getByRole('button', { name: /Glossary & Passport/i }).click();
-    }
+    // Open Glossary & Passport drawer (works on both desktop and mobile now that Glossary is always visible)
+    const glossaryBtn = page.getByRole('button', { name: 'Open Glossary' });
+    await expect(glossaryBtn).toBeVisible();
+    await glossaryBtn.click();
     await page.getByRole('button', { name: /Backup/i }).click();
 
     // Test Export download event
@@ -157,6 +155,8 @@ test.describe('DriverNotFound Sprint 4A Smoke Suite', () => {
       // Proving Ground: Symbols legend opens, zero clipped hazard buttons, Plain HUD labels
       await page.goto('/play');
       const skipWelcome = page.getByRole('button', { name: /Skip welcome card/i });
+      const symbolsBtn = page.getByRole('button', { name: /Symbols/i });
+      await expect(skipWelcome.or(symbolsBtn).first()).toBeVisible();
       if (await skipWelcome.isVisible().catch(() => false)) {
         await skipWelcome.click();
       }
@@ -220,9 +220,11 @@ test.describe('DriverNotFound Sprint 4A Smoke Suite', () => {
     // Open Scenario Library inside Proving Ground, filter by Hard, launch one
     await page.goto('/play');
     const skip = page.getByRole('button', { name: /Skip welcome card/i });
+    const scenBtn = page.getByRole('button', { name: /^Scenarios$/i });
+    await expect(skip.or(scenBtn).first()).toBeVisible();
     if (await skip.isVisible().catch(() => false)) await skip.click();
 
-    await page.getByRole('button', { name: /^Scenarios$/i }).click();
+    await scenBtn.click();
     await expect(page.getByText(/Scenario Library \(12\)/i)).toBeVisible();
     await page.getByLabel('Filter by difficulty').selectOption('Hard');
     await page.getByRole('button', { name: /Launch/i }).first().click();
@@ -249,7 +251,7 @@ test.describe('DriverNotFound Sprint 4A Smoke Suite', () => {
 
       // Spine CTA from /
       await page.goto('/');
-      await expect(page.getByRole('link', { name: /Start Your Journey|Continue:/i }).first()).toBeVisible();
+      await expect(page.getByRole('link', { name: /Start Chapter 1|Continue:/i }).first()).toBeVisible();
 
       // /home Director dismiss & reopen cleanly
       await page.goto('/home');
@@ -388,4 +390,352 @@ test.describe('DriverNotFound Sprint 4A Smoke Suite', () => {
       await expect(page.getByRole('button', { name: /Download Full Backup/i })).toBeVisible();
     });
   }
+
+  test('10. Phase 1 Truth & Trust: manual mode hides AI panels, Ghost label, 5.7 honest copy, all 35 goals start unmet', async ({ page }) => {
+    await page.setViewportSize({ width: 1366, height: 768 });
+
+    // Manual mode hides AI ray hint & saliency panel
+    await page.goto('/play');
+    const takeCtrl = page.getByRole('button', { name: /Take Control Yourself/i });
+    const modeBtn = page.getByRole('button', { name: /Auto AI|Manual: ON/i }).first();
+    await expect(takeCtrl.or(modeBtn).first()).toBeVisible();
+    if (await takeCtrl.isVisible().catch(() => false)) {
+      await takeCtrl.click();
+    } else {
+      await modeBtn.click();
+    }
+    await expect(page.getByText(/Watch the blue car/i)).toHaveCount(0);
+    await expect(page.getByText(/What mattered most/i)).toHaveCount(0);
+
+    // 4-Brain mode shows honest Ghost label
+    await page.getByRole('button', { name: /4-Brain Chaos/i }).click();
+    await expect(page.getByText(/Ghost: cars cannot touch each other/i)).toBeVisible();
+
+    // Unit 5.7 with 0/35 does not claim mastery or show Done!
+    await page.goto('/academy/module-5?unit=5.7');
+    await expect(page.getByText('✓ Done!')).toHaveCount(0);
+    await expect(page.getByText(/now you.ve mastered/i)).toHaveCount(0);
+
+    // Spot-check previously broken units (1.2, 1.4, 1.5, 2.1, 2.4, 3.5, 3.6, 4.2, 4.4, 4.7, 5.4, 5.5, 5.7)
+    const unitIds = ['1.2', '1.4', '1.5', '2.1', '2.4', '3.5', '3.6', '4.2', '4.4', '4.7', '5.4', '5.5', '5.7'];
+    for (const uid of unitIds) {
+      const m = uid.split('.')[0];
+      await page.goto(`/academy/module-${m}?unit=${uid}`);
+      await page.waitForTimeout(180);
+      await expect(page.getByText('✓ Done!'), `Unit ${uid} banner should start unmet`).toHaveCount(0);
+      await page.getByRole('button', { name: /3\. Bench/i }).click();
+      await expect(page.getByText(/Discovery Goals \(0\//), `Unit ${uid} Discovery Goals should start 0/N`).toBeVisible();
+    }
+  });
+
+  test('11. Phase 2 Phone & Speed: A5 Continue scroll, A9 resume step, A8 landscape 844x390, and §18 7-viewport check', async ({ page }) => {
+    // A5: 390x844 lesson Continue scrolls new step heading into view
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/academy/module-1?unit=1.1');
+    await page.waitForTimeout(250);
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    await page.waitForTimeout(150);
+    await page.getByRole('button', { name: /^Continue$/i }).click();
+    await page.waitForTimeout(600);
+    const headingBox = await page.getByText('Worked Example 1').first().boundingBox();
+    expect(headingBox).not.toBeNull();
+    expect(headingBox!.y, 'Step 2 heading should be in viewport after Continue').toBeGreaterThanOrEqual(0);
+    expect(headingBox!.y, 'Step 2 heading should be above bottom of screen').toBeLessThan(800);
+
+    // A9: reopening lesson resumes last visited step
+    await page.getByRole('button', { name: /3\. Bench/i }).click();
+    await expect(page.getByText('Step 3 of 5')).toBeVisible();
+    await page.goto('/home');
+    await page.goto('/academy/module-1?unit=1.1');
+    await expect(page.getByText('Step 3 of 5')).toBeVisible();
+
+    // A8: 844x390 landscape /play shows road canvas AND pedals inside viewport height
+    await page.setViewportSize({ width: 844, height: 390 });
+    await page.goto('/play');
+    const takeCtrlLand = page.getByRole('button', { name: /Take Control Yourself/i });
+    const modeBtnLand = page.getByRole('button', { name: /Auto AI|Manual: ON/i }).first();
+    await expect(takeCtrlLand.or(modeBtnLand).first()).toBeVisible();
+    if (await takeCtrlLand.isVisible().catch(() => false)) await takeCtrlLand.click();
+    await page.waitForTimeout(250);
+    const canvasBox = await page.locator('canvas').first().boundingBox();
+    expect(canvasBox).not.toBeNull();
+    expect(canvasBox!.y, 'Canvas should start high enough in 844x390').toBeLessThan(120);
+    expect(canvasBox!.height, 'Canvas should have usable height in 844x390').toBeGreaterThanOrEqual(190);
+    const gasBtn = page.getByRole('button', { name: /Throttle/i });
+    if (await gasBtn.isVisible().catch(() => false)) {
+      const gasBox = await gasBtn.boundingBox();
+      expect(gasBox).not.toBeNull();
+      expect(gasBox!.y + gasBox!.height, 'GAS pedal bottom must fit in 390px').toBeLessThanOrEqual(392);
+    }
+
+    // §18: 7-viewport overflow sweep on / and /play (including Large text mode at 390x844)
+    const viewports = [
+      { width: 360, height: 640 },
+      { width: 390, height: 844 },
+      { width: 844, height: 390 },
+      { width: 768, height: 1024 },
+      { width: 1024, height: 768 },
+      { width: 1366, height: 768 },
+      { width: 1920, height: 1080 },
+    ];
+    for (const vp of viewports) {
+      await page.setViewportSize(vp);
+      for (const route of ['/', '/play']) {
+        await page.goto(route);
+        await page.waitForTimeout(120);
+        const overflow = await page.evaluate(
+          () => document.documentElement.scrollWidth - window.innerWidth
+        );
+        expect(overflow, `Overflow on ${route} at ${vp.width}x${vp.height}`).toBeLessThanOrEqual(1);
+      }
+    }
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.evaluate(() => document.documentElement.setAttribute('data-text-size', 'large'));
+    await page.goto('/academy/module-1?unit=1.1');
+    await page.waitForTimeout(200);
+    const largeOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth
+    );
+    expect(largeOverflow, 'Large text overflow on 390x844').toBeLessThanOrEqual(1);
+  });
+
+  test('12. Phase 3 Chapter 1 slice: FirstBrakeChallenge, rain toggle, Unit 1.1 chalk panel, Unit 1.5 Rule Driver card', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/');
+    // Zero popup: Cow challenge & BRAKE NOW visible immediately
+    await expect(page.getByText(/A cow is ahead/i)).toBeVisible();
+    const brakeBtn = page.getByRole('button', { name: /BRAKE NOW/i });
+    await expect(brakeBtn).toBeVisible();
+    await brakeBtn.click();
+    await expect(page.getByText(/You needed/i)).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByText(/You had/i)).toBeVisible();
+    await expect(page.getByText(/SAFE — Stopped in time|DANGER — Hit the cow/i)).toBeVisible();
+    // Regression: top "Had" readout box must match the outcome card's "You had X m."
+    const outcomeText = await page.getByRole('status').innerText();
+    const hadMatch = outcomeText.match(/You had\s+([\d.]+ m)/);
+    expect(hadMatch, 'Outcome card should show You had X m').not.toBeNull();
+    await expect(page.locator('section[aria-label="First braking challenge"]').getByText(hadMatch![1]).first()).toBeVisible();
+
+    // Rain mode switch uses monsoon road state label
+    await page.getByRole('button', { name: /Try it in rain/i }).click();
+    await expect(page.getByText(/RAIN ROAD \(LOW GRIP\)/i)).toBeVisible();
+
+    // Unit 1.1 light chalk panel preview (Rule 3) + plain-question title + Step X of 5
+    await page.goto('/academy/module-1?unit=1.1');
+    await expect(page.getByRole('heading', { name: /How fast is the gap closing\?/i })).toBeVisible();
+    await expect(page.locator('.dnf-chalk-panel')).toBeVisible();
+    await expect(page.getByText(/of 7 in Ch\. 1/i).locator('visible=true')).toBeVisible();
+
+    // Unit 1.5 now also has the approved light chalk panel and Beat 5 shows Rule Driver Unlocked
+    await page.goto('/academy/module-1?unit=1.5');
+    await expect(page.locator('.dnf-chalk-panel')).toBeVisible();
+    await page.getByRole('button', { name: /5\. Check/i }).click();
+    await expect(page.getByText(/Rule Driver Unlocked/i)).toBeVisible();
+  });
+
+  test('13. Phase 4 Drivers, Chalk Rollout, Thinking View & Shared Road toggle', async ({ page }) => {
+    await page.setViewportSize({ width: 1366, height: 768 });
+
+    // Light chalk rollout across other chapters
+    for (const r of ['/academy/module-2?unit=2.3', '/academy/module-4?unit=4.2', '/academy/module-5?unit=5.7']) {
+      await page.goto(r);
+      await expect(page.locator('.dnf-chalk-panel')).toBeVisible();
+    }
+
+    // Exam shows all 4 honest driver cards: Rule, Evolved (66.7%), Reward (83.3% unlocked PPO), Copy LOCKED
+    await page.goto('/exam');
+    await expect(page.getByText(/The Four Drivers/i)).toBeVisible();
+    await expect(page.getByText(/Reward Driver: Unlocked/i)).toBeVisible();
+    await expect(page.getByText(/83\.3% unseen completion/i)).toBeVisible();
+    await expect(page.getByText(/66\.7% unseen completion/i)).toBeVisible();
+
+    // Proving Ground: Thinking View hidden in manual mode, drawerPerception/Debugger hidden in manual mode
+    await page.goto('/play');
+    const takeCtrl = page.getByRole('button', { name: /Take Control Yourself/i });
+    const modeBtn = page.getByRole('button', { name: /Auto AI|Manual: ON/i }).first();
+    await expect(takeCtrl.or(modeBtn).first()).toBeVisible();
+    if (await takeCtrl.isVisible().catch(() => false)) await takeCtrl.click();
+    else await modeBtn.click();
+    await expect(page.getByText(/Thinking View/i)).toHaveCount(0);
+    await expect(page.getByText(/Simulated Perception & Belief/i)).toHaveCount(0);
+
+    // Switch back to Auto AI & 4-Brain Chaos -> Ghost / Shared road toggle & Thinking View
+    await page.getByRole('button', { name: /Manual: ON/i }).click();
+    await page.getByRole('button', { name: /4-Brain Chaos/i }).click();
+    await expect(page.getByText(/Ghost: cars cannot touch each other/i)).toBeVisible();
+    await page.getByRole('button', { name: /Switch to Shared/i }).click();
+    await expect(page.getByText(/Shared road: sandbox only \(not scored\)/i)).toBeVisible();
+
+    await page.getByRole('button', { name: /Thinking View/i }).click();
+    await expect(page.getByText(/1\. See/i)).toBeVisible();
+    await expect(page.getByText(/2\. Decide/i)).toBeVisible();
+    await expect(page.getByText(/3\. Act/i)).toBeVisible();
+  });
+
+  test('14. Phase 5 Step 5A Chapter 2: plain-question titles & real §14 telemetry', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const checks = [
+      { uid: '2.1', title: /What hides behind a stopped bus\?/i },
+      { uid: '2.2', title: /Why do sensors jitter in fog\?/i },
+      { uid: '2.3', title: /How do you map unknown road debris\?/i },
+      { uid: '2.4', title: /How do you smooth a noisy radar dot\?/i },
+      { uid: '2.5', title: /Why trust two sensors over one\?/i },
+      { uid: '2.6', title: /Where is the car inside a dark tunnel\?/i },
+      { uid: '2.7', title: /Which radar blip belongs to which scooter\?/i },
+    ];
+    for (const c of checks) {
+      await page.goto(`/academy/module-2?unit=${c.uid}`);
+      await expect(page.getByRole('heading', { name: c.title })).toBeVisible();
+      await expect(page.locator('.dnf-chalk-panel')).toBeVisible();
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - window.innerWidth
+      );
+      expect(overflow, `Overflow on Unit ${c.uid} at 390x844`).toBeLessThanOrEqual(1);
+    }
+  });
+
+  test('15. Phase 5 Step 5B Chapter 3: plain-question titles & chalk contrast', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const checks = [
+      { uid: '3.1', title: /Why does checking every car get slow\?/i },
+      { uid: '3.2', title: /Why do traffic jams appear with no crash\?/i },
+      { uid: '3.3', title: /When should a car change lanes on the left\?/i },
+      { uid: '3.4', title: /How does a car decide to merge or abort\?/i },
+      { uid: '3.5', title: /How do you find the shortest safe path\?/i },
+      { uid: '3.6', title: /How do you pick the smoothest curve around a truck\?/i },
+      { uid: '3.7', title: /How does the Rule Driver react in time\?/i },
+    ];
+    for (const c of checks) {
+      await page.goto(`/academy/module-3?unit=${c.uid}`);
+      await expect(page.getByRole('heading', { name: c.title })).toBeVisible();
+      await expect(page.locator('.dnf-chalk-panel')).toBeVisible();
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - window.innerWidth
+      );
+      expect(overflow, `Overflow on Unit ${c.uid} at 390x844`).toBeLessThanOrEqual(1);
+    }
+  });
+
+  test('16. Phase 5 Step 5C Chapter 4: plain-question titles & honest locked Copy/Reward in Unit 4.7', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const checks = [
+      { uid: '4.1', title: /Why isn’t one neuron enough to steer\?/i },
+      { uid: '4.2', title: /How does a network know which weight to fix\?/i },
+      { uid: '4.3', title: /Why does memorizing practice roads fail in real life\?/i },
+      { uid: '4.4', title: /How does copying your drive create the Copy Driver\?/i },
+      { uid: '4.5', title: /How does evolution grow a driving brain\?/i },
+      { uid: '4.6', title: /How does trial-and-error reward learning work\?/i },
+      { uid: '4.7', title: /How do all four drivers compare fairly\?/i },
+    ];
+    for (const c of checks) {
+      await page.goto(`/academy/module-4?unit=${c.uid}`);
+      await expect(page.getByRole('heading', { name: c.title })).toBeVisible();
+      await expect(page.locator('.dnf-chalk-panel')).toBeVisible();
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - window.innerWidth
+      );
+      expect(overflow, `Overflow on Unit ${c.uid} at 390x844`).toBeLessThanOrEqual(1);
+    }
+    await expect(page.getByText(/Copy Driver/i).first()).toBeVisible();
+    await expect(page.getByText(/Reward Driver/i).first()).toBeVisible();
+  });
+
+  test('17. Phase 5 Step 5D Chapter 5: plain-question titles, honest 5.3 Illustration & 5.7 0/35 Locked', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const checks = [
+      { uid: '5.1', title: /Which inputs changed the neural driver’s output most\?/i },
+      { uid: '5.2', title: /What happened half a second before the crash\?/i },
+      { uid: '5.3', title: /How do you catch dangers nobody predicted\?/i },
+      { uid: '5.4', title: /When should the car pull over and hand back control\?/i },
+      { uid: '5.5', title: /How do you test a car fairly across 100 roads\?/i },
+      { uid: '5.6', title: /Why do careful cars freeze in Indian traffic\?/i },
+      { uid: '5.7', title: /Are you ready to certify your car\?/i },
+    ];
+    for (const c of checks) {
+      await page.goto(`/academy/module-5?unit=${c.uid}`);
+      await expect(page.getByRole('heading', { name: c.title })).toBeVisible();
+      await expect(page.locator('.dnf-chalk-panel')).toBeVisible();
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - window.innerWidth
+      );
+      expect(overflow, `Overflow on Unit ${c.uid} at 390x844`).toBeLessThanOrEqual(1);
+    }
+    await expect(page.getByText(/0\/35/).first()).toBeVisible();
+  });
+
+  test('18. Phase 6 Share & Return: og:image 1200x630, local analytics panel, first_brake counter', async ({ page, request }) => {
+    // og:image meta tag points to real absolute Vercel URL and /og-image.png loads cleanly
+    await page.goto('/');
+    const ogUrl = await page.locator('meta[property="og:image"]').getAttribute('content');
+    expect(ogUrl).toBe('https://drivernotfound.vercel.app/og-image.png');
+    const imgRes = await request.get('/og-image.png');
+    expect(imgRes.status()).toBe(200);
+    expect(imgRes.headers()['content-type']).toContain('image/png');
+
+    // Clicking BRAKE NOW increments on-device first_brake counter
+    await page.getByRole('button', { name: /BRAKE NOW/i }).click();
+    await expect(page.getByText(/You needed/i)).toBeVisible({ timeout: 10_000 });
+
+    // /settings shows plain-English local-only analytics panel + 4 events + opt-out toggle
+    await page.goto('/settings');
+    await expect(page.getByText(/On-Device Event Counts/i)).toBeVisible();
+    await expect(page.getByText('first_brake')).toBeVisible();
+    await expect(page.getByText('chapter1_done')).toBeVisible();
+    await expect(page.getByText('daily_played')).toBeVisible();
+    await expect(page.getByText('share_clicked')).toBeVisible();
+    const toggle = page.getByRole('button', { name: /Counting ON/i });
+    await expect(toggle).toBeVisible();
+    await toggle.click();
+    await expect(page.getByRole('button', { name: /Counting OFF/i })).toBeVisible();
+  });
+
+  test('19. Final Polish: exact landing h1, persistent Glossary label, signal contrast & 7-viewport overflow check', async ({ page }) => {
+    const viewports = [
+      { width: 360, height: 640 },
+      { width: 390, height: 844 },
+      { width: 844, height: 390 },
+      { width: 768, height: 1024 },
+      { width: 1024, height: 768 },
+      { width: 1366, height: 768 },
+      { width: 1920, height: 1080 },
+    ];
+
+    for (const vp of viewports) {
+      await page.setViewportSize(vp);
+      await page.goto('/');
+      await expect(
+        page.getByRole('heading', { level: 1, name: 'Can you teach a car to understand the road?' })
+      ).toBeVisible();
+
+      // Persistent visible Glossary text label on every viewport (including 360px phones)
+      const glossaryBtn = page.getByRole('button', { name: 'Open Glossary' });
+      await expect(glossaryBtn).toBeVisible();
+      await expect(glossaryBtn).toContainText('Glossary');
+
+      // Ensure Glossary button is not clipped past right edge of header
+      const box = await glossaryBtn.boundingBox();
+      expect(box, `Glossary bounding box at ${vp.width}x${vp.height}`).not.toBeNull();
+      expect(box!.x + box!.width, `Glossary right edge at ${vp.width}x${vp.height}`).toBeLessThanOrEqual(vp.width + 1);
+
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - window.innerWidth
+      );
+      expect(overflow, `Landing overflow at ${vp.width}x${vp.height}`).toBeLessThanOrEqual(1);
+    }
+
+    // Confirm Section 5 color-coded interactive equation chips update live on slider + monsoon toggle
+    await page.setViewportSize({ width: 1366, height: 768 });
+    await page.goto('/');
+    // NH-44 preview: both yellow kerb lines and white lane lines share synced right-to-left scroll class
+    await expect(page.locator('svg .anim-road-flow')).toHaveCount(4);
+    await expect(page.getByText(/From Static Equation to Living Physics/i)).toBeVisible();
+    await expect(page.getByText(/Car delay \(0\.15 s\)/i)).toBeVisible();
+    await page.getByRole('button', { name: /Monsoon/i }).click();
+    await expect(page.getByText(/Grip \(0\.44\)/i)).toBeVisible();
+
+    // Confirm clicking Glossary opens drawer with clear 1-line subtitle
+    await page.getByRole('button', { name: 'Open Glossary' }).click();
+    await expect(page.getByText(/Plain-English road & AI terms/i)).toBeVisible();
+  });
 });

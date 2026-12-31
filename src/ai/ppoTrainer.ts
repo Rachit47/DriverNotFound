@@ -721,10 +721,33 @@ export function makeTrainedPpoPolicy(
   const trainer = PpoTrainer.deserialize(checkpoint);
   const useShield = options?.applyShield ?? true;
   const modeTag = checkpoint.trainingMode === 'quick-practice' ? 'Quick Practice' : 'Full Highway';
-  return (ego, features) => {
-    const { mean } = trainer.forwardActor(features);
-    const steer = clamp(mean[0] * 0.44, -0.44, 0.44);
-    let throttle = clamp(mean[1], -1, 1);
+  // Match HighwayPpoEnv's actionRepeat=6 (10 Hz control) for full-sim checkpoints so deploy matches training.
+  const holdTicks = checkpoint.trainingMode === 'full-sim' ? 6 : 1;
+  const lastAction = new Map<string, { bucket: number; steer: number; throttle: number; saliency: number[] }>();
+  return (ego, features, _actors, _cfg, simTimeSec) => {
+    const tick = Math.round(simTimeSec * 60);
+    const bucket = Math.floor(tick / holdTicks);
+    const cached = lastAction.get(ego.id);
+    let steer: number;
+    let rawThrottle: number;
+    let saliency: number[];
+    if (holdTicks > 1 && cached && cached.bucket === bucket) {
+      steer = cached.steer;
+      rawThrottle = cached.throttle;
+      saliency = cached.saliency;
+    } else {
+      const { mean } = trainer.forwardActor(features);
+      steer = clamp(mean[0] * 0.44, -0.44, 0.44);
+      rawThrottle = clamp(mean[1], -1, 1);
+      saliency = computePerturbationSaliency(features, (x) => {
+        const m = trainer.forwardActor(x).mean;
+        return [clamp(m[0] * 0.44, -0.44, 0.44), clamp(m[1], -1, 1)];
+      });
+      if (holdTicks > 1) {
+        lastAction.set(ego.id, { bucket, steer, throttle: rawThrottle, saliency });
+      }
+    }
+    let throttle = rawThrottle;
     let shieldActive = false;
     let stateLabel = 'TRAINED-PPO';
     if (useShield && ego.frontTtc < 1.15) {
@@ -732,10 +755,6 @@ export function makeTrainedPpoPolicy(
       shieldActive = true;
       stateLabel = 'PPO-SHIELD';
     }
-    const saliency = computePerturbationSaliency(features, (x) => {
-      const m = trainer.forwardActor(x).mean;
-      return [clamp(m[0] * 0.44, -0.44, 0.44), clamp(m[1], -1, 1)];
-    });
     return {
       steer,
       throttle,

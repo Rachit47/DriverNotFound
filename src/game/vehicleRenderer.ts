@@ -63,6 +63,12 @@ export function drawEgoVehicle(args: EgoVehicleDrawArgs): void {
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(yaw);
+  // Subtle §17 braking weight-shift (nose dips slightly forward under deceleration; zero physics change)
+  if (!reducedMotion && aLong < -0.5) {
+    const pitch = Math.min(0.06, Math.abs(aLong) * 0.006);
+    ctx.scale(1 + pitch * 0.5, 1 - pitch);
+    ctx.translate(0, -bl * pitch * 0.25);
+  }
   ctx.globalAlpha = isFocus ? 1 : 0.78;
 
   // Soft forward headlight cones on focused autonomous EV
@@ -248,7 +254,42 @@ export function drawTrafficVehicle(args: TrafficVehicleDrawArgs): void {
   ctx.roundRect(-bw * 0.5 + 1.5, -bl * 0.5 + 2.5, bw, bl, 3);
   ctx.fill();
 
-  if (kind === 'auto') {
+  if (kind === 'cow') {
+    // Distinct top-down Indian cow silhouette (readable at 390px phone scale)
+    ctx.strokeStyle = '#f59e0b';
+    ctx.lineWidth = 1.6;
+    ctx.setLineDash([4, 3]);
+    ctx.beginPath();
+    ctx.ellipse(0, 0, bw * 0.95, bl * 0.72, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Cream body + brown spots + head + horns
+    ctx.fillStyle = '#f3ece0';
+    ctx.beginPath();
+    ctx.ellipse(0, 0, bw * 0.56, bl * 0.44, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#5c402c';
+    ctx.beginPath();
+    ctx.ellipse(-bw * 0.16, -bl * 0.12, bw * 0.18, bl * 0.12, 0.3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(bw * 0.18, bl * 0.1, bw * 0.15, bl * 0.1, -0.2, 0, Math.PI * 2);
+    ctx.fill();
+    // Head facing across the left lane
+    ctx.fillStyle = '#e7dfd1';
+    ctx.beginPath();
+    ctx.ellipse(bw * 0.52, -bl * 0.06, bw * 0.22, bl * 0.15, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#d4c6ab';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(bw * 0.48, -bl * 0.18);
+    ctx.lineTo(bw * 0.4, -bl * 0.3);
+    ctx.moveTo(bw * 0.48, bl * 0.06);
+    ctx.lineTo(bw * 0.4, bl * 0.18);
+    ctx.stroke();
+  } else if (kind === 'auto') {
     // Classic Indian Auto-Rickshaw: tapered front wedge, green lower body, yellow/amber canopy
     ctx.fillStyle = '#14532d';
     ctx.strokeStyle = '#052e16';

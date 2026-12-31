@@ -71,3 +71,25 @@ export function getDailyUtcSeed(date: Date = new Date()): { seed: number; dateKe
     dateKey,
   };
 }
+
+const IST_OFFSET_MS = 330 * 60 * 1000; // UTC+5:30 (India Standard Time)
+const LAUNCH_EPOCH_IST_DAY = Math.floor((Date.UTC(2026, 11, 20) + IST_OFFSET_MS) / 86_400_000);
+
+/** Returns today's deterministic India Time (IST, UTC+5:30) Daily Road seed, date key, and day number. */
+export function getIstDayNumber(date: Date = new Date()): number {
+  const istDayIdx = Math.floor((date.getTime() + IST_OFFSET_MS) / 86_400_000);
+  return Math.max(1, istDayIdx - LAUNCH_EPOCH_IST_DAY + 1);
+}
+
+export function getDailyIstSeed(date: Date = new Date()): { seed: number; dateKey: string; dayNum: number } {
+  const ist = new Date(date.getTime() + IST_OFFSET_MS);
+  const y = ist.getUTCFullYear();
+  const m = String(ist.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(ist.getUTCDate()).padStart(2, '0');
+  const dateKey = `${y}-${m}-${d}`;
+  return {
+    seed: hashStringToSeed(`DriverNotFound-Daily-IST-${dateKey}`),
+    dateKey,
+    dayNum: getIstDayNumber(date),
+  };
+}

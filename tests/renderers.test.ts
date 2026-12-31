@@ -19,6 +19,7 @@ function makeMockCtx() {
     restore: noop,
     translate: noop,
     rotate: noop,
+    scale: noop,
     beginPath: noop,
     closePath: noop,
     moveTo: noop,
@@ -58,6 +59,7 @@ describe('Craft Pass 2 — Vehicle & Corridor Vector Renderers', () => {
       'wrong-way-scooter',
       'cone',
       'puddle',
+      'cow',
     ];
 
     for (const p of policies) {

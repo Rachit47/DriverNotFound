@@ -1,8 +1,7 @@
-import { Float32Mlp, makeClonePolicy } from '../../ai/behavioralCloning.ts';
 import { classicalMathPolicy } from '../../ai/classicalController.ts';
-import { ppoActorPolicy } from '../../ai/ppoPolicy.ts';
-import { makeNeatPolicy, STARTER_NEAT_CHAMPION } from '../../ai/starterChampion.ts';
-import { Mulberry32 } from '../../core/prng.ts';
+import { SHIPPED_NEAT_CHAMPION, SHIPPED_PPO_ARTIFACT, SHIPPED_PPO_CHECKPOINT } from '../../ai/shippedDrivers.ts';
+import { makeTrainedPpoPolicy } from '../../ai/ppoTrainer.ts';
+import { makeNeatPolicy } from '../../ai/starterChampion.ts';
 import { HighwaySimulation } from '../../core/simulation.ts';
 import { POLICY_META, type PolicyId } from '../../core/types.ts';
 import { drawClampedText, getBenchLayout, type BenchFrameArgs, type BenchTelemetry } from './drawHelpers.ts';
@@ -62,7 +61,7 @@ export function renderModule4Bench(args: BenchFrameArgs): BenchTelemetry {
     ];
   } else if (unitId === '4.2') {
     // Real Bias-Corrected Adam vs Plain Gradient Descent on asymmetric ravine L(x,y) = 0.25x^2 + 4.5y^2
-    const lr = p.lr ?? 0.18;
+    const lr = p.lr ?? 0.46;
     const beta1 = p.momentum ?? 0.9;
     const key = `${lr.toFixed(2)}-${beta1.toFixed(2)}`;
     if (!state.adamState || state.lastAdamKey !== key) {
@@ -242,7 +241,7 @@ export function renderModule4Bench(args: BenchFrameArgs): BenchTelemetry {
       else ctx.lineTo(x, y);
     }
     ctx.stroke();
-    if (!dagger) goalsHit.push('drift');
+    if (!dagger && drift >= 0.6) goalsHit.push('drift');
     if (dagger) goalsHit.push('rescue');
     items = [
       { k: 'DAgger Mode', v: dagger ? 'RESCUE ON' : 'OFF (DRIFT)', c: dagger ? '#34d399' : '#f43f5e' },
@@ -300,18 +299,21 @@ export function renderModule4Bench(args: BenchFrameArgs): BenchTelemetry {
       { k: 'Safety', v: 'Hybrid' },
     ];
   } else if (unitId === '4.7') {
-    // Real 4-Policy Synchronized HighwaySimulation Rollout & Inference Profiler
+    // Real 3-Active Synchronized HighwaySimulation (Copy Driver is LOCKED until trained in Clone Lab — never random!)
     const chaos = p.chaos ?? 40;
     const sh = (p.shield ?? 1) >= 0.5;
     const key = `${chaos}-${sh ? 1 : 0}`;
     if (!state.fourSim || state.fourSimKey !== key || state.fourSim.isFinished) {
-      const neatPol = makeNeatPolicy(STARTER_NEAT_CHAMPION);
-      const clonePol = makeClonePolicy(new Float32Mlp(9, 8, 2, new Mulberry32(4747)));
+      const neatPol = makeNeatPolicy(SHIPPED_NEAT_CHAMPION);
+      const rlPol = SHIPPED_PPO_CHECKPOINT
+        ? makeTrainedPpoPolicy(SHIPPED_PPO_CHECKPOINT, { applyShield: sh })
+        : null;
       const wrap = (fn: typeof classicalMathPolicy): typeof classicalMathPolicy => (ego, f, a, c, ts) => {
         const res = fn(ego, f, a, c, ts);
         if (!sh && res.shieldActive) return { ...res, throttle: 0.25, shieldActive: false };
         return res;
       };
+      const activePolicies: PolicyId[] = rlPol ? ['math', 'neat', 'rl'] : ['math', 'neat'];
       state.fourSim = new HighwaySimulation(
         {
           seed: 404470 + Math.round(chaos),
@@ -327,13 +329,12 @@ export function renderModule4Bench(args: BenchFrameArgs): BenchTelemetry {
           sensorNoiseStd: 0.14,
           sensorDropoutRate: 0.02,
           latencyTicks: 3,
-          activePolicies: ['math', 'neat', 'clone', 'rl'] as PolicyId[],
+          activePolicies,
         },
         {
           math: wrap(classicalMathPolicy),
           neat: wrap(neatPol),
-          clone: wrap(clonePol),
-          rl: wrap(ppoActorPolicy),
+          ...(rlPol ? { rl: wrap(rlPol) } : {}),
         }
       );
       state.fourSimKey = key;
@@ -348,6 +349,15 @@ export function renderModule4Bench(args: BenchFrameArgs): BenchTelemetry {
     state.emaLatencyUs = ema;
 
     const egos = state.fourSim.egos;
+    const activeCount = egos.length;
+    const labelFor = (pId: PolicyId) =>
+      pId === 'math'
+        ? 'Rule Driver'
+        : pId === 'neat'
+          ? 'Evolved (Gen 11)'
+          : pId === 'rl'
+            ? `Reward (PPO ${SHIPPED_PPO_ARTIFACT.evalSummary.completionRatePct}%)`
+            : pId;
     egos.forEach((e, i) => {
       const ly = 56 + i * 62;
       const pm = POLICY_META[e.policy];
@@ -355,21 +365,45 @@ export function renderModule4Bench(args: BenchFrameArgs): BenchTelemetry {
       ctx.beginPath(); ctx.moveTo(28, ly); ctx.lineTo(w - 28, ly); ctx.stroke();
       const prog = Math.max(0, Math.min(1, e.s / 340));
       const x = 56 + prog * (w - 130);
-      drawCarTop(x, ly, 0, 38, 17, e.crashed ? '#f43f5e' : pm.color, `${pm.shortLabel} (${Math.round(e.v * 3.6)} km/h)`);
+      drawCarTop(x, ly, 0, 38, 17, e.crashed ? '#f43f5e' : pm.color, `${labelFor(e.policy)} (${Math.round(e.v * 3.6)} km/h)`);
       ctx.fillStyle = e.crashed ? '#fda4af' : '#8e9cb2';
       ctx.font = '600 9.5px ui-monospace, monospace';
       ctx.textAlign = 'right';
       ctx.fillText(e.crashed ? 'CRASH' : `${Math.round(e.s)}m`, w - 18, ly + 4);
     });
+    // Honest locked Copy Driver lane (no heuristic/random fake AI stand-in)
+    const copyY = 56 + 3 * 62;
+    ctx.strokeStyle = 'rgba(180,194,214,0.14)';
+    ctx.beginPath(); ctx.moveTo(28, copyY); ctx.lineTo(w - 28, copyY); ctx.stroke();
+    ctx.fillStyle = '#f59e0b';
+    ctx.font = '600 10px ui-monospace, monospace';
+    ctx.textAlign = 'left';
+    drawClampedText(ctx, 'COPY DRIVER: LOCKED — record & train in Clone Lab', 36, copyY + 4, w - 72);
+
+    if (!SHIPPED_PPO_ARTIFACT.shipped) {
+      const rewY = 56 + 2 * 62;
+      ctx.strokeStyle = 'rgba(180,194,214,0.14)';
+      ctx.beginPath(); ctx.moveTo(28, rewY); ctx.lineTo(w - 28, rewY); ctx.stroke();
+      ctx.fillStyle = '#f59e0b';
+      ctx.font = '600 10px ui-monospace, monospace';
+      ctx.textAlign = 'left';
+      drawClampedText(ctx, 'REWARD DRIVER: LOCKED — Train me', 36, rewY + 4, w - 72);
+    }
 
     if (chaos >= 70) goalsHit.push('stress');
-    goalsHit.push('open');
+    if (!sh) goalsHit.push('open');
     const alive = egos.filter((e) => !e.crashed).length;
     items = [
-      { k: 'Alive Now', v: `${alive}/4 Brains`, c: alive === 4 ? '#34d399' : '#f59e0b' },
-      { k: 'Avg Step Time', v: `${(ema[0] / 1000).toFixed(2)} ms`, c: '#38bdf8' },
-      { k: 'Shield', v: sh ? 'ON' : 'OFF', c: sh ? '#34d399' : '#f43f5e' },
-      { k: '4th Slot', v: 'Risk Heuristic' },
+      { k: 'Alive (Ghost)', v: `${alive}/${activeCount} Active`, c: alive === activeCount ? '#34d399' : '#f59e0b' },
+      { k: 'Measured Step', v: `${(ema[0] / 1000).toFixed(2)} ms`, c: '#38bdf8' },
+      { k: 'Copy Driver', v: 'LOCKED', c: '#f59e0b' },
+      {
+        k: 'Reward Driver',
+        v: SHIPPED_PPO_ARTIFACT.shipped
+          ? `PPO (${SHIPPED_PPO_ARTIFACT.evalSummary.completionRatePct}%)`
+          : 'LOCKED',
+        c: SHIPPED_PPO_ARTIFACT.shipped ? '#2dd4bf' : '#f59e0b',
+      },
     ];
   }
 

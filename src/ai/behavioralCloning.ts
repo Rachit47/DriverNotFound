@@ -277,6 +277,7 @@ export function splitCloneDataset(
 export function makeClonePolicy(mlp: Float32Mlp | null): PolicyDecisionFn {
   return (ego, features) => {
     if (!mlp) {
+      // Honest locked state: NEVER disguise hand-coded fallback rules as a trained Clone.
       const baseEval = (x: Float32Array): [number, number] => [
         clamp(-x[6] * 0.25 - x[7] * 0.55, -0.35, 0.35),
         x[2] < 0.25 ? -0.9 : 0.35,
@@ -285,9 +286,9 @@ export function makeClonePolicy(mlp: Float32Mlp | null): PolicyDecisionFn {
       return {
         steer,
         throttle: ego.frontTtc < 1.6 ? -0.9 : 0.35,
-        stateLabel: 'BASE-TWIN',
+        stateLabel: 'LOCKED-RULES',
         saliency: computePerturbationSaliency(features, baseEval),
-        counterfactual: 'Default cautious twin — train your own MLP in Clone Lab to personalize!',
+        counterfactual: 'Copy Driver is LOCKED (not AI). Record a drive and train it in Clone Lab to unlock.',
       };
     }
     const { out } = mlp.forward(features);

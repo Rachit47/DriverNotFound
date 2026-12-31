@@ -1,4 +1,11 @@
 
+import {
+  computeFusedStd,
+  computeKalmanGain,
+  computeOcclusionSafeSpeed,
+  computeParticleSpreadPct,
+  gaussianBellShape,
+} from '../../core/perceptionMath.ts';
 import { drawClampedText, getBenchLayout, type BenchFrameArgs, type BenchTelemetry } from './drawHelpers.ts';
 
 export function renderModule2Bench(args: BenchFrameArgs): BenchTelemetry {
@@ -15,7 +22,7 @@ export function renderModule2Bench(args: BenchFrameArgs): BenchTelemetry {
         const busX = w * 0.5 + (p.busX ?? 2) * 8;
         const busY = h * 0.52;
         const scX = busX + 58;
-        const scY = busY + (p.scooterOffset ?? -2) * 6;
+        const scY = busY + (p.scooterOffset ?? -5) * 6;
         const egoX = w * 0.16;
         const egoY = h * 0.52;
 
@@ -52,11 +59,13 @@ export function renderModule2Bench(args: BenchFrameArgs): BenchTelemetry {
 
         if (isHidden) goalsHit.push('hide');
         if (mode === 1) goalsHit.push('radar');
+        const blindDistM = Math.max(4, Math.abs(scX - busX) * 0.25);
+        const safeCap = computeOcclusionSafeSpeed(isHidden ? blindDistM : 48, 0.85, 0.25);
         items = [
           { k: 'Sensor', v: mode === 0 ? 'LiDAR' : mode === 1 ? 'Doppler Radar' : 'Camera', c: '#34d399' },
           { k: 'Scooter', v: isHidden ? 'OCCLUDED' : 'DETECTED', c: isHidden ? '#f43f5e' : '#34d399' },
-          { k: 'Safe Cap', v: isHidden ? '32 km/h' : '72 km/h', c: isHidden ? '#f59e0b' : '#34d399' },
-          { k: 'Shadow Depth', v: '18.4 m' },
+          { k: 'Safe Cap', v: `${safeCap.speedKmh.toFixed(0)} km/h`, c: isHidden ? '#f59e0b' : '#34d399' },
+          { k: 'Blind Gap (est.)', v: `${blindDistM.toFixed(1)} m` },
         ];
       } else if (unitId === '2.2') {
         const std = p.noiseStd ?? 0.8;
@@ -85,7 +94,7 @@ export function renderModule2Bench(args: BenchFrameArgs): BenchTelemetry {
         ctx.beginPath();
         for (let i = 0; i <= 80; i++) {
           const xv = -6 + (i / 80) * 12;
-          const pdf = Math.exp(-(xv * xv) / (2 * std * std));
+          const pdf = gaussianBellShape(xv, 0, std);
           const x = padX + (i / 80) * chartW;
           const y = h - 46 - pdf * (layout.isTiny ? 105 : 140);
           if (i === 0) ctx.moveTo(x, y);
@@ -143,7 +152,7 @@ export function renderModule2Bench(args: BenchFrameArgs): BenchTelemetry {
         ];
       } else if (unitId === '2.4') {
         const splitPct = p.splitPct ?? 50;
-        const measStd = p.measNoise ?? 1.6;
+        const measStd = p.measNoise ?? 0.5;
         const splitX = (splitPct / 100) * w;
         const trueX = (0.15 + ((t * 0.14) % 0.7)) * w;
         const noisyX = trueX + state.rng.gaussian(0, measStd * 18);
@@ -204,21 +213,22 @@ export function renderModule2Bench(args: BenchFrameArgs): BenchTelemetry {
 
         const rawErr = Math.abs(noisyX - trueX) / 18;
         const kfErr = Math.abs(estX - trueX) / 18;
+        const gainK = computeKalmanGain(state.kalman.p00, measStd);
         if (splitPct <= 25 || splitPct >= 75) goalsHit.push('wipe');
-        if (kfErr < rawErr || measStd > 0.8) goalsHit.push('mse');
+        if (measStd > 0.8 && kfErr < rawErr) goalsHit.push('mse');
         items = [
           { k: 'Split Curtain', v: `${splitPct}%` },
-          { k: 'Raw Noise σ', v: `${measStd.toFixed(1)} m`, c: '#f43f5e' },
-          { k: 'KF Estimate σ', v: `${(measStd * 0.42).toFixed(2)} m`, c: '#34d399' },
-          { k: 'Gain K', v: `${(1 / (1 + measStd)).toFixed(2)}` },
+          { k: 'Raw Error', v: `${rawErr.toFixed(2)} m`, c: '#f43f5e' },
+          { k: 'KF Error', v: `${kfErr.toFixed(2)} m`, c: '#34d399' },
+          { k: 'Gain K', v: gainK.toFixed(2) },
         ];
       } else if (unitId === '2.5') {
         const sCam = p.camSigma ?? 1.2;
         const sRad = p.radarSigma ?? 1.1;
-        const sFus = 1 / Math.sqrt(1 / (sCam * sCam) + 1 / (sRad * sRad));
+        const { fusedStd: sFus, reductionPct } = computeFusedStd(sCam, sRad);
         const cx = w * 0.5;
         const cy = h * 0.52;
-        const drawEll = (r: number, col: string, lbl: string, ox: number) => {
+        const drawEll = (r: number, col: string, lbl: string, ox: number, labelDy: number) => {
           ctx.strokeStyle = col;
           ctx.lineWidth = 2;
           ctx.beginPath();
@@ -227,11 +237,11 @@ export function renderModule2Bench(args: BenchFrameArgs): BenchTelemetry {
           ctx.fillStyle = col;
           ctx.font = '600 10px ui-monospace, monospace';
           ctx.textAlign = 'center';
-          ctx.fillText(lbl, cx + ox, cy + r * 20 + 16);
+          ctx.fillText(lbl, cx + ox, cy + r * 20 + labelDy);
         };
-        drawEll(sCam, '#f59e0b', `CAM σ=${sCam.toFixed(1)}m`, -18);
-        drawEll(sRad, '#38bdf8', `RADAR σ=${sRad.toFixed(1)}m`, 18);
-        drawEll(sFus, '#34d399', `FUSED σ=${sFus.toFixed(2)}m`, 0);
+        drawEll(sCam, '#f59e0b', `CAM σ=${sCam.toFixed(1)}m`, -46, 16);
+        drawEll(sRad, '#38bdf8', `RADAR σ=${sRad.toFixed(1)}m`, 46, 16);
+        drawEll(sFus, '#34d399', `FUSED σ=${sFus.toFixed(2)}m`, 0, 34);
 
         if (sCam >= 2.8) goalsHit.push('glare');
         if (sCam <= 1.0 && sRad <= 1.0) goalsHit.push('tight');
@@ -239,7 +249,7 @@ export function renderModule2Bench(args: BenchFrameArgs): BenchTelemetry {
           { k: 'Camera σ', v: `${sCam.toFixed(1)} m`, c: '#f59e0b' },
           { k: 'Radar σ', v: `${sRad.toFixed(1)} m`, c: '#38bdf8' },
           { k: 'Fused σ', v: `${sFus.toFixed(2)} m`, c: '#34d399' },
-          { k: 'Reduction', v: `${((1 - sFus / Math.min(sCam, sRad)) * 100).toFixed(0)}%` },
+          { k: 'Reduction', v: `${reductionPct.toFixed(0)}%` },
         ];
       } else if (unitId === '2.6') {
         const slip = p.slipDrift ?? 1.0;
@@ -256,13 +266,14 @@ export function renderModule2Bench(args: BenchFrameArgs): BenchTelemetry {
           ctx.fill();
         }
         drawCarTop(state.truePosX * w, h * 0.52, 0, 42, 20, '#38bdf8', 'TRUE CAR');
+        const spread = computeParticleSpreadPct(state.particles, state.truePosX, 0.52);
         if (slip >= 1.5) goalsHit.push('drift');
         if (lock) goalsHit.push('lock');
         items = [
-          { k: 'Particles', v: '140 dots', c: '#a78bfa' },
+          { k: 'Particles', v: `${state.particles.length} dots`, c: '#a78bfa' },
           { k: 'Slip Drift', v: `${slip.toFixed(2)} m/s` },
           { k: 'Beacon Fix', v: lock ? 'LOCKED' : 'DEAD RECKON', c: lock ? '#34d399' : '#f59e0b' },
-          { k: 'ESS', v: lock ? '92%' : '38%' },
+          { k: 'Lock Score', v: `${spread.spreadQualityPct}%` },
         ];
       } else if (unitId === '2.7') {
         const gate = p.gateRadius ?? 2.2;

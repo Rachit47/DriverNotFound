@@ -90,19 +90,21 @@ export function renderModule5Bench(args: BenchFrameArgs): BenchTelemetry {
     if (perc >= 90) goalsHit.push('lag');
     items = [
       { k: 'Cursor', v: `${scrub} ms`, c: '#f59e0b' },
-      { k: 'Total Lag', v: `${totalMs} ms`, c: totalMs > 90 ? '#f43f5e' : '#34d399' },
-      { k: 'Blind Travel', v: `${blindM.toFixed(2)} m` },
+      { k: 'Example Lag', v: `${totalMs} ms (est.)`, c: totalMs > 90 ? '#f43f5e' : '#34d399' },
+      { k: 'Est. Blind Move', v: `${blindM.toFixed(2)} m` },
       { k: 'Buffer Cap', v: '1,800 frames' },
     ];
   } else if (unitId === '5.3') {
     const cov = p.testDepth ?? 40;
     const grd = p.guardLevel ?? 50;
-    const uu = Math.max(4, Math.round(45 - cov * 0.38));
-    const ks = Math.min(82, Math.round(28 + grd * 0.5));
+    const ku = Math.max(4, Math.round(18 - grd * 0.1));
+    const uu = Math.max(4, Math.round(42 - cov * 0.36));
+    const ks = Math.min(100 - ku - uu - 6, Math.round(26 + grd * 0.44));
+    const us = 100 - ks - ku - uu; // Strictly sums to 100% at every slider value
     const boxes = [
       { title: 'KNOWN SAFE', pct: ks, col: '#34d399' },
-      { title: 'KNOWN UNSAFE', pct: Math.max(6, Math.round(18 - grd * 0.1)), col: '#f59e0b' },
-      { title: 'UNKNOWN SAFE', pct: Math.max(8, 100 - ks - uu), col: '#38bdf8' },
+      { title: 'KNOWN UNSAFE', pct: ku, col: '#f59e0b' },
+      { title: 'UNKNOWN SAFE', pct: us, col: '#38bdf8' },
       { title: 'UNKNOWN UNSAFE (SOTIF)', pct: uu, col: '#f43f5e' },
     ];
     boxes.forEach((bx, idx) => {
@@ -125,10 +127,10 @@ export function renderModule5Bench(args: BenchFrameArgs): BenchTelemetry {
     if (cov >= 80) goalsHit.push('shrink');
     if (grd >= 80) goalsHit.push('guard');
     items = [
-      { k: 'Known Safe', v: `${ks}%`, c: '#34d399' },
-      { k: 'Unknown Unsafe', v: `${uu}%`, c: uu < 18 ? '#34d399' : '#f43f5e' },
+      { k: 'Known Safe (est.)', v: `${ks}%`, c: '#34d399' },
+      { k: 'Unknown Unsafe (est.)', v: `${uu}%`, c: uu < 18 ? '#34d399' : '#f43f5e' },
       { k: 'Standard', v: 'ISO 21448' },
-      { k: 'Coverage', v: `${cov}%` },
+      { k: 'Type', v: 'Illustration' },
     ];
   } else if (unitId === '5.4') {
     const rain = p.rain ?? 35;
@@ -158,8 +160,13 @@ export function renderModule5Bench(args: BenchFrameArgs): BenchTelemetry {
     ctx.font = `700 ${Math.round(11 * layout.fontScale)}px ui-monospace, monospace`;
     ctx.textAlign = 'center';
     drawClampedText(ctx, outside ? 'OUTSIDE SAFE ZONE → PULLOVER ACTIVE' : 'INSIDE SAFE OPERATING ZONE', cx, h - 18, w - layout.pad * 2);
-    if (outside) goalsHit.push('exit');
-    else goalsHit.push('safe');
+    const stateEx = state as typeof state & { visitedOddExit?: boolean };
+    if (outside) {
+      stateEx.visitedOddExit = true;
+      goalsHit.push('exit');
+    } else if (stateEx.visitedOddExit) {
+      goalsHit.push('safe');
+    }
     items = [
       { k: 'ODD Status', v: outside ? 'MRM EXIT' : 'CERTIFIED', c: outside ? '#f43f5e' : '#34d399' },
       { k: 'Monsoon', v: `${rain}%` },
@@ -189,7 +196,7 @@ export function renderModule5Bench(args: BenchFrameArgs): BenchTelemetry {
     ctx.font = '600 10px ui-monospace, monospace';
     ctx.fillText('1.0s CRIT', critX + 6, 36);
     if (margin >= 0.8) goalsHit.push('cdf');
-    goalsHit.push('exam');
+    if (margin <= 0.3) goalsHit.push('exam');
     items = [
       { k: 'Demo Shape', v: 'CDF Guide' },
       { k: 'Safety Margin', v: `${Math.round(margin * 100)}%`, c: '#38bdf8' },
@@ -217,7 +224,7 @@ export function renderModule5Bench(args: BenchFrameArgs): BenchTelemetry {
     ];
   } else if (unitId === '5.7') {
     // 5.7 Live Chief Autonomy Capstone Stage reading real IndexedDB/Zustand progress
-    const sw = p.stackCheck ?? 100;
+    const sw = p.stackCheck ?? 0;
     const cap = state.capstone;
     const unitsDone = cap?.completedUnits.length ?? 0;
     const mCount = (m: number) =>
@@ -225,7 +232,7 @@ export function renderModule5Bench(args: BenchFrameArgs): BenchTelemetry {
 
     const subsystems = [
       { k: `M1–M3 · Core Stack (${mCount(1) + mCount(2) + mCount(3)}/21)`, ok: mCount(1) + mCount(2) + mCount(3) > 0, c: '#38bdf8' },
-      { k: `M4 · AI Twin & NEAT (${cap?.hasClone ? 'Twin ✓' : 'No Twin'} · ${cap?.hasNeat ? 'NEAT ✓' : 'Starter'})`, ok: Boolean(cap?.hasClone || cap?.hasNeat), c: '#a78bfa' },
+      { k: `M4 · Copy & Evolved (${cap?.hasClone ? 'Copy ✓' : 'Copy Locked'} · ${cap?.hasNeat ? 'Yours ✓' : 'Gen 11'})`, ok: Boolean(cap?.hasClone || cap?.hasNeat), c: '#a78bfa' },
       { k: `M5 · Safety & Forensics (${mCount(5)}/7)`, ok: mCount(5) > 0, c: '#d98a4a' },
       { k: `Proving Ground Stars (${cap?.missionStars ?? 0}/30 ★)`, ok: (cap?.missionStars ?? 0) > 0, c: '#34d399' },
     ];
@@ -252,8 +259,8 @@ export function renderModule5Bench(args: BenchFrameArgs): BenchTelemetry {
     items = [
       { k: 'Units Complete', v: `${unitsDone}/35`, c: '#d98a4a' },
       { k: 'Mission Stars', v: `${cap?.missionStars ?? 0}/30`, c: '#f5b982' },
-      { k: 'AI Twin', v: cap?.hasClone ? 'Saved' : 'Default', c: cap?.hasClone ? '#34d399' : '#8e9cb2' },
-      { k: 'NEAT Brain', v: cap?.hasNeat ? 'Saved' : 'Starter', c: cap?.hasNeat ? '#a78bfa' : '#8e9cb2' },
+      { k: 'Copy Driver', v: cap?.hasClone ? 'Saved' : 'Locked', c: cap?.hasClone ? '#34d399' : '#f59e0b' },
+      { k: 'Evolved Driver', v: cap?.hasNeat ? 'Saved' : 'Gen 11', c: cap?.hasNeat ? '#34d399' : '#a78bfa' },
     ];
   }
 

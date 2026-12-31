@@ -2,7 +2,7 @@ import { clamp, computeStoppingDistance, computeTtc, wrapAngle } from '../core/p
 import { getLaneCenters, getRoadHalfWidth, sampleRoad } from '../core/roadSpline.ts';
 import type { PolicyDecisionFn } from '../core/simulation.ts';
 import { computeIdmAccel } from '../core/trafficIdmMobil.ts';
-import type { SimConfig, TrafficActor, VehicleState } from '../core/types.ts';
+import type { FiredRuleInfo, SimConfig, TrafficActor, VehicleState } from '../core/types.ts';
 import { computePerturbationSaliency } from './saliency.ts';
 
 /**
@@ -13,6 +13,76 @@ import { computePerturbationSaliency } from './saliency.ts';
  *   4. Hard TTC + Friction Circle Safety Shield
  *   5. Live perturbation-based saliency & plain-English counterfactual explanation
  */
+export function describeRuleDecision(args: {
+  gapM: number;
+  stopDistM: number;
+  ttcSec: number;
+  closingMs: number;
+  laneShift: boolean;
+  chosenLane: number;
+  hasOcclusion: boolean;
+  lowGrip: boolean;
+}): FiredRuleInfo {
+  const g = Math.max(0, args.gapM);
+  const s = Math.max(0, args.stopDistM);
+  const ttc = Number.isFinite(args.ttcSec) ? args.ttcSec : 99;
+  if (ttc < 1.35 || (g < s * 0.85 && args.closingMs > 1.5)) {
+    return {
+      action: 'BRAKE',
+      label:
+        g < s * 0.85
+          ? `Gap ${g.toFixed(0)} m < stopping distance ${s.toFixed(0)} m, so brake.`
+          : `Time to hit ${ttc.toFixed(1)} s < 1.4 s, so brake.`,
+      gapM: g,
+      stopDistM: s,
+      ttcSec: ttc,
+    };
+  }
+  if (ttc < 2.5) {
+    return {
+      action: 'YIELD',
+      label: `Time to hit ${ttc.toFixed(1)} s < 2.5 s, so slow down.`,
+      gapM: g,
+      stopDistM: s,
+      ttcSec: ttc,
+    };
+  }
+  if (args.laneShift) {
+    return {
+      action: 'OVERTAKE',
+      label: `Lane ${args.chosenLane + 1} has more room, so change lane.`,
+      gapM: g,
+      stopDistM: s,
+      ttcSec: ttc,
+    };
+  }
+  if (args.lowGrip) {
+    return {
+      action: 'SLOW',
+      label: `Road is wet and slippery, so slow down and steer gently.`,
+      gapM: g,
+      stopDistM: s,
+      ttcSec: ttc,
+    };
+  }
+  if (args.hasOcclusion) {
+    return {
+      action: 'SLOW',
+      label: `Tall vehicle blocks view ahead, so cap speed.`,
+      gapM: g,
+      stopDistM: s,
+      ttcSec: ttc,
+    };
+  }
+  return {
+    action: 'CRUISE',
+    label: `Gap ${g > 90 ? '90+' : g.toFixed(0)} m >= stopping distance ${s.toFixed(0)} m, so cruise.`,
+    gapM: g,
+    stopDistM: s,
+    ttcSec: ttc,
+  };
+}
+
 export const classicalMathPolicy: PolicyDecisionFn = (
   ego: VehicleState,
   features: Float32Array,
@@ -192,15 +262,22 @@ export const classicalMathPolicy: PolicyDecisionFn = (
   };
   const saliency = computePerturbationSaliency(features, evalClassicalProxy);
 
-  let counterfactual = `Cruising at ${(ego.v * 3.6).toFixed(0)} km/h on Lane ${bestLaneIdx + 1} (clear ${Math.min(99, curLaneGap).toFixed(0)} m).`;
+  const firedRule = describeRuleDecision({
+    gapM: curLaneGap,
+    stopDistM: stopDist.total,
+    ttcSec: Math.min(curTtc, bestTtcInChosen),
+    closingMs: curClosing,
+    laneShift: Math.abs(chosenD - ego.d) > 1.2,
+    chosenLane: bestLaneIdx,
+    hasOcclusion,
+    lowGrip: ego.mu <= 0.42 && ego.v > 12,
+  });
+
+  let counterfactual = firedRule.label;
   if (shieldActive) {
-    counterfactual = `Shield braked: without it, impact with ${curThreat} in ${curTtc.toFixed(2)} s.`;
+    counterfactual = `BRAKE: ${firedRule.label} (ahead: ${curThreat}).`;
   } else if (Math.abs(chosenD - ego.d) > 1.2) {
-    counterfactual = `Shifted to Lane ${bestLaneIdx + 1} to gain +${Math.max(0, bestLeadGap - curLaneGap).toFixed(0)} m clearance over ${threatName}.`;
-  } else if (hasOcclusion) {
-    counterfactual = `Cautious speed cap for bus occlusion shadow ahead.`;
-  } else if (ego.mu <= 0.42) {
-    counterfactual = `Low grip puddle (μ=${ego.mu.toFixed(2)}): gentle steering preserves Friction Circle.`;
+    counterfactual = `Lane ${bestLaneIdx + 1} has +${Math.max(0, bestLeadGap - curLaneGap).toFixed(0)} m more room than ${threatName}.`;
   }
 
   return {

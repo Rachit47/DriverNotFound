@@ -1,4 +1,4 @@
-const CACHE_NAME = 'dnf-shell-v4d-1';
+const CACHE_NAME = 'dnf-shell-final-1';
 const APP_SHELL = ['/', '/index.html', '/favicon.svg', '/manifest.webmanifest'];
 
 self.addEventListener('install', (event) => {

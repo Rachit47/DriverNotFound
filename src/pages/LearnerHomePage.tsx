@@ -68,7 +68,7 @@ export function LearnerHomePage() {
             </div>
             <Link
               to={currentStep.route}
-              className="dnf-btn dnf-btn-primary !min-h-[46px] !px-5 !text-[14.5px] w-full sm:w-auto"
+              className="dnf-btn dnf-signal-go !min-h-[48px] !px-5 !text-[14.5px] w-full sm:w-auto"
             >
               <Play className="w-4 h-4 fill-current" />
               Continue: {currentStep.ctaLabel} →
@@ -106,10 +106,14 @@ export function LearnerHomePage() {
                       CH {ch.number}
                     </span>
                     {ch.isComplete ? (
-                      <CheckCircle2 className="w-4 h-4 text-[#4ade80]" />
+                      <CheckCircle2 className="w-4 h-4 text-[#4ade80]" aria-label="Completed" />
+                    ) : ch.isCurrent ? (
+                      <span className="font-mono-tab text-[10px] font-bold px-1.5 py-0.5 rounded-[3px] bg-[#d98a4a]/20 border border-[#d98a4a]/55 text-[#fcd39c]">
+                        Current · {ch.completedItems}/{ch.totalItems}
+                      </span>
                     ) : (
-                      <span className="font-mono-tab text-[10px] text-[#b6c2d4]">
-                        {ch.completedItems}/{ch.totalItems}
+                      <span className="font-mono-tab text-[10.5px] text-[#b6c2d4]">
+                        {ch.completedItems} of {ch.totalItems}
                       </span>
                     )}
                   </div>

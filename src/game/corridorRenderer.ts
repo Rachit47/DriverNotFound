@@ -75,17 +75,12 @@ export function drawCorridorEnvironment(args: CorridorDrawArgs): void {
   ctx.closePath();
   ctx.fill();
 
-  // Main calm asphalt surface
-  ctx.fillStyle =
-    corridorId === 'mumbai-sea-link'
-      ? isWet
-        ? '#0a1624'
-        : '#101c2c'
-      : corridorId === 'agra-lucknow'
-        ? '#121822'
-        : isWet
-          ? '#0c1522'
-          : '#111926';
+  // Main road surface: Direction A matte NH tarmac in dry/fog; Direction B deep monsoon asphalt ONLY in rain!
+  ctx.fillStyle = isWet
+    ? '#121826'
+    : corridorId === 'mumbai-sea-link'
+      ? '#1a232d'
+      : '#1f252b';
   ctx.beginPath();
   leftEdge.forEach((pt, idx) => (idx === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)));
   for (let i = rightEdge.length - 1; i >= 0; i--) ctx.lineTo(rightEdge[i].x, rightEdge[i].y);
@@ -166,7 +161,8 @@ export function drawCorridorEnvironment(args: CorridorDrawArgs): void {
       const nx2 = -Math.sin(c2.yaw);
       const ny2 = Math.cos(c2.yaw);
       const yellow = Math.floor(ms / kerbSeg) % 2 === 0;
-      ctx.strokeStyle = yellow ? 'rgba(234,179,8,0.72)' : 'rgba(15,23,42,0.92)';
+      // Kerb yellow #f2b705 is strictly for road art only (never buttons, text, or status)
+      ctx.strokeStyle = yellow ? '#f2b705' : '#14181c';
       ctx.lineWidth = Math.max(2.6, 3.2 * uiScale);
       const l1 = toScreen(c1.x - nx1 * (halfW + 0.55), c1.y - ny1 * (halfW + 0.55));
       const l2 = toScreen(c2.x - nx2 * (halfW + 0.55), c2.y - ny2 * (halfW + 0.55));

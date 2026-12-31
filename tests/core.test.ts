@@ -526,8 +526,8 @@ describe('DriverNotFound Core & AI Invariants', () => {
   });
 
   it('13. Honest Policy Metadata & Real Perturbation Saliency: normalized finite arrays across all AI brains', () => {
-    // Verify honest RL/heuristic labelling
-    expect(POLICY_META.rl.shortLabel).toBe('Risk Heuristic');
+    // Verify honest RL labelling (pure TS PPO, never claims ONNX runtime)
+    expect(POLICY_META.rl.shortLabel).toBe('Reward (PPO)');
     expect(POLICY_META.rl.label).toContain('No ONNX');
 
     const sim = new HighwaySimulation(

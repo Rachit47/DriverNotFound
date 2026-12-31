@@ -560,7 +560,7 @@ export function StackStudioPage() {
                 <button
                   type="button"
                   onClick={runMissionTestDrive}
-                  className="dnf-btn dnf-btn-primary w-full !min-h-[44px] mt-1"
+                  className="dnf-btn dnf-signal-go w-full !min-h-[46px] mt-1"
                 >
                   <Play className="w-4 h-4 fill-current" /> Test Drive &amp; Compare
                 </button>

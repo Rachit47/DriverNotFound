@@ -1,6 +1,6 @@
 import { Mulberry32 } from '../../core/prng.ts';
 import { Quadtree, bruteForceRadius } from '../../core/quadtree.ts';
-import { computeIdmAccel } from '../../core/trafficIdmMobil.ts';
+import { computeIdmAccel, evaluateMobil } from '../../core/trafficIdmMobil.ts';
 import { drawClampedText, getBenchLayout, type BenchFrameArgs, type BenchTelemetry } from './drawHelpers.ts';
 
 export function renderModule3Bench(args: BenchFrameArgs): BenchTelemetry {
@@ -60,7 +60,7 @@ export function renderModule3Bench(args: BenchFrameArgs): BenchTelemetry {
         items = [
           { k: 'Cars (N)', v: `${pts.length}` },
           { k: 'QT Nodes Visited', v: `${stats.visited}`, c: '#34d399' },
-          { k: 'Brute Force', v: `${pts.length} checks`, c: '#f59e0b' },
+          { k: 'Linear Scan', v: `${pts.length} checks`, c: '#f59e0b' },
           { k: 'Exact Parity', v: hits.length === bfHits.length ? 'MATCH ✓' : 'DIFF', c: '#34d399' },
         ];
       } else if (unitId === '3.2') {
@@ -109,8 +109,9 @@ export function renderModule3Bench(args: BenchFrameArgs): BenchTelemetry {
         const pol = p.politeness ?? 0.3;
         const selfG = p.selfGain ?? 1.5;
         const otherLoss = -2.4;
-        const incentive = selfG + pol * otherLoss;
-        const allow = incentive > 0.25;
+        const mobil = evaluateMobil(0, selfG, 0, otherLoss, 0, 0, pol, 0.25, -4.0, 0);
+        const incentive = mobil.incentive;
+        const allow = mobil.shouldChange;
         ctx.fillStyle = '#121c2d';
         ctx.fillRect(36, h * 0.3, w - 72, h * 0.42);
         drawCarTop(w * 0.34, h * 0.42, 0, 44, 20, '#38bdf8', '404');
@@ -164,7 +165,7 @@ export function renderModule3Bench(args: BenchFrameArgs): BenchTelemetry {
           { k: 'Nodes', v: '5 States' },
         ];
       } else if (unitId === '3.5') {
-        const algo = Math.round(p.algo ?? 2);
+        const algo = Math.round(p.algo ?? 0);
         const wH = p.weightH ?? 1.0;
         const cols = 16;
         const rows = 8;
@@ -238,7 +239,7 @@ export function renderModule3Bench(args: BenchFrameArgs): BenchTelemetry {
         ];
       } else if (unitId === '3.6') {
         const amp = (p.curveAmp ?? 60) / 100;
-        const bLane = Math.round(p.blockerLane ?? 1);
+        const bLane = Math.round(p.blockerLane ?? 0);
         const lanes = [-1, 0, 1];
         const midY = h * 0.5;
         lanes.forEach((ln, idx) => {
@@ -286,8 +287,8 @@ export function renderModule3Bench(args: BenchFrameArgs): BenchTelemetry {
               ? 'SHIELD ACTIVE: HARD BRAKE IN LANE'
               : 'WARNING: UNSHIELDED SWERVE COLLISION!'
             : layout.isCompact
-              ? 'STACK: 0.4 PERC · 0.5 PLAN · 0.2 CTRL · 0.1 SHIELD'
-              : 'CLASSICAL STACK: 0.4ms PERC · 0.5ms PLAN · 0.2ms CTRL · 0.1ms SHIELD',
+              ? 'EXAMPLE: 0.4 PERC · 0.5 PLAN · 0.2 CTRL · 0.1 SHIELD (ms)'
+              : 'EXAMPLE BUDGET (NOT MEASURED): 0.4ms PERC · 0.5ms PLAN · 0.2ms CTRL · 0.1ms SHIELD',
           w * 0.5,
           h * 0.84,
           w - layout.pad * 2
@@ -295,7 +296,7 @@ export function renderModule3Bench(args: BenchFrameArgs): BenchTelemetry {
         if (boxIn && shield) goalsHit.push('ambush');
         if (!shield) goalsHit.push('off');
         items = [
-          { k: 'Total Budget', v: '1.2 ms', c: '#34d399' },
+          { k: 'Example Budget', v: '1.2 ms (est.)', c: '#34d399' },
           { k: 'Box-In', v: boxIn ? 'ACTIVE' : 'CLEAR', c: boxIn ? '#f59e0b' : '#34d399' },
           { k: 'Safety Shield', v: shield ? 'ENGAGED' : 'OFF', c: shield ? '#34d399' : '#f43f5e' },
           { k: 'Outcome', v: boxIn && !shield ? 'CRASH' : 'SAFE', c: boxIn && !shield ? '#f43f5e' : '#34d399' },

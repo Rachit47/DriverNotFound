@@ -64,7 +64,7 @@ export const ppoActorPolicy: PolicyDecisionFn = (ego, features, _actors, config)
     shieldActive,
     saliency,
     counterfactual: shieldActive
-      ? `Safety shield overrode Risk Heuristic (TTC ${ego.frontTtc.toFixed(2)} s).`
-      : `Risk-Aware Heuristic (hand-coded baseline, no ONNX loaded) at grip μ=${mu.toFixed(2)}.`,
+      ? `Safety shield overrode Hand-Coded Risk Baseline (TTC ${ego.frontTtc.toFixed(2)} s).`
+      : `Hand-Coded Risk Baseline (NOT trained PPO / RL) at grip μ=${mu.toFixed(2)}.`,
   };
 };

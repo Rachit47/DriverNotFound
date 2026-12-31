@@ -1,4 +1,4 @@
-import { ALL_MODULES } from '../academy/curriculum.ts';
+import { LIGHT_MODULES } from '../academy/curriculumMeta.ts';
 
 export type JourneyStepType = 'lesson' | 'drive' | 'stack' | 'clone' | 'evolve' | 'exam';
 
@@ -58,7 +58,7 @@ function buildSpineItems(): SpineItem[] {
     chapterTitle: string,
     slug: string
   ) => {
-    const mod = ALL_MODULES.find((m) => m.num === moduleNum);
+    const mod = LIGHT_MODULES.find((m) => m.num === moduleNum);
     if (!mod) return;
     for (const u of mod.units) {
       items.push({
