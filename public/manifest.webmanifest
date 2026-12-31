@@ -1,0 +1,17 @@
+{
+  "name": "DriverNotFound — Self-Driving Studio",
+  "short_name": "DriverNotFound",
+  "description": "Learn how self-driving cars see, plan, and stay safe on Indian roads — 100% local, zero sign-up.",
+  "start_url": "/home",
+  "display": "standalone",
+  "background_color": "#07090d",
+  "theme_color": "#0b0f17",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -3,19 +3,19 @@ import type { DeepLessonContent } from './types.ts';
 export const DEEP_LESSONS_M1: Record<string, DeepLessonContent> = {
   '1.3': {
     whyItMatters:
-      'Knowing that a truck sits 25 metres ahead means almost nothing until you know your speed and how fast you react. At highway speed, doubling velocity quadruples the distance needed to stop.',
+      'Saying "Don’t worry, there’s 25 metres left!" sounds comforting in a slow traffic crawl—yet at highway speed, 25 metres disappears in a heartbeat. Doubling your speed doesn’t just double your stopping distance; it quadruples it, because moving energy grows like speed times itself!',
     fidelity: 'real-physics',
     fidelityNote: 'Exact kinetic-energy stopping distance equation plus reaction latency travel computed live.',
     startFromWhatYouKnow: [
-      'A heavy bicycle going twice as fast does not take twice as far to stop — it takes four times as far because moving energy grows with speed squared.',
-      'Before brakes even touch the tyres, Unit 404 keeps rolling forward during its sensor and computer delay.',
-      'Measuring safety in seconds left (Time-to-Collision) works honestly at both 30 km/h and 120 km/h.',
+      'Imagine pedalling a heavy bicycle twice as fast down a slight hill—does it take twice as far to stop? Nope! It takes four times as far, because moving energy grows like speed times itself.',
+      'Even before a brake pad squeezes a single wheel, Unit 404 keeps rolling forward during its tiny "Wait, let me think!" sensor delay.',
+      'That’s why pros measure safety in seconds left (Time-to-Collision) instead of raw metres—2 seconds feels honest whether you’re crawling in city traffic or cruising down an expressway!',
     ],
     animatedDiagramId: 'stopping-carpet',
     stepByStepTerms: [
-      { simpleIdea: 'Metres covered while sensors notice danger and send the brake command.', whyNeeded: 'Zero-delay braking does not exist in real hardware.', everydayExample: 'Rolling 4 metres past a crosswalk while your foot moves from gas to brake.', formalName: 'Reaction Distance' },
-      { simpleIdea: 'Metres the tyres need to scrub speed down to zero once braking begins.', whyNeeded: 'Grows fourfold whenever speed doubles.', everydayExample: 'A cricket ball thrown twice as hard skids much farther across grass.', formalName: 'Braking Distance' },
-      { simpleIdea: 'Seconds remaining before impact if neither car changes speed.', whyNeeded: 'Turns speed + gap into one urgent countdown.', everydayExample: 'Saying “I have 2 seconds left” feels clearer than “24 metres left.”', formalName: 'Time-to-Collision (TTC)' },
+      { simpleIdea: 'The "oops, still thinking!" metres Unit 404 rolls before the brakes even start squeezing.', whyNeeded: 'Zero-delay magic brakes don’t exist—every camera and chip takes a brief blink.', everydayExample: 'Drifting 4 metres forward while your foot jumps from gas to brake.', formalName: 'Reaction Distance' },
+      { simpleIdea: 'How many extra metres tyres need to scrub speed down to zero once braking actually starts.', whyNeeded: 'Hides a nasty surprise: double your speed and this stretch jumps 4× longer!', everydayExample: 'A cricket ball bowled twice as hard skids way farther across the outfield grass.', formalName: 'Braking Distance' },
+      { simpleIdea: 'A live countdown clock: seconds remaining before bumpers kiss if nobody slows down.', whyNeeded: 'Packs both distance and speed into one super-clear warning number.', everydayExample: '"I have 1.0 second left!" warns your brain way faster than "I have 20 metres left."', formalName: 'Time-to-Collision (TTC)' },
     ],
     workedExamples: [
       {
@@ -46,7 +46,7 @@ export const DEEP_LESSONS_M1: Record<string, DeepLessonContent> = {
     formula: {
       problemSolved: 'Combines computer delay travel and squared braking energy into total stopping metres.',
       latex: 'd_{\\text{stop}} = v \\cdot t_{\\text{lat}} + \\frac{v^2}{2\\mu g} \\qquad \\text{TTC} = \\frac{d}{v_{\\text{ego}} - v_{\\text{front}}}',
-      plainReading: 'Stopping distance equals speed times reaction delay, plus speed squared divided by twice tyre grip and gravity.',
+      plainReading: 'First add the "thinking roll" while Unit 404 blinks (speed × delay). Then add the real braking skid—and notice that sneaky little ² above v! Double your speed and braking distance jumps 4×; cut road grip μ in half during rain and your stop stretches twice as long.',
       symbols: [
         { symbolLatex: 'd_{\\text{stop}}', name: 'Total stopping distance', meaning: 'Combined reaction plus braking metres until rest.', unit: 'm', color: '#f5b982' },
         { symbolLatex: 'v', name: 'Forward speed', meaning: 'Convert km/h to m/s by dividing by 3.6.', unit: 'm/s', color: '#38bdf8' },
@@ -71,8 +71,8 @@ export const DEEP_LESSONS_M1: Record<string, DeepLessonContent> = {
       takeaway: 'Keep distance scaled to stopping time, never a fixed metre guess.',
     },
     commonMistakes: [
-      { myth: '“Doubling speed doubles stopping distance.”', reality: 'Only reaction distance doubles. Braking distance quadruples (4×) because energy scales with v².' },
-      { myth: '“25 metres gap is always plenty.”', reality: 'At 100 km/h on wet asphalt, you need over 70 metres — 25 m guarantees a crash.' },
+      { myth: '“Doubling speed just doubles your stopping distance.”', reality: 'Only the tiny "thinking roll" doubles! Real braking distance quadruples (4×) because moving energy grows with speed squared—so going 2× faster needs way more room.' },
+      { myth: '“25 metres of empty road is always plenty.”', reality: 'At 25 km/h in market traffic, 25 m feels huge. At 100 km/h on wet asphalt, you need over 70 m—so 25 m turns into a guaranteed bumper crunch!' },
     ],
     checks: [
       {
@@ -102,19 +102,19 @@ export const DEEP_LESSONS_M1: Record<string, DeepLessonContent> = {
 
   '1.4': {
     whyItMatters:
-      'A planner that draws sharp 90-degree corners asks the impossible. Real cars have a fixed rear axle and turn smoothly along circular arcs defined by wheelbase length and steering angle.',
+      'Ever watched a video-game car spin neatly on the spot like a fidget spinner? Real cars can’t do that! With rear wheels fixed pointing straight ahead, Unit 404 has to swing around graceful curved arcs—and forgetting that length causes a long bus to clip the kerb every single time.',
     fidelity: 'real-physics',
     fidelityNote: 'Exact rear-axle bicycle kinematics and Instantaneous Centre of Rotation (ICR) radius.',
     startFromWhatYouKnow: [
-      'A supermarket trolley can spin on the spot. A real car cannot — its rear wheels only roll straight forward.',
-      'Extend imaginary lines straight sideways from both front and rear axles; the point where they cross is the pivot point (ICR).',
-      'Longer buses stretch the distance between axles (wheelbase), forcing a wider turning circle.',
+      'A supermarket shopping trolley happily spins on the spot. Real cars can’t do that—their back wheels only roll forward, never sideways like a crab!',
+      'Picture sticking one end of an invisible giant compass into the road beside the car: wherever lines pointing out from the front and back axles cross, that’s your turning center (ICR).',
+      'Stretch the distance between front and back wheels (like jumping from a cute auto-rickshaw to a giant city bus) and the turning circle balloons way wider!',
     ],
     animatedDiagramId: 'bicycle-icr',
     stepByStepTerms: [
-      { simpleIdea: 'Distance between front and rear wheel axles.', whyNeeded: 'Directly controls how wide a turn the vehicle needs.', everydayExample: 'An auto-rickshaw pivots inside a lane where a city bus needs three lanes.', formalName: 'Wheelbase (L)' },
-      { simpleIdea: 'The single point in space the whole car swings around during a turn.', whyNeeded: 'Shows where the rear bumper will cut inside the curve.', everydayExample: 'Holding one end of a compass pinned to paper while drawing an arc.', formalName: 'Instantaneous Centre of Rotation (ICR)' },
-      { simpleIdea: 'How tightly the path bends (1 divided by turning radius).', whyNeeded: 'Makes curved-road steering maths compact.', everydayExample: 'A tight roundabout has high curvature; a straight highway has zero.', formalName: 'Curvature (κ)' },
+      { simpleIdea: 'The length separating the front wheels from the back wheels.', whyNeeded: 'Decides straight away how wide a loop the car needs to make a U-turn.', everydayExample: 'An auto zips around a tight lane corner while a long city bus swings across half the street.', formalName: 'Wheelbase (L)' },
+      { simpleIdea: 'That invisible nail pinned in the tarmac that the whole car swings around during a turn.', whyNeeded: 'Predicts whether the rear bumper will accidentally kiss the kerb inside a bend.', everydayExample: 'Pinning one compass point on your notebook page while swinging a pencil in an arc.', formalName: 'Instantaneous Centre of Rotation (ICR)' },
+      { simpleIdea: 'How sharply the road bends—big for tight circles, zero for dead-straight highways.', whyNeeded: 'Gives Unit 404 one tidy number telling it how much steering wheel to twist.', everydayExample: 'A mini roundabout bends sharply; a straight expressway has zero bend at all.', formalName: 'Curvature (κ)' },
     ],
     workedExamples: [
       {
@@ -144,7 +144,7 @@ export const DEEP_LESSONS_M1: Record<string, DeepLessonContent> = {
     formula: {
       problemSolved: 'Connects steering wheel angle and vehicle length to turning circle radius and heading change.',
       latex: '\\dot{x} = v\\cos\\theta \\qquad \\dot{y} = v\\sin\\theta \\qquad \\dot{\\theta} = \\frac{v}{L}\\tan\\delta \\qquad R = \\frac{L}{\\tan\\delta}',
-      plainReading: 'Heading spins faster with more speed or sharper steering, and slower when wheelbase L gets longer.',
+      plainReading: 'Turn the steering wheel angle δ bigger and the bottom grows, pulling your turning circle tighter and spinning the nose faster. Stretch the car longer (bigger wheelbase L) and the circle swells wider—that’s why auto-rickshaws zip around corners where city buses swing wide!',
       symbols: [
         { symbolLatex: 'L', name: 'Wheelbase', meaning: 'Distance between rear and front axles.', unit: 'm', color: '#38bdf8' },
         { symbolLatex: '\\delta', name: 'Steering angle', meaning: 'Front wheel angle relative to body.', unit: 'rad or °', color: '#d98a4a' },
@@ -163,8 +163,8 @@ export const DEEP_LESSONS_M1: Record<string, DeepLessonContent> = {
       takeaway: 'Every valid path planner must respect wheelbase and maximum steering angle.',
     },
     commonMistakes: [
-      { myth: '“A car can pivot in place around its center.”', reality: 'With fixed rear wheels, every turn happens around a distant ICR outside the rear axle.' },
-      { myth: '“Rear wheels follow the exact front wheel track.”', reality: 'Rear wheels always cut closer to the inside of a curve (off-tracking).' },
+      { myth: '“A car can pivot smoothly around its own middle like a toy tank.”', reality: 'Nope—with fixed rear tyres pointing straight, every real turn swings around an invisible point way outside the side door.' },
+      { myth: '“Back tyres always trace the exact same line as the front tyres.”', reality: 'They sneak closer to the inside of every bend! That’s why long buses sometimes clip kerbs with their rear wheel if they turn too tightly.' },
     ],
     checks: [
       {
@@ -194,19 +194,19 @@ export const DEEP_LESSONS_M1: Record<string, DeepLessonContent> = {
 
   '1.5': {
     whyItMatters:
-      'Every tyre has one shared grip budget. Turning hard uses sideways grip; braking hard uses forward grip. Combine both on a wet Mumbai bend and the car glides straight toward the barrier.',
+      'Every tyre carries one single piggy-bank of grip coins. Turning sideways spends coins; hitting the brakes spends coins from the exact same pile! Try both at once on a wet Mumbai Sea Link bend and your wallet hits zero—suddenly the steering wheel feels disconnected from the road.',
     fidelity: 'real-physics',
     fidelityNote: 'Exact friction-circle traction bound comparing combined acceleration against μg.',
     startFromWhatYouKnow: [
-      'Imagine holding a fixed Rs. 100 grip budget. On dry roads you spend it on turning or braking freely.',
-      'Monsoon water slashes that budget to roughly Rs. 45 — the exact same turn + brake suddenly overspends.',
-      'When you overspend grip, tyres slide (understeer) instead of following the steering wheel.',
+      'Imagine handing each tyre a single Rs. 100 wallet of grip coins. On a warm dry day, you spend coins freely on turning or braking.',
+      'Now dump Mumbai monsoon rain across the road—poof, half your wallet vanishes! Ask for a hard turn and a hard brake at the exact same moment and you overspend the rest.',
+      'The second you cross that limit, the rubber gives up and glides straight ahead—even while your steering wheel begs it to turn!',
     ],
     animatedDiagramId: 'friction-circle',
     stepByStepTerms: [
-      { simpleIdea: 'How strongly rubber bites the road surface.', whyNeeded: 'Wet tarmac and puddles drastically lower bite.', everydayExample: 'Running sneakers on dry concrete vs. wet marble tiles.', formalName: 'Friction Coefficient (μ)' },
-      { simpleIdea: 'Sideways pull needed to bend your path around a curve.', whyNeeded: 'Grows with speed squared divided by curve radius.', everydayExample: 'Leaning toward the door during a fast roundabout turn.', formalName: 'Lateral Acceleration' },
-      { simpleIdea: 'A circle showing the maximum combined push tyres can deliver safely.', whyNeeded: 'Warns planners when braking mid-corner causes skids.', everydayExample: 'Sharing one battery between fast driving and loud AC.', formalName: 'Friction / Traction Circle' },
+      { simpleIdea: 'How stubbornly rubber bites the road surface instead of slipping like soap.', whyNeeded: 'Monsoon water and puddles slash that bite dramatically.', everydayExample: 'Sprinting in sneakers on dry concrete versus running barefoot on wet bathroom tiles.', formalName: 'Friction Coefficient (μ)' },
+      { simpleIdea: 'The sideways tug needed to bend your car cleanly around a curve.', whyNeeded: 'Grows fast with speed squared—go slightly slower and turning gets way easier.', everydayExample: 'Feeling yourself lean gently toward the door during a fast roundabout swing.', formalName: 'Lateral Acceleration' },
+      { simpleIdea: 'One shared circle boundary showing the total turning + braking your tyres can safely hold.', whyNeeded: 'Warns Unit 404 before braking mid-corner turns into a barrier-kissing skid.', everydayExample: 'Sharing one phone battery between max brightness and loud games—spend it all on one, nothing’s left for the other!', formalName: 'Friction / Traction Circle' },
     ],
     workedExamples: [
       {
@@ -230,13 +230,13 @@ export const DEEP_LESSONS_M1: Record<string, DeepLessonContent> = {
           { stepTitle: 'Combine at right angles', explanation: 'Use Pythagoras on sideways + forward forces.', mathLatex: '\\sqrt{3.5^2 + 4.5^2} = \\sqrt{12.25 + 20.25} \\approx 5.7\\text{ m/s}^2' },
         ],
         result: '5.7 m/s² exceeds the 5.0 m/s² grip ring — tyres break traction and slide wide!',
-        sanityCheck: 'Brake straight *before* the turn so the whole grip budget stays free for steering.',
+        sanityCheck: 'Brake straight before the turn so the whole grip budget stays free for steering.',
       },
     ],
     formula: {
       problemSolved: 'Guarantees turning and braking together never exceed available road friction.',
       latex: '\\sqrt{a_{\\text{lat}}^2 + a_{\\text{long}}^2} \\le \\mu g \\qquad a_{\\text{lat}} = \\frac{v^2}{r}',
-      plainReading: 'The combined sideways and forward acceleration must stay at or below tyre friction times gravity.',
+      plainReading: 'Sideways pull and forward pull team up together inside one circle limit: road grip μ times gravity. Pour monsoon rain onto tarmac to shrink μ, and the safe circle shrinks sharply—and because speed v is squared in a_lat, easing off speed just a little before a curve frees up tons of grip!',
       symbols: [
         { symbolLatex: 'a_{\\text{lat}}', name: 'Cornering pull', meaning: 'Sideways force bending the car around a turn.', unit: 'm/s²', color: '#38bdf8' },
         { symbolLatex: 'a_{\\text{long}}', name: 'Brake / gas push', meaning: 'Forward or backward force along the road.', unit: 'm/s²', color: '#d98a4a' },
@@ -256,8 +256,8 @@ export const DEEP_LESSONS_M1: Record<string, DeepLessonContent> = {
       takeaway: 'Slow down straight before a wet bend, then steer gently through the curve.',
     },
     commonMistakes: [
-      { myth: '“You can brake at 100% AND steer at 100% at the same time.”', reality: 'They share one grip budget — using 100% braking leaves 0% for turning.' },
-      { myth: '“ABS makes wet roads grip as hard as dry roads.”', reality: 'ABS prevents wheel lock, but water still lowers μ sharply.' },
+      { myth: '“You can slam 100% brake AND turn 100% sharp at the same instant.”', reality: 'Not on this planet! Both draw from one shared grip wallet—spend 100% on stopping and you’ve got 0% left for steering.' },
+      { myth: '“Modern ABS brakes make wet roads grip just like dry summer tarmac.”', reality: 'ABS smartly stops your wheels from locking solid, yet standing water still wipes out over half your tyre bite.' },
     ],
     checks: [
       {
@@ -287,20 +287,20 @@ export const DEEP_LESSONS_M1: Record<string, DeepLessonContent> = {
 
   '1.6': {
     whyItMatters:
-      'Fixed throttle works only on perfectly flat windless roads. Real flyovers, slopes, and headwinds constantly knock speed off target — feedback loops keep Unit 404 steady automatically.',
+      'Holding steady gas works great—right up until you hit a Bengaluru flyover, a gust of wind, or a downhill dip! A smart feedback loop notices tiny speed mistakes the instant they start and nudges the pedal smoothly, just like a calm human driver.',
     fidelity: 'real-physics',
     fidelityNote: 'Discrete closed-loop PID controller running live with anti-windup clamping.',
     startFromWhatYouKnow: [
-      'When you climb a hill on a bike, you notice yourself slowing and pedal harder — that is Proportional (P).',
-      'If a steady headwind keeps you slightly slow, a stubborn memory builds up to add extra push — that is Integral (I).',
-      'When you near your target speed fast, you ease off early so you do not overshoot — that is Derivative (D).',
+      'When you pedal uphill on a bicycle and feel yourself slowing, you naturally push harder—that instant reaction is P.',
+      'If a cheeky headwind keeps holding you 5 km/h slow for half a minute, a stubborn little memory builds up saying "Okay, give extra steady push!"—that’s I.',
+      'And when you zoom back toward your target speed, you ease off slightly before hitting it so you don’t shoot way past—that’s D!',
     ],
     animatedDiagramId: 'pid-osc',
     stepByStepTerms: [
-      { simpleIdea: 'Gap between target speed and actual speed right now.', whyNeeded: 'Tells the car whether to push or brake.', everydayExample: 'Wanting 70 km/h while the dial reads 64 km/h gives +6 error.', formalName: 'Error e(t)' },
-      { simpleIdea: 'Pushes in proportion to how far off target you are right now.', whyNeeded: 'Fast immediate reaction.', everydayExample: 'Pressing gas harder when very slow.', formalName: 'Proportional (P)' },
-      { simpleIdea: 'Accumulates persistent leftover error to beat hills and wind.', whyNeeded: 'Eliminates stubborn uphill droop.', everydayExample: 'Holding slightly more throttle all the way up a long ramp.', formalName: 'Integral (I)' },
-      { simpleIdea: 'Damps sudden change so the needle settles without bouncing.', whyNeeded: 'Stops wild rollercoaster oscillation.', everydayExample: 'Easing off the brake just before coming to a gentle stop.', formalName: 'Derivative (D)' },
+      { simpleIdea: 'How far off your desired speed you are right this moment.', whyNeeded: 'Tells the pedal brain whether to push harder or ease off.', everydayExample: 'Wanting 70 km/h while the dial reads 64 km/h leaves a +6 gap to close.', formalName: 'Error e(t)' },
+      { simpleIdea: 'Immediate push scaled to today’s gap—bigger gap, stronger push.', whyNeeded: 'Gets you moving briskly toward the target.', everydayExample: 'Pressing the gas harder when the car feels sluggish.', formalName: 'Proportional (P)' },
+      { simpleIdea: 'A patient memory tracking stubborn leftover gaps caused by hills or wind.', whyNeeded: 'Erases that annoying "always stuck 5 km/h slow uphill" droop.', everydayExample: 'Keeping slightly extra gas pedal pressure the whole way up a long flyover.', formalName: 'Integral (I)' },
+      { simpleIdea: 'A calm shock absorber that eases off whenever speed rushes toward the target too fast.', whyNeeded: 'Stops wild rollercoaster bouncing past the line.', everydayExample: 'Turning the shower tap back slightly before the water turns too hot.', formalName: 'Derivative (D)' },
     ],
     workedExamples: [
       {
@@ -331,7 +331,7 @@ export const DEEP_LESSONS_M1: Record<string, DeepLessonContent> = {
     formula: {
       problemSolved: 'Combines present error, past accumulated error, and future trend into one smooth control command.',
       latex: 'u(t) = K_p\\,e(t) + K_i\\int e(\\tau)\\,d\\tau + K_d\\,\\frac{de}{dt}',
-      plainReading: 'Command equals proportional push on today’s error, plus integral memory of past error, plus derivative damping on how fast error changes.',
+      plainReading: 'Three simple pedal coaches add their votes together: P pushes on how far off speed is right now, I nudges harder if a stubborn hill lingers, and D eases off as you rush toward the line. Crank P without D and speed bounces wildly like a pogo stick; add D and the curve settles silky smooth!',
       symbols: [
         { symbolLatex: 'e(t)', name: 'Tracking error', meaning: 'Target value minus measured value.', unit: 'km/h or m', color: '#38bdf8' },
         { symbolLatex: 'K_p', name: 'Proportional gain', meaning: 'Strength of immediate response.', unit: 'gain', color: '#d98a4a' },
@@ -351,8 +351,8 @@ export const DEEP_LESSONS_M1: Record<string, DeepLessonContent> = {
       takeaway: 'Good control balances quickness (P), zero droop (I), and calm damping (D).',
     },
     commonMistakes: [
-      { myth: '“More P gain always makes cruise control better.”', reality: 'Too much P without D causes violent oscillation.' },
-      { myth: '“Derivative makes the car faster.”', reality: 'Derivative opposes fast changes to keep tracking stable.' },
+      { myth: '“Cranking P way up makes cruise control laser-accurate.”', reality: 'Without D to calm it down, huge P turns every small speed dip into a wild gas-brake bouncy castle!' },
+      { myth: '“Derivative is there to make the car accelerate faster.”', reality: 'Opposite! D is the calm coach tapping your shoulder to slow down right before you overshoot the target.' },
     ],
     checks: [
       {
@@ -382,19 +382,19 @@ export const DEEP_LESSONS_M1: Record<string, DeepLessonContent> = {
 
   '1.7': {
     whyItMatters:
-      'Following a curved highway without cutting inside the lane or wobbling like a snake requires choosing the right steering reference point ahead of the bumper.',
+      'Staring straight down at your own front bumper makes steering a zig-zag nightmare! Picking a smart spot ahead on the lane—neither too close nor lazily too far—is how Unit 404 glides through sweeping S-curves like a seasoned chauffeur.',
     fidelity: 'real-physics',
     fidelityNote: 'Real kinematic Pure Pursuit and Stanley front-axle steering controllers running live.',
     startFromWhatYouKnow: [
-      'When you ride a bike fast, you look farther down the road — not straight at your front tyre.',
-      'Looking too close makes you jerk left and right constantly. Looking too far makes you lazily cut inside sharp curves.',
-      'Stanley solves high-speed wobble by dividing lane-offset error by your current speed.',
+      'When you zoom fast on a bicycle, you naturally stare far down the road—not straight down at your front tyre!',
+      'Stare too close and your handlebars wobble wildly left and right like a nervous snake. Stare lazily too far past a bend and you end up taking a sneaky shortcut right over the inside line.',
+      'Stanley adds one extra street-smart trick: it gently softens steering corrections as your speed rises, so highway lanes feel silky calm!',
     ],
     animatedDiagramId: 'lookahead-steer',
     stepByStepTerms: [
-      { simpleIdea: 'Imaginary carrot dot ahead on the lane centerline that the car chases.', whyNeeded: 'Turns a curve into a simple steering arc.', everydayExample: 'Aiming your eyes 3 seconds down the highway lane.', formalName: 'Lookahead Distance (Ld)' },
-      { simpleIdea: 'Sideways distance between the car and the center of its lane.', whyNeeded: 'Measures how far off-line the car drifted.', everydayExample: 'Being 0.6 m too close to the painted lane divider.', formalName: 'Cross-Track Error' },
-      { simpleIdea: 'Front-axle controller that scales sideways steering down automatically at high speed.', whyNeeded: 'Prevents nervous highway hunting.', everydayExample: 'Making gentler wheel movements at 100 km/h than while parking.', formalName: 'Stanley Controller' },
+      { simpleIdea: 'A glowing imaginary carrot dangling ahead on the lane that Unit 404 chases smoothly.', whyNeeded: 'Turns a tricky bend into one calm steering arc.', everydayExample: 'Aiming your eyes 3 seconds ahead down the lane instead of staring at the bonnet.', formalName: 'Lookahead Distance (Ld)' },
+      { simpleIdea: 'How many metres left or right of the lane’s middle line the car drifted.', whyNeeded: 'Tells the steering wheel which way (and how urgently) to nudge back home.', everydayExample: 'Noticing your tyres creeping half a metre too close to the painted lane stripe.', formalName: 'Cross-Track Error' },
+      { simpleIdea: 'A smarter steering helper that gently calms wheel twists whenever speed climbs.', whyNeeded: 'Stops scary high-speed twitchiness on expressways.', everydayExample: 'Making tiny smooth wheel tweaks at 100 km/h instead of big parking-lot spins.', formalName: 'Stanley Controller' },
     ],
     workedExamples: [
       {
@@ -425,7 +425,7 @@ export const DEEP_LESSONS_M1: Record<string, DeepLessonContent> = {
     formula: {
       problemSolved: 'Turns lane offset and curve direction into smooth, stable steering wheel angles.',
       latex: '\\delta_{\\text{PP}} = \\arctan\\!\\left(\\frac{2L\\sin\\alpha}{L_d}\\right) \\qquad \\delta_{\\text{Stanley}} = \\psi_e + \\arctan\\!\\left(\\frac{k\\,e_{\\text{ct}}}{v + \\varepsilon}\\right)',
-      plainReading: 'Pure Pursuit arcs smoothly toward a lookahead dot; Stanley aligns heading and nudges sideways error scaled inversely by speed.',
+      plainReading: 'In Pure Pursuit, stretching lookahead distance Ld bigger shrinks the steering turn—super calm on straights, yet lazy around tight bends! In Stanley, putting speed v underneath automatically makes steering gentler as you go faster, stopping scary highway wobbles.',
       symbols: [
         { symbolLatex: 'L_d', name: 'Lookahead distance', meaning: 'How far ahead Pure Pursuit aims.', unit: 'm', color: '#38bdf8' },
         { symbolLatex: 'e_{\\text{ct}}', name: 'Cross-track error', meaning: 'Sideways distance from the lane center.', unit: 'm', color: '#d98a4a' },
@@ -445,8 +445,8 @@ export const DEEP_LESSONS_M1: Record<string, DeepLessonContent> = {
       takeaway: 'Good lateral controllers pair lookahead anticipation with speed-aware damping.',
     },
     commonMistakes: [
-      { myth: '“A huge lookahead distance is always safest.”', reality: 'Too long cuts lazily straight across inner lane dividers on tight S-curves.' },
-      { myth: '“Steering sensitivity should stay constant at all speeds.”', reality: 'Highway speed needs smaller wheel angles for the same sideways shift.' },
+      { myth: '“Looking super far ahead is always safest around curves.”', reality: 'Nope—look way past a sharp S-bend and the car tries to draw a lazy straight shortcut right across the inner divider!' },
+      { myth: '“The wheel should react just as aggressively at 100 km/h as at 10 km/h.”', reality: 'At highway speed, even a tiny jerk sends you slamming sideways—smart steering always scales gentler as speed climbs.' },
     ],
     checks: [
       {

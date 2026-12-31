@@ -288,9 +288,9 @@ export function renderModule4Bench(args: BenchFrameArgs): BenchTelemetry {
     const carX = parked ? w * 0.22 : w * (0.2 + ((t * 0.28 * sw) % 0.65));
     drawCarTop(carX, h * 0.42 + 30, 0, 44, 20, parked ? '#f59e0b' : '#2dd4bf', parked ? 'TIMID PARKER!' : 'RL POLICY');
     ctx.fillStyle = parked ? '#f59e0b' : '#2dd4bf';
-    ctx.font = '700 11px ui-monospace, monospace';
+    ctx.font = `700 ${Math.round(11 * layout.fontScale)}px ui-monospace, monospace`;
     ctx.textAlign = 'center';
-    ctx.fillText(parked ? 'REWARD HACK: +1000 SAFE POINTS AT 0 KM/H!' : `CLIP TRUST ZONE: [${(1 - eps).toFixed(2)}, ${(1 + eps).toFixed(2)}]`, w * 0.5, h * 0.78);
+    drawClampedText(ctx, parked ? 'REWARD HACK: +1000 PTS AT 0 KM/H!' : `CLIP TRUST ZONE: [${(1 - eps).toFixed(2)}, ${(1 + eps).toFixed(2)}]`, w * 0.5, h * 0.78, w - layout.pad * 2);
     if (parked) goalsHit.push('hack');
     if (sw >= 0.9 && eps <= 0.25) goalsHit.push('balance');
     items = [

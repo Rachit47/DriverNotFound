@@ -3,6 +3,8 @@ import { ttcColor } from '../core/physics.ts';
 import { CORRIDORS, getRoadHalfWidth, sampleRoad } from '../core/roadSpline.ts';
 import { POLICY_META, type SimSnapshot } from '../core/types.ts';
 import { solveCameraLayout } from './cameraLayout.ts';
+import { drawCorridorEnvironment, drawWeatherOverlay } from './corridorRenderer.ts';
+import { drawEgoVehicle, drawTrafficVehicle } from './vehicleRenderer.ts';
 
 interface Props {
   snapshot: SimSnapshot | null;
@@ -71,6 +73,11 @@ export function HighwayCanvas({
     let raf = 0;
     let w = 800;
     let h = 500;
+    let lastCrashPulseTick = -1;
+    let shakeUntil = 0;
+    const reducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
 
     const resize = () => {
       const r = canvas.getBoundingClientRect();
@@ -100,7 +107,6 @@ export function HighwayCanvas({
         snap.egos[0];
       if (!focus) return;
 
-      const corridor = CORRIDORS[snap.corridorId];
       const halfW = getRoadHalfWidth(snap.corridorId);
       const cam = solveCameraLayout({
         width: w,
@@ -112,118 +118,43 @@ export function HighwayCanvas({
 
       const camX = focus.x;
       const camY = focus.y;
+
+      // Subtle damped micro-shake on impact (disabled under prefers-reduced-motion)
+      if (focus.crashed && lastCrashPulseTick < 0) {
+        lastCrashPulseTick = snap.tick;
+        if (!reducedMotion) shakeUntil = now + 260;
+      } else if (!focus.crashed && lastCrashPulseTick >= 0) {
+        lastCrashPulseTick = -1;
+      }
+      const shakeMag = !reducedMotion && now < shakeUntil ? ((shakeUntil - now) / 260) * 4.5 : 0;
+      const shakeX = shakeMag > 0 ? Math.sin(now * 0.09) * shakeMag : 0;
+      const shakeY = shakeMag > 0 ? Math.cos(now * 0.11) * shakeMag : 0;
+
       lastCamRef.current = { w, h, scale, egoScreenY, camX, camY, focusS: focus.s };
       const toScreen = (wx: number, wy: number) => ({
-        x: w * 0.5 + (wy - camY) * scale,
-        y: egoScreenY - (wx - camX) * scale,
+        x: w * 0.5 + (wy - camY) * scale + shakeX,
+        y: egoScreenY - (wx - camX) * scale + shakeY,
       });
 
-      // Architectural background grid
-      ctx.strokeStyle = 'rgba(148,163,184,0.04)';
-      ctx.lineWidth = 1;
-      const gStep = scale * 10;
-      const offY = ((camX * scale) % gStep + gStep) % gStep;
-      for (let gy = offY; gy < h; gy += gStep) {
-        ctx.beginPath();
-        ctx.moveTo(0, gy);
-        ctx.lineTo(w, gy);
-        ctx.stroke();
-      }
-
-      // Draw curved road asphalt ribbon
       const sStart = camX - 38;
       const sEnd = camX + 95;
-      const step = 3;
-      const leftEdge: { x: number; y: number }[] = [];
-      const rightEdge: { x: number; y: number }[] = [];
 
-      for (let s = sStart; s <= sEnd; s += step) {
-        const c = sampleRoad(snap.corridorId, s);
-        const nx = -Math.sin(c.yaw);
-        const ny = Math.cos(c.yaw);
-        leftEdge.push(toScreen(c.x - nx * halfW, c.y - ny * halfW));
-        rightEdge.push(toScreen(c.x + nx * halfW, c.y + ny * halfW));
-      }
+      // Living Indian corridor renderer (Mumbai Sea Link, Bengaluru ORR, Agra-Lucknow, ORR kerbs, etc.)
+      drawCorridorEnvironment({
+        ctx,
+        w,
+        h,
+        scale,
+        uiScale,
+        corridorId: snap.corridorId,
+        weather: snap.weather,
+        sStart,
+        sEnd,
+        halfW,
+        toScreen,
+      });
 
-      // Outer asphalt shoulder apron for grounded highway depth
-      const shoulderW = halfW + 1.4;
-      const shLeft: { x: number; y: number }[] = [];
-      const shRight: { x: number; y: number }[] = [];
-      for (let s = sStart; s <= sEnd; s += step) {
-        const c = sampleRoad(snap.corridorId, s);
-        const nx = -Math.sin(c.yaw);
-        const ny = Math.cos(c.yaw);
-        shLeft.push(toScreen(c.x - nx * shoulderW, c.y - ny * shoulderW));
-        shRight.push(toScreen(c.x + nx * shoulderW, c.y + ny * shoulderW));
-      }
-      ctx.fillStyle = '#090e16';
-      ctx.beginPath();
-      shLeft.forEach((pt, idx) => (idx === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)));
-      for (let i = shRight.length - 1; i >= 0; i--) ctx.lineTo(shRight[i].x, shRight[i].y);
-      ctx.closePath();
-      ctx.fill();
-
-      ctx.fillStyle = snap.weather === 'monsoon' || snap.weather === 'wet' ? '#0b1524' : '#111a28';
-      ctx.beginPath();
-      leftEdge.forEach((pt, idx) => (idx === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)));
-      for (let i = rightEdge.length - 1; i >= 0; i--) {
-        ctx.lineTo(rightEdge[i].x, rightEdge[i].y);
-      }
-      ctx.closePath();
-      ctx.fill();
-
-      // Road outer guardrail borders
-      ctx.strokeStyle = 'rgba(217,138,74,0.34)';
-      ctx.lineWidth = Math.max(1.8, 2.2 * uiScale);
-      ctx.beginPath();
-      shLeft.forEach((pt, idx) => (idx === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)));
-      ctx.stroke();
-      ctx.beginPath();
-      shRight.forEach((pt, idx) => (idx === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)));
-      ctx.stroke();
-
-      ctx.strokeStyle = 'rgba(226,232,240,0.48)';
-      ctx.lineWidth = Math.max(1.4, 1.8 * uiScale);
-      ctx.beginPath();
-      leftEdge.forEach((pt, idx) => (idx === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)));
-      ctx.stroke();
-      ctx.beginPath();
-      rightEdge.forEach((pt, idx) => (idx === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)));
-      ctx.stroke();
-
-      // Dashed lane dividers
-      ctx.strokeStyle = 'rgba(148,163,184,0.22)';
-      ctx.lineWidth = Math.max(1, 1.5 * uiScale);
-      ctx.setLineDash([scale * 2.2, scale * 2.8]);
-      for (let ln = 1; ln < corridor.lanes; ln++) {
-        const d = -halfW + ln * corridor.laneWidth;
-        ctx.beginPath();
-        for (let s = sStart; s <= sEnd; s += step) {
-          const c = sampleRoad(snap.corridorId, s);
-          const nx = -Math.sin(c.yaw);
-          const ny = Math.cos(c.yaw);
-          const pt = toScreen(c.x + nx * d, c.y + ny * d);
-          if (s === sStart) ctx.moveTo(pt.x, pt.y);
-          else ctx.lineTo(pt.x, pt.y);
-        }
-        ctx.stroke();
-      }
-      ctx.setLineDash([]);
-
-      // Distance markers along shoulder (only when enough shoulder space exists)
-      if (w >= 340) {
-        ctx.fillStyle = 'rgba(148,163,184,0.34)';
-        ctx.font = `600 ${Math.round(9.5 * uiScale)}px ui-monospace, monospace`;
-        ctx.textAlign = 'right';
-        for (let ms = Math.ceil(sStart / 50) * 50; ms <= sEnd; ms += 50) {
-          if (ms < 0) continue;
-          const c = sampleRoad(snap.corridorId, ms);
-          const pt = toScreen(c.x, c.y - halfW - 1.5);
-          if (pt.x > 26) ctx.fillText(`${ms}m`, pt.x, pt.y);
-        }
-      }
-
-      // Draw puddles underneath vehicles
+      // Draw puddles + subtle animated water-spray ripples underneath vehicles
       for (const a of snap.actors) {
         if (a.kind !== 'puddle') continue;
         if (a.s < sStart - 15 || a.s > sEnd + 15) continue;
@@ -232,12 +163,19 @@ export function HighwayCanvas({
         ctx.translate(pt.x, pt.y);
         ctx.rotate(a.yaw);
         ctx.fillStyle = 'rgba(56,189,248,0.22)';
-        ctx.strokeStyle = 'rgba(56,189,248,0.52)';
+        ctx.strokeStyle = 'rgba(125,211,252,0.5)';
         ctx.lineWidth = 1;
         ctx.beginPath();
         ctx.ellipse(0, 0, (a.width * scale) / 2, (a.length * scale) / 2, 0, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
+        if (!reducedMotion && (snap.weather === 'monsoon' || snap.weather === 'wet')) {
+          const rProg = ((snap.tick * 0.03 + a.s * 0.1) % 1);
+          ctx.strokeStyle = `rgba(186,230,253,${(1 - rProg) * 0.45})`;
+          ctx.beginPath();
+          ctx.ellipse(0, 0, ((a.width * scale) / 2) * (0.3 + rProg * 0.65), ((a.length * scale) / 2) * (0.2 + rProg * 0.65), 0, 0, Math.PI * 2);
+          ctx.stroke();
+        }
         ctx.restore();
       }
 
@@ -267,50 +205,24 @@ export function HighwayCanvas({
         }
       }
 
-      // Draw solid traffic actors
+      // Draw bespoke top-down Indian traffic silhouettes
       for (const a of snap.actors) {
         if (a.kind === 'puddle' || a.s < sStart - 15 || a.s > sEnd + 15) continue;
         const pt = toScreen(a.x, a.y);
-        ctx.save();
-        ctx.translate(pt.x, pt.y);
-        ctx.rotate(a.yaw);
-        ctx.globalAlpha = a.occluded ? 0.35 : 1;
-        if (a.kind === 'cone') {
-          ctx.fillStyle = '#f59e0b';
-          ctx.beginPath();
-          ctx.moveTo(0, -scale * 0.55);
-          ctx.lineTo(scale * 0.45, scale * 0.42);
-          ctx.lineTo(-scale * 0.45, scale * 0.42);
-          ctx.closePath();
-          ctx.fill();
-        } else {
-          const bw = Math.max(6, a.width * scale);
-          const bl = Math.max(10, a.length * scale);
-          // Subtle grounded contact shadow
-          ctx.fillStyle = 'rgba(0,0,0,0.38)';
-          ctx.beginPath();
-          ctx.roundRect(-bw / 2 + 2, -bl / 2 + 3, bw, bl, 4);
-          ctx.fill();
-          ctx.fillStyle = '#141e2e';
-          ctx.strokeStyle = a.color;
-          ctx.lineWidth = a.kind === 'truck-stalled' || a.kind === 'wrong-way-scooter' ? 2.2 : 1.5;
-          ctx.beginPath();
-          ctx.roundRect(-bw / 2, -bl / 2, bw, bl, 3.5);
-          ctx.fill();
-          ctx.stroke();
-          // Windshield & subtle rear glass
-          ctx.fillStyle = a.color;
-          ctx.globalAlpha = a.occluded ? 0.25 : 0.72;
-          ctx.fillRect(-bw * 0.36, -bl * 0.32, bw * 0.72, bl * 0.19);
-          ctx.globalAlpha = a.occluded ? 0.14 : 0.32;
-          ctx.fillRect(-bw * 0.3, bl * 0.22, bw * 0.6, bl * 0.11);
-          // Subtle red taillights
-          ctx.globalAlpha = a.occluded ? 0.2 : 0.7;
-          ctx.fillStyle = '#f43f5e';
-          ctx.fillRect(-bw * 0.38, bl * 0.44, bw * 0.2, Math.max(2, bl * 0.05));
-          ctx.fillRect(bw * 0.18, bl * 0.44, bw * 0.2, Math.max(2, bl * 0.05));
-        }
-        ctx.restore();
+        drawTrafficVehicle({
+          ctx,
+          x: pt.x,
+          y: pt.y,
+          yaw: a.yaw,
+          widthPx: a.width * scale,
+          lengthPx: a.length * scale,
+          kind: a.kind,
+          accentColor: a.color,
+          occluded: a.occluded,
+          speedMs: a.v,
+          lateralVel: a.vd,
+          timeSec: snap.timeSec,
+        });
       }
 
       // Draw focus vehicle LiDAR rays (strictly Channel-2 TTC color)
@@ -338,13 +250,14 @@ export function HighwayCanvas({
         }
       }
 
-      // Draw skid trails & all competing policy vehicles (strictly Channel-1 Identity color)
+      // Draw tyre skid trails & bespoke autonomous EV silhouettes (Channel-1 Identity color)
       const badgeFontPx = Math.round(Math.max(8, 9.5 * uiScale));
+      const placedTagBoxes: { x1: number; y1: number; x2: number; y2: number }[] = [];
       for (const ego of snap.egos) {
         const pm = POLICY_META[ego.policy];
         if (ego.skidTrail.length > 1) {
-          ctx.strokeStyle = 'rgba(244,63,94,0.55)';
-          ctx.lineWidth = 2.5;
+          ctx.strokeStyle = 'rgba(15,23,42,0.72)';
+          ctx.lineWidth = 4;
           ctx.beginPath();
           ego.skidTrail.forEach((ptW, idx) => {
             const p = toScreen(ptW.x, ptW.y);
@@ -352,66 +265,69 @@ export function HighwayCanvas({
             else ctx.lineTo(p.x, p.y);
           });
           ctx.stroke();
+          ctx.strokeStyle = 'rgba(244,63,94,0.42)';
+          ctx.lineWidth = 1.6;
+          ctx.stroke();
         }
         const pt = toScreen(ego.x, ego.y);
-        ctx.save();
-        ctx.translate(pt.x, pt.y);
-        ctx.rotate(ego.yaw);
-        const bw = Math.max(9, ego.width * scale);
-        const bl = Math.max(16, ego.length * scale);
         const isFocus = ego.policy === focus.policy;
-        ctx.globalAlpha = isFocus ? 1 : 0.72;
-        // Soft headlight beam cone on focused vehicle
-        if (isFocus && !ego.crashed) {
-          const beamGrad = ctx.createLinearGradient(0, -bl * 0.5, 0, -bl * 2.8);
-          beamGrad.addColorStop(0, `${pm.color}28`);
-          beamGrad.addColorStop(1, 'rgba(0,0,0,0)');
-          ctx.fillStyle = beamGrad;
-          ctx.beginPath();
-          ctx.moveTo(-bw * 0.38, -bl * 0.48);
-          ctx.lineTo(-bw * 1.15, -bl * 2.8);
-          ctx.lineTo(bw * 1.15, -bl * 2.8);
-          ctx.lineTo(bw * 0.38, -bl * 0.48);
-          ctx.closePath();
-          ctx.fill();
-        }
-        // Contact shadow
-        ctx.fillStyle = 'rgba(0,0,0,0.45)';
-        ctx.beginPath();
-        ctx.roundRect(-bw / 2 + 2, -bl / 2 + 3, bw, bl, 5);
-        ctx.fill();
-        // Chassis body
-        ctx.fillStyle = '#070b12';
-        ctx.strokeStyle = ego.crashed ? '#f43f5e' : pm.color;
-        ctx.lineWidth = isFocus ? 2.6 : 1.8;
-        ctx.beginPath();
-        ctx.roundRect(-bw / 2, -bl / 2, bw, bl, 4.5);
-        ctx.fill();
-        ctx.stroke();
-        // Windshield & cabin roof panel
-        ctx.fillStyle = ego.crashed ? '#f43f5e' : pm.color;
-        ctx.fillRect(-bw * 0.36, -bl * 0.33, bw * 0.72, bl * 0.22);
-        ctx.fillStyle = 'rgba(255,255,255,0.08)';
-        ctx.fillRect(-bw * 0.28, -bl * 0.08, bw * 0.56, bl * 0.3);
-        // Active brake-light glow
-        if (ego.aLong < -1.2 || ego.crashed) {
-          ctx.fillStyle = '#f43f5e';
-          ctx.fillRect(-bw * 0.42, bl * 0.42, bw * 0.26, Math.max(2.5, bl * 0.07));
-          ctx.fillRect(bw * 0.16, bl * 0.42, bw * 0.26, Math.max(2.5, bl * 0.07));
-        }
-        ctx.restore();
 
-        // Compact floating identity tag
+        drawEgoVehicle({
+          ctx,
+          x: pt.x,
+          y: pt.y,
+          yaw: ego.yaw,
+          widthPx: ego.width * scale,
+          lengthPx: ego.length * scale,
+          accentColor: pm.color,
+          policy: ego.policy,
+          isFocus,
+          crashed: ego.crashed,
+          aLong: ego.aLong,
+          deltaRad: ego.delta,
+          weather: snap.weather,
+          timeSec: snap.timeSec,
+          reducedMotion,
+        });
+
+        // Impact shockwave ring
+        if (ego.crashed && !reducedMotion) {
+          const pulse = ((now % 900) / 900);
+          ctx.strokeStyle = `rgba(244,63,94,${(1 - pulse) * 0.7})`;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, 14 + pulse * 32 * uiScale, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
+        // Smart non-overlapping floating identity tag
         ctx.fillStyle = ego.crashed ? '#f43f5e' : pm.color;
         ctx.font = `700 ${badgeFontPx}px ui-monospace, monospace`;
         ctx.textAlign = 'center';
         const tag =
           ego.policy === 'manual'
             ? 'YOU'
-            : w < 380
-              ? pm.shortLabel.split(' ')[0].toUpperCase()
-              : pm.shortLabel.toUpperCase();
-        ctx.fillText(tag, pt.x, pt.y + (ego.length * scale) * 0.66 + Math.round(10 * uiScale));
+            : ego.policy === 'math'
+              ? w < 420 ? 'PHYSICS' : 'PHYSICS PILOT'
+              : ego.policy === 'clone'
+                ? w < 420 ? 'CLONE' : 'HUMAN CLONE'
+                : ego.policy === 'neat'
+                  ? w < 420 ? 'EVOLVED' : 'EVOLVED AI'
+                  : w < 420 ? 'PPO' : 'REWARD AI';
+        const tagW = ctx.measureText(tag).width + 6;
+        const tagHalfW = tagW * 0.5;
+        const tagX = Math.max(tagHalfW, Math.min(w - tagHalfW, pt.x));
+        let tagY = Math.min(
+          pedalsRef.current ? h - 82 : h - 10,
+          pt.y + (ego.length * scale) * 0.66 + Math.round(11 * uiScale)
+        );
+        for (const box of placedTagBoxes) {
+          if (tagX + tagHalfW > box.x1 && tagX - tagHalfW < box.x2 && Math.abs(tagY - box.y2) < 12) {
+            tagY = Math.max(18, box.y1 - 12);
+          }
+        }
+        placedTagBoxes.push({ x1: tagX - tagHalfW, y1: tagY - 10, x2: tagX + tagHalfW, y2: tagY });
+        ctx.fillText(tag, tagX, tagY);
       }
 
       // Tap-to-drop expanding ripple rings
@@ -433,25 +349,7 @@ export function HighwayCanvas({
       }
 
       // Fog / Monsoon visual atmosphere overlay
-      if (snap.weather === 'fog') {
-        const grd = ctx.createLinearGradient(0, 0, 0, h * 0.52);
-        grd.addColorStop(0, 'rgba(203,213,225,0.22)');
-        grd.addColorStop(1, 'rgba(203,213,225,0)');
-        ctx.fillStyle = grd;
-        ctx.fillRect(0, 0, w, h * 0.52);
-      } else if (snap.weather === 'monsoon') {
-        ctx.strokeStyle = 'rgba(148,163,184,0.16)';
-        ctx.lineWidth = 1;
-        const dropOff = (snap.tick * 11) % 36;
-        for (let rx = -10; rx < w + 10; rx += 42) {
-          for (let ry = -36 + dropOff; ry < h; ry += 54) {
-            ctx.beginPath();
-            ctx.moveTo(rx, ry);
-            ctx.lineTo(rx - 5, ry + 14);
-            ctx.stroke();
-          }
-        }
-      }
+      drawWeatherOverlay(ctx, w, h, snap.weather, snap.tick);
 
       // Ground-Truth vs. Belief Split-Vision Curtain overlay
       const cPct = curtainRef.current;

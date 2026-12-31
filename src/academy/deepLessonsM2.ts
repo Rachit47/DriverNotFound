@@ -3,19 +3,19 @@ import type { DeepLessonContent } from './types.ts';
 export const DEEP_LESSONS_M2: Record<string, DeepLessonContent> = {
   '2.1': {
     whyItMatters:
-      '“Nothing detected” is NOT the same as “empty road.” Tall city buses block light beams completely, hiding scooters and pedestrians inside dark blind-spot shadows.',
+      'Here’s the sneakiest mistake in self-driving: thinking "My sensors didn’t spot anything, so the road must be empty!" Nope—tall city buses block light beams like a steel curtain, turning empty-looking wedges into surprise scooter traps.',
     fidelity: 'real-physics',
     fidelityNote: 'Geometric ray-casting occlusion wedges behind tall vehicles computed live.',
     startFromWhatYouKnow: [
-      'Shine a flashlight at a cardboard box — you cannot see anything standing in the dark shadow behind it.',
-      'LiDAR and cameras work the same way. If a bus fills your view, you must assume someone might step out from its edge.',
-      'Smart defensive drivers gently slow past blind corners instead of trusting empty silence.',
+      'Shine a torch at a cardboard box in a dark room—you cannot peek at a toy hiding inside the shadow behind it!',
+      'Cameras and spinning lasers play by that exact same rule: if a tall city bus fills your view, you have to assume a scooter might pop right out from its corner.',
+      'Smart drivers never trust "I can’t see anything" as proof the lane is empty. They ease off speed gently until they can actually see past the blind spot!',
     ],
     animatedDiagramId: 'occlusion-cone',
     stepByStepTerms: [
-      { simpleIdea: 'Hidden triangular zone behind a tall object where rays cannot reach.', whyNeeded: 'Forces cautious speed near stopped buses.', everydayExample: 'Not seeing a cyclist behind a parked delivery van.', formalName: 'Occlusion Shadow Cone' },
-      { simpleIdea: 'Sensor firing invisible radio waves that bounce through rain and fog.', whyNeeded: 'Measures closing speed directly via Doppler shift.', everydayExample: 'Weather radar tracking monsoon clouds miles away.', formalName: 'Millimetre-Wave Radar' },
-      { simpleIdea: 'Spinning laser beam measuring 3D distance to nearby surfaces.', whyNeeded: 'Gives razor-sharp shape and gap geometry.', everydayExample: 'A super-fast tape measure scanning the street 20 times a second.', formalName: 'LiDAR' },
+      { simpleIdea: 'The dark hidden triangle behind a tall bus or truck where light rays simply cannot reach.', whyNeeded: 'Reminds Unit 404 to slow down near big parked vehicles instead of gambling on empty air.', everydayExample: 'Peeking carefully past a parked school bus before stepping into the road.', formalName: 'Occlusion Shadow Cone' },
+      { simpleIdea: 'A sensor sending invisible radio waves that sail cleanly right through rain and mist.', whyNeeded: 'Tells you how fast a car is closing straight away—even in monsoon spray.', everydayExample: 'Weather maps spotting thunderstorm clouds miles away.', formalName: 'Millimetre-Wave Radar' },
+      { simpleIdea: 'A fast spinning laser ruler drawing crisp 3D distances all around the car.', whyNeeded: 'Gives razor-sharp lane gaps and vehicle outlines on clear days.', everydayExample: 'A super-fast measuring tape scanning the street 20 times every second.', formalName: 'LiDAR' },
     ],
     workedExamples: [
       {
@@ -45,7 +45,7 @@ export const DEEP_LESSONS_M2: Record<string, DeepLessonContent> = {
     formula: {
       problemSolved: 'Sets an honest speed limit so stopping distance never exceeds what sensors can actually see.',
       latex: 'v_{\\text{safe}} = \\sqrt{2\\mu g\\,d_{\\text{blind}}} - \\mu g\\,t_{\\text{lat}}',
-      plainReading: 'Safe speed equals the square root of twice grip, gravity, and visible shadow distance, trimmed for reaction delay.',
+      plainReading: 'The closer that dark bus corner sits (smaller d_blind) or the wetter the road gets (smaller μ), the lower Unit 404 caps its speed—leaving just enough room to stop cleanly if someone steps out unexpectedly!',
       symbols: [
         { symbolLatex: 'd_{\\text{blind}}', name: 'Distance to shadow edge', meaning: 'Metres until a hidden actor could step out.', unit: 'm', color: '#f43f5e' },
         { symbolLatex: '\\mu', name: 'Road grip', meaning: 'Lowers safe passing speed in rain.', unit: 'ratio', color: '#34d399' },
@@ -64,8 +64,8 @@ export const DEEP_LESSONS_M2: Record<string, DeepLessonContent> = {
       takeaway: 'Treat unknown blind spots with cautious speed — silence does not prove emptiness.',
     },
     commonMistakes: [
-      { myth: '“LiDAR sees cleanly through steel buses and walls.”', reality: 'Laser light bounces off the first solid surface it hits.' },
-      { myth: '“One sensor type is enough for all Indian weather.”', reality: 'Each sensor has unique blind spots; mixing them builds resilience.' },
+      { myth: '“Fancy LiDAR lasers see straight through steel buses and brick walls.”', reality: 'Nope—laser light bounces straight back off the very first solid surface it hits. Zero X-ray superpowers!' },
+      { myth: '“One awesome sensor type is plenty for every Indian weather.”', reality: 'Cameras blur in darkness, lasers scatter in spray, and radar draws fuzzy shapes—mixing all three covers every weak spot.' },
     ],
     checks: [
       {
@@ -95,19 +95,19 @@ export const DEEP_LESSONS_M2: Record<string, DeepLessonContent> = {
 
   '2.2': {
     whyItMatters:
-      'Sensors never hand Unit 404 a clean exact number like “30.00 m.” December fog shakes readings by ±2 metres and drops frames completely — causing phantom braking if ignored.',
+      'Sensors never hand Unit 404 a spotless textbook number like "30.00 m." December fog shakes distance guesses left and right and even drops whole frames—so believing every single blink triggers nervous phantom braking on an empty road.',
     fidelity: 'simplified-model',
     fidelityNote: 'Live Gaussian noise histogram and pipeline latency ghost offset.',
     startFromWhatYouKnow: [
-      'Measure a table five times quickly with a shaky ruler: you get 119, 120, 121, 120, 119 cm — clustered around the truth.',
-      'Most real sensor errors pile up symmetrically in a bell curve (68% inside 1 standard deviation, 95% inside 2).',
-      'On top of jitter, computer lag shifts your whole reading behind where the car truly is right now.',
+      'Measure a cricket bat five times in a hurry with a shaky plastic ruler: you’ll get 85, 84, 86, 85, 84 cm—all wobbling around the real length.',
+      'Stack hundreds of wobbly sensor guesses together and they naturally build a smooth bell hill: most land close to truth, and a few silly outliers wander off to the sides.',
+      'Even worse, tiny computer delays make every reading show where the truck was a moment ago—not where its bumper sits right this second!',
     ],
     animatedDiagramId: 'kalman-merge',
     stepByStepTerms: [
-      { simpleIdea: 'How wide and shaky the bell curve spreads.', whyNeeded: 'Tells filters how much to distrust noisy sensors.', everydayExample: 'Clear daylight (tight) vs. thick fog (wide).', formalName: 'Standard Deviation (σ)' },
-      { simpleIdea: 'Percentage of frames where a sensor simply misses an object.', whyNeeded: 'Stops one blank frame from deleting a truck from memory.', everydayExample: 'Blinking during a raindrop splash.', formalName: 'Dropout Rate' },
-      { simpleIdea: 'Gap between when reality happened and when the car finishes reading it.', whyNeeded: 'High speed turns tiny ms lags into metres of blind travel.', everydayExample: 'A video call delayed by half a second.', formalName: 'Pipeline Latency' },
+      { simpleIdea: 'How wide and sloppy the bell curve spreads left and right.', whyNeeded: 'Warns Unit 404 when fog is turning readings into wild guesses.', everydayExample: 'Clear sunshine gives a tight sharp bell; dense winter fog squishes it wide and flat.', formalName: 'Standard Deviation (σ)' },
+      { simpleIdea: 'How often a sensor blinks and simply sends back nothing at all.', whyNeeded: 'Stops one missing frame from making the car think a truck vanished into thin air!', everydayExample: 'Wiping a raindrop off your glasses and losing sight of the road for half a blink.', formalName: 'Dropout Rate' },
+      { simpleIdea: 'The tiny delay between a hazard moving and the car finishing its math.', whyNeeded: 'At 100 km/h, even a quick pause rolls the car an entire sedan length blind.', everydayExample: 'A video call where your friend’s laugh arrives half a second after their joke.', formalName: 'Pipeline Latency' },
     ],
     workedExamples: [
       {
@@ -136,7 +136,7 @@ export const DEEP_LESSONS_M2: Record<string, DeepLessonContent> = {
     formula: {
       problemSolved: 'Describes how likely a noisy reading lands at any offset around the true distance.',
       latex: 'p(x) = \\frac{1}{\\sigma\\sqrt{2\\pi}}\\exp\\!\\left(-\\frac{(x - \\mu)^2}{2\\sigma^2}\\right)',
-      plainReading: 'Probability peaks at the true center and fades quickly into thin tails controlled by spread σ.',
+      plainReading: 'Most readings pile up happily right around the true distance in the middle, while weird outliers fade to the sides. Make fog spread σ bigger and the bell squishes flat and wide—meaning noisier, messier guesses!',
       symbols: [
         { symbolLatex: '\\mu', name: 'True center (mean)', meaning: 'Average value readings cluster around.', unit: 'm', color: '#34d399' },
         { symbolLatex: '\\sigma', name: 'Spread (std dev)', meaning: 'Bigger σ means fuzzier, noisier sensor.', unit: 'm', color: '#f59e0b' },
@@ -155,8 +155,8 @@ export const DEEP_LESSONS_M2: Record<string, DeepLessonContent> = {
       takeaway: 'Never slam brakes off a single jittery reading — model uncertainty properly.',
     },
     commonMistakes: [
-      { myth: '“A wider bell curve means a broken sensor.”', reality: 'Weather naturally widens σ; good filters simply adapt how strongly they trust it.' },
-      { myth: '“One blank frame means the truck vanished.”', reality: 'Sensors drop frames constantly — trackers bridge brief gaps.' },
+      { myth: '“A wider bell curve proves the sensor is broken and needs replacing.”', reality: 'Not at all! Fog and dust naturally widen the spread—clever filters simply turn down how strongly they trust messy readings.' },
+      { myth: '“One blank frame means the truck ahead just teleported away.”', reality: 'Real sensors skip frames constantly in bad weather. Good trackers calmly hold the object in memory until the next ping arrives!' },
     ],
     checks: [
       {
@@ -186,18 +186,18 @@ export const DEEP_LESSONS_M2: Record<string, DeepLessonContent> = {
 
   '2.3': {
     whyItMatters:
-      'A camera trained only to recognize “cars” and “people” can drive straight into an overturned barricade or brick pile. Occupancy grids map ANY obstacle simply by tracking empty vs. blocked squares.',
+      'Imagine training a camera only to spot "cars" and "people"—then someone tips a brick pile across Indore Market Road. Occupancy grids don’t care what an object is called; they simply color tiny map squares "open" or "blocked" so Unit 404 steers safely around anything solid!',
     fidelity: 'real-algorithm',
     fidelityNote: 'Real interactive Bayesian log-odds grid updated on click/tap.',
     startFromWhatYouKnow: [
-      'Imagine laying clear graph paper over the road ahead and shading squares darker each time a laser bounces off them.',
-      'One noisy hit barely tints a square. Repeated hits darken it cleanly into high certainty.',
-      'Storing scores as “log-odds” lets robots add confidence with fast addition instead of messy multiplication.',
+      'Picture laying a giant sheet of graph paper over the road ahead and shading a square slightly darker every time a laser bounces off it.',
+      'One stray raindrop hit barely tints a square. Hit the exact same spot three times in a row and Unit 404 locks in "yep, definitely solid!"',
+      'Using log-odds is just a sneaky scoring shortcut that turns clunky multiplication into super-fast +1 and −1 addition!',
     ],
     animatedDiagramId: 'log-odds-grid',
     stepByStepTerms: [
-      { simpleIdea: 'Dividing the road into small squares that each remember “empty or blocked.”', whyNeeded: 'Detects weird unlabelled Indian road debris.', everydayExample: 'Minesweeper grid tracking where obstacles sit.', formalName: 'Occupancy Grid' },
-      { simpleIdea: 'A handy score scale turning probability updates into simple addition.', whyNeeded: 'Super fast at 60 frames per second.', everydayExample: 'Adding +1 point each time a witness confirms an obstacle.', formalName: 'Log-Odds' },
+      { simpleIdea: 'Slicing the street into tiny squares that each vote "empty" or "blocked."', whyNeeded: 'Catches weird mystery debris—bricks, tyres, barricades—even without recognizing their name.', everydayExample: 'A Minesweeper board marking which tiles are safe to step on and which are blocked.', formalName: 'Occupancy Grid' },
+      { simpleIdea: 'A clever score dial where adding new clues is literally just plain + and −.', whyNeeded: 'Lets the map update thousands of squares smoothly 60 times every second.', everydayExample: 'Dropping +1 marble into a jar every time a friend confirms a speed bump is there.', formalName: 'Log-Odds' },
     ],
     workedExamples: [
       {
@@ -227,7 +227,7 @@ export const DEEP_LESSONS_M2: Record<string, DeepLessonContent> = {
     formula: {
       problemSolved: 'Combines noisy repeated laser hits into stable map probabilities at high frame rates.',
       latex: 'l_t(m) = l_{t-1}(m) + \\log\\frac{p}{1-p} \\qquad p = \\frac{1}{1 + e^{-l}}',
-      plainReading: 'New cell belief equals old belief plus hit confidence, converted back to a percentage with the smooth S-curve.',
+      plainReading: 'Each laser hit simply adds a confidence nudge onto the square’s running score, while each clear pass subtracts one. Then the S-curve neatly squashes any giant total back between 0% (empty) and 100% (solid)!',
       symbols: [
         { symbolLatex: 'l_t(m)', name: 'Log-odds score', meaning: '0 = unknown, positive = blocked, negative = free.', unit: 'ratio', color: '#38bdf8' },
         { symbolLatex: 'l_{t-1}(m)', name: 'Previous belief', meaning: 'Cell log-odds stored from the prior laser scan.', unit: 'ratio', color: '#a78bfa' },
@@ -246,8 +246,8 @@ export const DEEP_LESSONS_M2: Record<string, DeepLessonContent> = {
       takeaway: 'Log-odds grids stay safe around unlabelled obstacles that classifiers miss.',
     },
     commonMistakes: [
-      { myth: '“A self-driving car needs a name label for every hazard.”', reality: 'Geometry matters more — unknown bricks still block the path.' },
-      { myth: '“Probabilities just get added directly.”', reality: 'Raw probability addition can pass 100%; log-odds stays neatly bounded.' },
+      { myth: '“A self-driving car has to name every weird object before dodging it.”', reality: 'Knowing "something hard is sitting in Lane 2" saves your bumper way faster than debating whether it’s a cow, sofa, or overturned cart!' },
+      { myth: '“You can just add raw percentages like 60% + 60% = 120%.”', reality: 'Oops—120% makes zero sense! Log-odds keeps confidence neatly tucked between 0% and 100% forever.' },
     ],
     checks: [
       {
@@ -277,18 +277,18 @@ export const DEEP_LESSONS_M2: Record<string, DeepLessonContent> = {
 
   '2.4': {
     whyItMatters:
-      'Raw sensor pings jump frantically left and right in rain. Steer directly off them and the wheel shakes non-stop. The Kalman Filter blends physics predictions with noisy readings optimally.',
+      'A 10-ton truck can’t teleport two metres sideways just because a fat raindrop photobombed the radar! Steer directly off raw shaky pings and the wheel jitters like a nervous squirrel. The Kalman Filter calmly blends steady physics predictions with noisy readings so Unit 404 glides straight.',
     fidelity: 'real-algorithm',
     fidelityNote: 'Real recursive 1D/2D Kalman predictor-corrector running live behind the split curtain.',
     startFromWhatYouKnow: [
-      'If a friend walks smoothly across a room and flickers briefly in dim light, your brain smoothly guesses where they are — ignoring tiny flickers.',
-      'The Kalman Filter computes one clever dial called Kalman Gain (K): how much to trust the new reading versus your smooth physics guess.',
-      'Heavy rain increases noise R, automatically dropping K so calm motion physics leads.',
+      'Suppose a friend throws you a cricket ball across a misty playground and a speck of dust blurs your eye for half a blink. Does your brain guess the ball teleported sideways? Never! It keeps tracking where the ball should be going, then gently blends in your blurry glimpse.',
+      'The Kalman Filter gives Unit 404 that exact street-smart instinct using one tiny trust slider called K: 0 means "trust my smooth physics guess," 1 means "trust this crisp new sensor ping."',
+      'The moment Mumbai monsoon rain makes readings messy (big R), that slider slides smoothly down—keeping the steering wheel calm instead of twitching at every raindrop!',
     ],
     animatedDiagramId: 'kalman-merge',
     stepByStepTerms: [
-      { simpleIdea: 'Using last moment’s speed to guess where a vehicle moves next.', whyNeeded: 'Bridges shaky pings and short dropouts.', everydayExample: 'Expecting a highway car going 80 km/h to keep rolling forward smoothly.', formalName: 'Predict Step' },
-      { simpleIdea: 'Optimal trust weight between 0 (trust physics) and 1 (trust new reading).', whyNeeded: 'Adapts automatically to clear vs. stormy weather.', everydayExample: 'Ignoring a crazy outlier ping during a lightning flash.', formalName: 'Kalman Gain (K)' },
+      { simpleIdea: 'Using a car’s steady speed right now to guess where it’ll be a split second later.', whyNeeded: 'Bridges shaky rain pings and quick dropouts without losing track.', everydayExample: 'Knowing a bus rolling at 40 km/h won’t teleport three metres left in a single blink.', formalName: 'Predict Step' },
+      { simpleIdea: 'A smart trust dial between 0 (lean on smooth physics) and 1 (lean on fresh sensor ping).', whyNeeded: 'Automatically shifts trust depending on whether the weather is sunny or stormy!', everydayExample: 'Ignoring one blurry typo from a sleepy friend while still listening closely when they speak clearly.', formalName: 'Kalman Gain (K)' },
     ],
     workedExamples: [
       {
@@ -318,7 +318,7 @@ export const DEEP_LESSONS_M2: Record<string, DeepLessonContent> = {
     formula: {
       problemSolved: 'Computes the exact best blend between physics prediction and noisy measurement.',
       latex: 'K = \\frac{P}{P + R} \\qquad \\hat{x} = x_{\\text{pred}} + K\\,(z - x_{\\text{pred}})',
-      plainReading: 'Kalman gain is prediction uncertainty divided by total uncertainty; then nudge the guess by gain times surprise.',
+      plainReading: 'Think of Kalman gain K as a trust slider between 0 and 1. When heavy rain blows up sensor noise R, the bottom grows and K drops toward zero—telling Unit 404 to trust its steady physics guess more and ignore wild one-frame jumps!',
       symbols: [
         { symbolLatex: 'K', name: 'Kalman gain', meaning: 'Trust slider from 0 (physics) to 1 (sensor).', unit: '0 to 1', color: '#34d399' },
         { symbolLatex: 'P', name: 'Prediction variance', meaning: 'How uncertain our physics forecast is.', unit: 'm²', color: '#38bdf8' },
@@ -337,8 +337,8 @@ export const DEEP_LESSONS_M2: Record<string, DeepLessonContent> = {
       takeaway: 'Optimal weighting beats both raw sensors and blind guesswork.',
     },
     commonMistakes: [
-      { myth: '“A Kalman filter ignores real lane changes.”', reality: 'Consistent shifts pull the estimate smoothly over just a few frames.' },
-      { myth: '“High gain K is always better.”', reality: 'High K passes storm jitter straight into steering.' },
+      { myth: '“Smoothing out noise makes the car ignore real sudden lane changes.”', reality: 'Not true! Random 1-frame rain glitches get brushed away, while a real sideways shift keeps repeating and pulls the filter smoothly along within a split second.' },
+      { myth: '“Cranking the trust slider K up near 1 is always sharpest.”', reality: 'Only on crystal-clear days! In heavy rain, K near 1 feeds every wild raindrop jump straight into your steering wheel.' },
     ],
     checks: [
       {
@@ -368,18 +368,18 @@ export const DEEP_LESSONS_M2: Record<string, DeepLessonContent> = {
 
   '2.5': {
     whyItMatters:
-      'Sun glare blinds cameras while rain hurts lasers. Fusing independent sensors shrinks uncertainty tighter than either sensor achieves alone.',
+      'Evening sun glare half-blinds cameras while heavy rain scatters lasers. Team two different eyes up together and each covers the other’s bad day—shrinking uncertainty tighter than either sensor could manage solo!',
     fidelity: 'real-algorithm',
     fidelityNote: 'Inverse-variance Gaussian sensor fusion ellipse updating live.',
     startFromWhatYouKnow: [
-      'Two independent witnesses who agree slightly differently tell you more than either witness alone.',
-      'The sharper sensor automatically earns higher weight (inverse of variance σ²).',
-      'On bending curves, an Extended Kalman Filter (EKF) approximates the curve with a short straight tangent slope.',
+      'Imagine asking two honest friends where the nearest metro gate is. Even if each is slightly unsure, blending both answers usually beats picking just one!',
+      'Better still: give the louder vote to whichever friend actually has their glasses on—a blurry glare-blinded camera quietly steps back while sharp Radar takes the lead.',
+      'And when the road curves smoothly around a corner, the Extended Kalman Filter (EKF) bends its straight-line guess right along the local curve slope!',
     ],
     animatedDiagramId: 'kalman-merge',
     stepByStepTerms: [
-      { simpleIdea: 'Combining camera and radar guesses weighted by sharpness.', whyNeeded: 'Always beats either sensor solo.', everydayExample: 'Checking both GPS and street signs together.', formalName: 'Inverse-Variance Fusion' },
-      { simpleIdea: 'Local straight-line tangent slope of a curved function.', whyNeeded: 'Lets Kalman logic handle curved turns.', everydayExample: 'Zooming way in on a circle until it looks straight.', formalName: 'Jacobian (EKF)' },
+      { simpleIdea: 'Averaging camera and radar guesses while giving sharper eyes a much bigger vote.', whyNeeded: 'Always produces a tighter, calmer lock than going solo.', everydayExample: 'Checking both your phone map and the actual street sign before turning.', formalName: 'Inverse-Variance Fusion' },
+      { simpleIdea: 'Peeking at the straight tangent line touching a bendy curve at your exact spot.', whyNeeded: 'Lets a simple straight-line filter track cars around winding flyovers.', everydayExample: 'Zooming super far in on a circular race track until that tiny slice looks straight.', formalName: 'Jacobian (EKF)' },
     ],
     workedExamples: [
       {
@@ -408,7 +408,7 @@ export const DEEP_LESSONS_M2: Record<string, DeepLessonContent> = {
     formula: {
       problemSolved: 'Combines two noisy independent sensors weighted by how sharp each sensor is.',
       latex: 'x_{\\text{fused}} = \\frac{x_1 / \\sigma_1^2 + x_2 / \\sigma_2^2}{1 / \\sigma_1^2 + 1 / \\sigma_2^2}',
-      plainReading: 'Weighted average where each sensor gets votes proportional to one over its variance.',
+      plainReading: 'It’s a smart weighted average where calmer, sharper sensors get a loud vote and shaky, glare-blinded sensors get a quiet whisper—so cranking camera noise way up automatically hands the mic straight to Radar!',
       symbols: [
         { symbolLatex: '\\sigma_1', name: 'Camera spread', meaning: 'Gets huge during glare or fog.', unit: 'm', color: '#38bdf8' },
         { symbolLatex: '\\sigma_2', name: 'Radar spread', meaning: 'Stays tighter through rain.', unit: 'm', color: '#34d399' },
@@ -426,8 +426,8 @@ export const DEEP_LESSONS_M2: Record<string, DeepLessonContent> = {
       takeaway: 'Independent fusion shrinks uncertainty below the best single sensor.',
     },
     commonMistakes: [
-      { myth: '“Simple 50/50 average is always best.”', reality: 'Averaging a blind sensor equally with a sharp one pollutes the truth.' },
-      { myth: '“Fusing two sensors cancels shared calibration bias.”', reality: 'If both share the same wrong mounting angle, bias remains.' },
+      { myth: '“A plain 50/50 average between camera and radar is always safest.”', reality: 'No way! If blazing sun glare blinds the camera, giving it half the vote ruins Radar’s clean answer.' },
+      { myth: '“Blending two sensors automatically fixes a crooked mounting bracket.”', reality: 'If both eyes got bolted on tilted slightly left, they’ll agree on the exact same wrong spot—fusion shrinks jitter, not shared bias.' },
     ],
     checks: [
       {
@@ -457,18 +457,18 @@ export const DEEP_LESSONS_M2: Record<string, DeepLessonContent> = {
 
   '2.6': {
     whyItMatters:
-      'Inside long wet tunnels GPS vanishes. Counting wheel spins alone slowly drifts metres sideways until a landmark pillar flashes past and snaps position back.',
+      'The second you drive inside a long wet tunnel, overhead satellites vanish. Counting wheel spins alone slowly wanders sideways—so Unit 404 scatters 140 tiny position guesses like breadcrumbs until a known tunnel pillar flashes past and snaps the winner cloud tightly home.',
     fidelity: 'simplified-model',
     fidelityNote: '140-dot weighted particle cloud with drift spread and pillar landmark resampling.',
     startFromWhatYouKnow: [
-      'Instead of placing all bets on one guessed location, scatter 140 candidate dots across where the car might be.',
-      'Each dot drifts slightly as wheels slip inside the tunnel.',
-      'The instant a tunnel pillar matches one area of dots, strong matches multiply and weak guesses vanish.',
+      'Imagine walking blindfolded down a long tunnel and guessing your spot only by counting footsteps—slip once on a wet patch and your guess drifts way off!',
+      'Instead of gambling everything on one guess, Unit 404 drops 140 tiny "maybe I’m here!" dots across the tunnel map.',
+      'Every time a known painted pillar flashes past, dots matching that view survive and multiply—snapping the whole drifting cloud right back onto the truth!',
     ],
     animatedDiagramId: 'particle-cloud',
     stepByStepTerms: [
-      { simpleIdea: 'One candidate guess of where Unit 404 might be.', whyNeeded: 'Handles strange multi-spot uncertainty.', everydayExample: 'Dropping 100 pins on a map saying “maybe here.”', formalName: 'Particle Hypothesis' },
-      { simpleIdea: 'Keeping matching pins and replacing poor guesses around them.', whyNeeded: 'Snaps the drifting cloud tight onto reality.', everydayExample: 'Spotting a metro pillar number and erasing wrong map guesses.', formalName: 'Resampling' },
+      { simpleIdea: 'One little "maybe I’m standing right here" dot among 140 guesses.', whyNeeded: 'Handles weird tunnel situations where you honestly could be in several spots at once.', everydayExample: 'Sticking dozens of map pins saying "I might be near this pillar—or the next one."', formalName: 'Particle Hypothesis' },
+      { simpleIdea: 'Cloning the winning dots that match reality and tossing out the hopeless guesses.', whyNeeded: 'Snaps a fuzzy drifting cloud tightly onto your true lane!', everydayExample: 'Spotting Pillar #14 and immediately crossing out every guess near Pillar #8.', formalName: 'Resampling' },
     ],
     workedExamples: [
       {
@@ -497,7 +497,7 @@ export const DEEP_LESSONS_M2: Record<string, DeepLessonContent> = {
     formula: {
       problemSolved: 'Tracks position through non-Gaussian ambiguity and GPS outages using weighted hypotheses.',
       latex: 'w_i \\leftarrow w_i \\cdot p(z_t \\mid x_t^{(i)}) \\qquad \\text{ESS} = \\frac{1}{\\sum_i w_i^2}',
-      plainReading: 'Multiply each dot’s weight by how well it explains the landmark; resample when too few dots carry most weight.',
+      plainReading: 'Multiply each guess’s score by how well it matches the pillar you just saw—good guesses grow heavier, bad ones shrink away. If only a tiny handful remain useful, we clone the winners so our swarm stays sharp!',
       symbols: [
         { symbolLatex: 'w_i', name: 'Particle weight', meaning: 'How trustworthy hypothesis i is.', unit: 'ratio (0..1)', color: '#a78bfa' },
         { symbolLatex: 'p(z_t \\mid x_t^{(i)})', name: 'Measurement likelihood', meaning: 'How well landmark reading z matches particle i.', unit: 'ratio', color: '#38bdf8' },
@@ -515,8 +515,8 @@ export const DEEP_LESSONS_M2: Record<string, DeepLessonContent> = {
       takeaway: 'Multiple hypotheses survive messy dead-reckoning errors cleanly.',
     },
     commonMistakes: [
-      { myth: '“Wheel counters never drift.”', reality: 'Every tiny slip or tyre-pressure shift integrates forever without external fixes.' },
-      { myth: '“More particles is free.”', reality: 'Compute grows linearly with particle count.' },
+      { myth: '“Counting wheel spins stays super accurate forever inside tunnels.”', reality: 'One tiny tyre slip never corrects itself—every second adds more error until you drift straight toward a wall.' },
+      { myth: '“Why not use ten million particles for free?”', reality: 'Every extra dot takes extra checking work—140 smart dots hit the sweet spot without bogging the car down.' },
     ],
     checks: [
       {
@@ -546,18 +546,18 @@ export const DEEP_LESSONS_M2: Record<string, DeepLessonContent> = {
 
   '2.7': {
     whyItMatters:
-      'When two scooters cross paths closely at a junction, swapping their tracking IDs makes velocity jump wildly and erases collision warnings.',
+      'Ever watched two friends swap places mid-game and briefly forgot who was holding the ball? When scooters crisscross at a Bengaluru junction, accidentally swapping their tracking IDs makes speeds spike crazily and can erase an urgent brake warning!',
     fidelity: 'simplified-model',
     fidelityNote: 'Elliptical Mahalanobis gating visualization with adjustable 1.5 s ghost horizon.',
     startFromWhatYouKnow: [
-      'A straight tape measure ignores uncertainty. A fuzzy track deserves a wider acceptance oval than a razor-sharp track.',
-      'Mahalanobis distance measures how many “standard deviations away” a ping lands, scaled by the oval shape.',
-      'Stable IDs let Unit 404 roll smooth 1.5-second future ghosts to foresee crossing conflicts early.',
+      'A plain metal ruler ignores weather—2 metres off means something totally different in crisp sunshine than inside blurry fog!',
+      'So Unit 404 wraps every tracked scooter in a stretchy "likely zone" oval: tiny when confident, wider when rain blurs things.',
+      'Once every vehicle keeps the right name-tag, Unit 404 draws faint 1.5-second future ghosts to peek ahead and spot crossing cut-ins early!',
     ],
     animatedDiagramId: 'mahalanobis-gate',
     stepByStepTerms: [
-      { simpleIdea: 'Statistical oval deciding whether a new blip belongs to an existing car.', whyNeeded: 'Stops crossing vehicles from stealing IDs.', everydayExample: 'Checking if a ping falls inside a reasonable jump area.', formalName: 'Mahalanobis Gate' },
-      { simpleIdea: 'Faint preview silhouette drawn 1.5 s ahead along a neighbor’s current motion.', whyNeeded: 'Reveals upcoming conflicts before bumpers meet.', everydayExample: 'Looking where a runner will be when you throw a ball.', formalName: 'Future Ghost Horizon' },
+      { simpleIdea: 'An oval safety bubble around a car deciding whether a new blip really belongs to it.', whyNeeded: 'Stops crossing scooters from accidentally swapping name-tags mid-junction.', everydayExample: 'Checking whether a friend could reasonably walk that far in half a second.', formalName: 'Mahalanobis Gate' },
+      { simpleIdea: 'A faint preview shadow showing where each neighbor is headed in 1.5 seconds.', whyNeeded: 'Catches sneaky diagonal cut-ins early so you brake calmly instead of slamming.', everydayExample: 'Aiming your cricket throw ahead of where a running teammate is heading.', formalName: 'Future Ghost Horizon' },
     ],
     workedExamples: [
       {
@@ -587,7 +587,7 @@ export const DEEP_LESSONS_M2: Record<string, DeepLessonContent> = {
     formula: {
       problemSolved: 'Associates noisy detections cleanly to moving tracks using uncertainty-scaled distance.',
       latex: 'd_M = \\sqrt{(z - \\hat{x})^\\top S^{-1} (z - \\hat{x})} \\le \\chi_{\\text{gate}}',
-      plainReading: 'Measure the gap between ping and predicted track, scaled down along directions where uncertainty S is wide.',
+      plainReading: 'Instead of measuring raw metres with a plain ruler, stretch the ruler along directions where the sensor is already fuzzy (uncertainty S). Shrink the gate too tight and real dots get ignored; open it too wide and crossing scooters might swap name-tags!',
       symbols: [
         { symbolLatex: 'd_M', name: 'Mahalanobis distance', meaning: 'Gap measured in uncertainty units (σ).', unit: 'σ', color: '#38bdf8' },
         { symbolLatex: 'S', name: 'Innovation covariance', meaning: 'Shape and tilt of the uncertainty oval.', unit: 'm²', color: '#f59e0b' },
@@ -605,8 +605,8 @@ export const DEEP_LESSONS_M2: Record<string, DeepLessonContent> = {
       takeaway: 'Clean tracking + forecasting powers safe, calm path planning.',
     },
     commonMistakes: [
-      { myth: '“Nearest-neighbor pixel distance never swaps IDs.”', reality: 'Crossing scooters easily steal IDs when noise overlaps.' },
-      { myth: '“Longer ghost horizons are always accurate.”', reality: 'Beyond ~2 seconds, drivers can brake or turn unpredictably.' },
+      { myth: '“Just pick the closest dot—IDs will never mix up.”', reality: 'When two scooters zip right past each other in fog, raw closest-dot easily swaps their badges and creates crazy fake speeds!' },
+      { myth: '“Forecasting 10 seconds ahead is always better than 1.5 seconds.”', reality: 'Real humans turn, brake, and wave at friends constantly—past ~2 seconds, straight-line guesses turn mostly into wishful thinking.' },
     ],
     checks: [
       {

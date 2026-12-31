@@ -2,33 +2,33 @@ import type { DeepLessonContent } from './types.ts';
 
 export const DEEP_LESSON_1_1: DeepLessonContent = {
   whyItMatters:
-    'A car driving 90 km/h on a highway is NOT automatically in danger. What actually causes crashes is how quickly the gap between two vehicles is shrinking—and whether the other vehicle is coming straight toward you or cruising beside you.',
+    'Here’s a funny myth: "90 km/h equals danger!" Not true! You can cruise happily at 90 km/h beside a friend’s car without a single worry. What actually causes crashes is how fast the empty gap between bumpers is disappearing—and whether that scooter ahead is riding with you or straight at you.',
   fidelity: 'real-physics',
   fidelityNote: 'Exact 2D frame rotation and relative velocity vectors computed live from your sliders.',
   startFromWhatYouKnow: [
-    'Imagine sitting inside a moving train. A cup on your tray table looks completely still to you—even though someone outside sees it flying past at 100 km/h.',
-    'That is the whole idea behind a "frame of reference": speed depends on where you stand when you measure it.',
-    'On a highway, Unit 404 cares most about its own bumper view (Ego Frame), not the city map speed.',
-    'When another car moves in the same direction, you subtract speeds to find how fast you close the gap. When a scooter comes the wrong way, the speeds add together.',
+    'Ever sat inside a fast train and stared at your water bottle? On your tray table, it looks completely asleep—even though a goat standing outside sees it whooshing past at 100 km/h!',
+    'That’s the whole magic behind a "frame of reference": speed depends on where you stand when you measure it.',
+    'Unit 404 cares most about the view straight out its own windscreen (Ego Frame), not the big number sitting on a city map.',
+    'When a car rolls the same way as you, you subtract speeds to find how fast the gap shrinks. When a wrong-way scooter charges toward you, the speeds pile together!',
   ],
   animatedDiagramId: 'relative-frames',
   stepByStepTerms: [
     {
-      simpleIdea: 'Speed shown on a drone map looking down at the whole road.',
-      whyNeeded: 'Useful for city speed limits and route maps.',
-      everydayExample: 'Google Maps telling you traffic is moving at 60 km/h.',
+      simpleIdea: 'Speed seen from a drone hovering high above the whole highway.',
+      whyNeeded: 'Great for city speed limits and route maps—less useful for judging your own bumper gap.',
+      everydayExample: 'Google Maps saying "Traffic is moving at 60 km/h along this flyover."',
       formalName: 'World Frame Velocity',
     },
     {
-      simpleIdea: 'Speed seen from inside Unit 404’s windshield, treating Unit 404 as standing still.',
-      whyNeeded: 'Decides whether to relax, slow down, or brake hard right now.',
-      everydayExample: 'A car pacing you in the next lane feels almost parked beside your window.',
+      simpleIdea: 'Speed measured right from Unit 404’s own front bumper, pretending Unit 404 is standing still.',
+      whyNeeded: 'Tells the car instantly whether to chill, ease off, or slam the brake right now.',
+      everydayExample: 'A truck cruising beside you at your exact speed looks almost parked out your side window.',
       formalName: 'Ego Frame Velocity',
     },
     {
-      simpleIdea: 'A speed paired with a direction arrow (forward, backward, or angled across lanes).',
-      whyNeeded: 'Two scooters at 40 km/h are completely different if one goes with you and one comes head-on.',
-      everydayExample: 'Wind pushing you sideways versus straight into your face.',
+      simpleIdea: 'A speed number plus a direction arrow (with you, straight at you, or cutting across sideways).',
+      whyNeeded: 'A 40 km/h scooter heading away from you is harmless; a 40 km/h scooter coming head-on is terrifying!',
+      everydayExample: 'A gentle tailwind pushing your cycle forward versus a headwind slapping straight into your face.',
       formalName: 'Velocity Vector',
     },
   ],
@@ -86,7 +86,7 @@ export const DEEP_LESSON_1_1: DeepLessonContent = {
     problemSolved: 'Turns two map speeds and an approach angle into one honest closing speed.',
     latex: 'v_{\\text{rel}} = v_{\\text{ego}} - v_{\\text{target}}\\cos(\\theta)',
     plainReading:
-      'Closing speed equals Unit 404’s speed minus the portion of the other vehicle’s speed pointing along our lane.',
+      'Think of it as a quick tug-of-war: take Unit 404’s speed and subtract the part of the other vehicle’s speed heading down our lane. Make the other car match your speed and the answer drops to zero (relax!). Make it come the wrong way (negative) and the two speeds add together—danger skyrockets!',
     symbols: [
       {
         symbolLatex: 'v_{\\text{rel}}',
@@ -132,11 +132,11 @@ export const DEEP_LESSON_1_1: DeepLessonContent = {
   commonMistakes: [
     {
       myth: '“Speed and velocity mean the exact same thing.”',
-      reality: 'Speed is just a number (like 60 km/h). Velocity adds direction (+60 forward vs −60 wrong-way), which completely changes crash risk.',
+      reality: 'Close—speed is just the speedometer number (60 km/h). Velocity packs direction onto it (+60 going with you vs. −60 charging head-on), which completely changes whether you should sip tea or hit the brake!',
     },
     {
-      myth: '“For a wrong-way scooter, the car should subtract the two speeds.”',
-      reality: 'No! Subtracting a negative speed adds them together—two 40 km/h vehicles close at 80 km/h.',
+      myth: '“For a wrong-way scooter, just subtract its speed like usual.”',
+      reality: 'Careful! Opposite direction wears a minus sign, and subtracting a minus adds the two speeds together—two 40 km/h vehicles rush at each other at a scary 80 km/h!',
     },
   ],
   checks: [
@@ -167,33 +167,33 @@ export const DEEP_LESSON_1_1: DeepLessonContent = {
 
 export const DEEP_LESSON_1_2: DeepLessonContent = {
   whyItMatters:
-    'A self-driving car that stops safely but throws passengers forward at every red light feels terrifying. Real comfort—and keeping tyres glued to wet roads—comes from controlling how smoothly acceleration changes.',
+    'Picture Unit 404 saving the day at a red light—zero crash, ten out of ten!—while flinging your hot masala chai straight onto the windshield. A car passengers actually trust doesn’t just stop safely; it feathers the brakes smoothly so nobody’s neck snaps forward.',
   fidelity: 'teaching-model',
   fidelityNote: 'Simplified 1D longitudinal braking ramp with a live chai-cup slosh indicator at your chosen physics rate.',
   startFromWhatYouKnow: [
-    'On a highway cruising steadily at 100 km/h, you can calmly sip hot tea without spilling a single drop.',
-    'What actually sloshes your tea is not fast speed—it is a sudden push forward or backward.',
-    'Even steady braking leans the tea cleanly to the front rim and holds it there. What makes it splash out is stomping or releasing the pedal in an instant.',
-    'Engineers have a wonderfully honest name for that sudden snap: Jerk.',
+    'On a smooth highway cruising at a steady 100 km/h, you could happily balance a steaming cup of masala chai without losing a single drop.',
+    'Wait—why? Because steady speed doesn’t throw you forward or backward! Only a sudden change in push wakes up your stomach.',
+    'Even firm braking leans your tea calmly toward the front rim and holds it there. What actually blasts chai across the windscreen is stomping or letting go of the pedal in one abrupt snap.',
+    'Engineers gave that sudden head-snapping snap the most honest name ever: Jerk.',
   ],
   animatedDiagramId: 'chai-calculus',
   stepByStepTerms: [
     {
-      simpleIdea: 'How fast your position moves along the road.',
-      whyNeeded: 'Tells you how soon you will arrive or reach an obstacle.',
-      everydayExample: 'The speedometer needle reading 60 km/h.',
+      simpleIdea: 'How fast your spot on the road changes every second.',
+      whyNeeded: 'Tells you how soon you’ll reach a green light—or a stalled truck.',
+      everydayExample: 'The speedometer dial calmly reading 60 km/h.',
       formalName: 'Velocity (First Derivative)',
     },
     {
-      simpleIdea: 'How quickly your speed changes—pushing you into or out of your seat.',
-      whyNeeded: 'Measures how strongly the engine or brakes are working.',
-      everydayExample: 'Gentle slowdown at a yellow light vs. hard braking.',
+      simpleIdea: 'How quickly your speed climbs or drops—the push gluing you into your seat or tossing you forward.',
+      whyNeeded: 'Shows how hard the engine or brakes are actually working right now.',
+      everydayExample: 'Easing gently into a stop sign versus bracing for a quick stop.',
       formalName: 'Acceleration (Second Derivative)',
     },
     {
-      simpleIdea: 'How suddenly the push itself snaps on or off.',
-      whyNeeded: 'High jerk spills chai, scares passengers, and unsettles tyre grip.',
-      everydayExample: 'That sharp head-nod right when a driver slams the brake at the last moment.',
+      simpleIdea: 'How abruptly that push itself snaps ON or OFF.',
+      whyNeeded: 'High jerk spills chai, rattles nervous passengers, and can even unsettle tyres on wet tarmac!',
+      everydayExample: 'That surprise neck-nod the moment a sleepy driver slams the brake at the last second.',
       formalName: 'Jerk (Third Derivative)',
     },
   ],
@@ -242,7 +242,7 @@ export const DEEP_LESSON_1_2: DeepLessonContent = {
   formula: {
     problemSolved: 'Measures how abruptly braking or throttle changes from one tiny moment to the next.',
     latex: 'j = \\frac{\\Delta a}{\\Delta t} = \\frac{a_t - a_{t-1}}{\\Delta t}',
-    plainReading: 'Jerk equals the change in acceleration divided by the short time slice between moments.',
+    plainReading: 'Take how sharply your braking or gas force changed, and divide by how fast that change happened. Stretch the exact same stop over a bigger time slice Δt and jerk shrinks way down—chai stays safe! Cram it into a tiny blink and jerk spikes right through the roof.',
     symbols: [
       {
         symbolLatex: 'j',
@@ -288,11 +288,11 @@ export const DEEP_LESSON_1_2: DeepLessonContent = {
   commonMistakes: [
     {
       myth: '“Fast steady highway speed spills your chai cup.”',
-      reality: 'At steady speed, acceleration is zero and jerk is zero—your tea stays completely flat.',
+      reality: 'Nope! At a rock-steady 100 km/h, speed isn’t changing at all—so acceleration is zero, jerk is zero, and your chai sits calm as a pond.',
     },
     {
-      myth: '“Strong constant braking has high jerk the whole time.”',
-      reality: 'Once braking holds steady, Δa is zero so jerk returns to zero. Jerk only spikes during the sudden start or release!',
+      myth: '“Strong constant braking keeps jerk high the entire stop.”',
+      reality: 'Once you’re holding the brake steady, the push stops changing so jerk drops right back to zero! Jerk only spikes during the sudden stomp at the start—or the jerky release at the end.',
     },
   ],
   checks: [

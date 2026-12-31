@@ -1,7 +1,10 @@
 import { clamp } from '../core/physics.ts';
 import { Mulberry32 } from '../core/prng.ts';
 import type { PolicyDecisionFn } from '../core/simulation.ts';
+import { HighwayPpoEnv, PPO_TRAIN_SEEDS, type PpoEvalSummary, type PpoScenarioSeed } from './ppoSimEnv.ts';
 import { computePerturbationSaliency } from './saliency.ts';
+
+export type PpoTrainingMode = 'full-sim' | 'quick-practice';
 
 export interface PpoRewardWeights {
   forwardPace: number; // default 1.0 (set 0 to induce Timid Parker reward hack!)
@@ -42,7 +45,7 @@ export const DEFAULT_PPO_HYPERPARAMS: PpoHyperparams = {
 };
 
 export interface SerializedPpoCheckpoint {
-  schemaVersion: 1;
+  schemaVersion: 1 | 2;
   inN: number;
   hidN: number;
   actorW1: number[];
@@ -58,11 +61,16 @@ export interface SerializedPpoCheckpoint {
   lastAvgReward: number;
   lastAvgSpeedKmh: number;
   rewardsUsed: PpoRewardWeights;
+  trainingMode?: PpoTrainingMode;
+  evalAvgReward?: number;
+  shieldOverridePct?: number;
+  lastEvalSummary?: PpoEvalSummary;
 }
 
 export interface PpoRolloutTransition {
   state: Float32Array;
-  action: [number, number]; // [steer, throttle] sampled pre-tanh
+  preTanhAction: [number, number]; // latent z before tanh(z)
+  execAction: [number, number]; // exact executed action u = tanh(z) in (-1, 1)
   logProbOld: number;
   reward: number;
   value: number;
@@ -71,13 +79,16 @@ export interface PpoRolloutTransition {
 
 export interface PpoIterationMetrics {
   iteration: number;
+  trainingMode: PpoTrainingMode;
   avgReward: number;
   avgSpeedKmh: number;
   crashRatePct: number;
   policyLoss: number;
   valueLoss: number;
   entropy: number;
+  shieldOverridePct: number;
   timidParkerDetected: boolean;
+  evalAvgReward?: number;
 }
 
 /** Log probability density of a diagonal Gaussian sample. */
@@ -92,6 +103,24 @@ export function gaussianLogProb(
     const std = Math.exp(ls);
     const diff = action[i] - mean[i];
     lp += -0.5 * ((diff * diff) / (std * std) + 2 * ls + Math.log(2 * Math.PI));
+  }
+  return lp;
+}
+
+/**
+ * Exact tanh-squashed diagonal Gaussian log-probability:
+ *   u = tanh(z)  =>  log pi(u|s) = log N(z; mean, std) - sum(log(1 - u^2 + eps))
+ * Ensures the log-prob matches the exact bounded action executed in the environment.
+ */
+export function squashedGaussianLogProb(
+  preTanhZ: ArrayLike<number>,
+  mean: ArrayLike<number>,
+  logStd: ArrayLike<number>
+): number {
+  let lp = gaussianLogProb(preTanhZ, mean, logStd);
+  for (let i = 0; i < preTanhZ.length; i++) {
+    const u = Math.tanh(clamp(preTanhZ[i], -12, 12));
+    lp -= Math.log(Math.max(1e-6, 1 - u * u));
   }
   return lp;
 }
@@ -316,80 +345,30 @@ export class PpoTrainer {
     return { value: v, hidden };
   }
 
-  sampleAction(x: ArrayLike<number>): { action: [number, number]; logProb: number; value: number } {
+  sampleAction(x: ArrayLike<number>): {
+    preTanhAction: [number, number];
+    action: [number, number];
+    logProb: number;
+    value: number;
+  } {
     const { mean } = this.forwardActor(x);
     const { value } = this.forwardCritic(x);
     const std0 = Math.exp(clamp(this.logStd[0], -2.2, 0.5));
     const std1 = Math.exp(clamp(this.logStd[1], -2.2, 0.5));
-    const a0 = clamp(mean[0] + this.rng.gaussian(0, std0), -1.5, 1.5);
-    const a1 = clamp(mean[1] + this.rng.gaussian(0, std1), -1.5, 1.5);
-    const lp = gaussianLogProb([a0, a1], mean, this.logStd);
-    return { action: [a0, a1], logProb: lp, value };
+    const z0 = clamp(mean[0] + this.rng.gaussian(0, std0), -5.0, 5.0);
+    const z1 = clamp(mean[1] + this.rng.gaussian(0, std1), -5.0, 5.0);
+    const u0 = Math.tanh(z0);
+    const u1 = Math.tanh(z1);
+    const lp = squashedGaussianLogProb([z0, z1], mean, this.logStd);
+    return { preTanhAction: [z0, z1], action: [u0, u1], logProb: lp, value };
   }
 
-  /** Run one deterministic rollout batch + multi-epoch clipped PPO update. */
-  trainIteration(
-    rewardsCfg: PpoRewardWeights = DEFAULT_PPO_REWARDS,
-    hp: PpoHyperparams = DEFAULT_PPO_HYPERPARAMS,
-    rolloutSteps = 128
-  ): PpoIterationMetrics {
-    const buf: PpoRolloutTransition[] = [];
-    let env = resetMicroEnv(this.rng);
-    let epReward = 0;
-    let totalEpReward = 0;
-    let epCount = 0;
-    let crashCount = 0;
-    let speedSum = 0;
-    const dt = 0.12;
-
-    for (let t = 0; t < rolloutSteps; t++) {
-      const state = obsFromMicroEnv(env);
-      const { action, logProb, value } = this.sampleAction(state);
-      const steer = clamp(action[0], -1, 1);
-      const thr = clamp(action[1], -1, 1);
-
-      // Step fast deterministic micro-corridor physics
-      const accel = thr * (thr < 0 ? 7.5 * env.mu : 4.2);
-      env.v = clamp(env.v + accel * dt, 0, 28);
-      env.heading = clamp(env.heading + steer * 0.35 * dt * Math.min(1, env.v / 5), -0.65, 0.65);
-      env.lat += Math.sin(env.heading) * env.v * dt * 0.16;
-      env.obsS -= env.v * dt;
-      env.stepCount += 1;
-
-      const hitWall = Math.abs(env.lat) > 0.96;
-      const hitObs = env.obsS <= 2.2 && env.obsS >= -1.8 && Math.abs(env.lat - env.obsLat) < env.obsW;
-      const crashed = hitWall || hitObs;
-      const cleared = env.obsS < -2.2;
-      if (cleared) {
-        env.obsS = this.rng.range(28, 54);
-        env.obsLat = this.rng.pick([-0.55, 0, 0.55]);
-      }
-
-      const steerJerk = Math.abs(steer - env.prevSteer);
-      env.prevSteer = steer;
-      const speedNorm = env.v / 20;
-      const reward =
-        rewardsCfg.forwardPace * speedNorm * 1.15 -
-        rewardsCfg.smoothness * steerJerk * 0.5 -
-        rewardsCfg.laneCentering * Math.abs(env.lat) * 0.35 +
-        (cleared ? rewardsCfg.forwardPace * 0.8 : 0) -
-        (crashed ? rewardsCfg.crashPenalty : 0);
-
-      epReward += reward;
-      speedSum += env.v * 3.6;
-      const done = crashed || env.stepCount >= 64;
-      buf.push({ state, action, logProbOld: logProb, reward, value, done });
-
-      if (done) {
-        totalEpReward += epReward;
-        epCount += 1;
-        if (crashed) crashCount += 1;
-        epReward = 0;
-        env = resetMicroEnv(this.rng);
-      }
-    }
-
-    const lastVal = this.forwardCritic(obsFromMicroEnv(env)).value;
+  /** Shared multi-epoch clipped PPO parameter update over a collected rollout buffer. */
+  private applyPpoUpdate(
+    buf: PpoRolloutTransition[],
+    lastVal: number,
+    hp: PpoHyperparams
+  ): { policyLoss: number; valueLoss: number; entropy: number } {
     const { advantages, returns } = computeGae(
       buf.map((b) => b.reward),
       buf.map((b) => b.value),
@@ -433,31 +412,33 @@ export class PpoTrainer {
           const ret = returns[bi];
 
           const { mean, hidden: aHid } = this.forwardActor(tr.state);
-          const logProb = gaussianLogProb(tr.action, mean, this.logStd);
+          const logProb = squashedGaussianLogProb(tr.preTanhAction, mean, this.logStd);
           const ratio = Math.exp(clamp(logProb - tr.logProbOld, -6, 6));
           const { objective, clipped } = computeClippedSurrogate(ratio, adv, hp.clipEps);
           polLossSum += -objective;
 
-          // Entropy of diagonal Gaussian: sum(0.5 * (1 + ln(2*pi)) + logStd)
-          const ent = 0.5 * (1 + Math.log(2 * Math.PI)) * 2 + clamp(this.logStd[0], -2.2, 0.5) + clamp(this.logStd[1], -2.2, 0.5);
-          entSum += ent;
+          // Base diagonal Gaussian entropy bonus (always regularized even on clipped samples)
+          const ls0 = clamp(this.logStd[0], -2.2, 0.5);
+          const ls1 = clamp(this.logStd[1], -2.2, 0.5);
+          entSum += 0.5 * (1 + Math.log(2 * Math.PI)) * 2 + ls0 + ls1;
+          gaLS[0] -= hp.entropyCoef * invB;
+          gaLS[1] -= hp.entropyCoef * invB;
 
-          // Policy gradient only flows when not clipped in adverse direction
           const activeGrad = !clipped || (adv >= 0 && ratio < 1 + hp.clipEps) || (adv < 0 && ratio > 1 - hp.clipEps);
           if (activeGrad) {
             const dMean = [0, 0];
             for (let o = 0; o < 2; o++) {
               const ls = clamp(this.logStd[o], -2.2, 0.5);
               const invVar = Math.exp(-2 * ls);
-              const dLpDMean = (tr.action[o] - mean[o]) * invVar;
-              const dLpDLs = ((tr.action[o] - mean[o]) ** 2) * invVar - 1;
-              // Maximize clipped surrogate + entropy bonus => minimize negative
+              const diff = tr.preTanhAction[o] - mean[o];
+              const dLpDMean = diff * invVar;
+              const dLpDLs = diff * diff * invVar - 1;
               const dL = -ratio * adv * invB;
               const dZ = dL * dLpDMean * (1 - mean[o] * mean[o]);
               dMean[o] = dZ;
               gaB2[o] += dZ;
               for (let h = 0; h < this.hidN; h++) gaW2[o * this.hidN + h] += dZ * aHid[h];
-              gaLS[o] += dL * dLpDLs - hp.entropyCoef * invB;
+              gaLS[o] += dL * dLpDLs;
             }
             for (let h = 0; h < this.hidN; h++) {
               const back = dMean[0] * this.actorW2[h] + dMean[1] * this.actorW2[this.hidN + h];
@@ -496,9 +477,156 @@ export class PpoTrainer {
       }
     }
 
-    // Clamp learned logStd inside healthy exploration range
     this.logStd[0] = clamp(this.logStd[0], -2.2, 0.5);
     this.logStd[1] = clamp(this.logStd[1], -2.2, 0.5);
+
+    const denom = Math.max(1, updateCount);
+    return {
+      policyLoss: Number((polLossSum / denom).toFixed(4)),
+      valueLoss: Number((valLossSum / denom).toFixed(4)),
+      entropy: Number((entSum / denom).toFixed(3)),
+    };
+  }
+
+  /** Train one PPO iteration directly inside the REAL HighwaySimulation environment. */
+  trainFullSimIteration(
+    env: HighwayPpoEnv,
+    trainSeeds: readonly PpoScenarioSeed[] = PPO_TRAIN_SEEDS,
+    rewardsCfg: PpoRewardWeights = DEFAULT_PPO_REWARDS,
+    hp: PpoHyperparams = DEFAULT_PPO_HYPERPARAMS,
+    rolloutSteps = 96,
+    trainWithShield = false
+  ): PpoIterationMetrics {
+    const buf: PpoRolloutTransition[] = [];
+    let sc = trainSeeds[this.rng.int(0, trainSeeds.length - 1)];
+    let obs = env.reset(sc);
+
+    let epReward = 0;
+    let totalEpReward = 0;
+    let epCount = 0;
+    let crashCount = 0;
+    let speedSum = 0;
+    let shieldHits = 0;
+
+    for (let t = 0; t < rolloutSteps; t++) {
+      const { preTanhAction, action, logProb, value } = this.sampleAction(obs);
+      // Exact bounded action u = tanh(z) executed directly inside HighwaySimulation
+      const stepRes = env.step(action[0], action[1], rewardsCfg, trainWithShield);
+      if (stepRes.info.shieldOverrode) shieldHits += 1;
+
+      epReward += stepRes.reward;
+      speedSum += stepRes.info.speedKmh;
+      buf.push({
+        state: obs,
+        preTanhAction,
+        execAction: action,
+        logProbOld: logProb,
+        reward: stepRes.reward,
+        value,
+        done: stepRes.done,
+      });
+
+      if (stepRes.done) {
+        totalEpReward += epReward;
+        epCount += 1;
+        if (stepRes.info.crashed) crashCount += 1;
+        epReward = 0;
+        sc = trainSeeds[this.rng.int(0, trainSeeds.length - 1)];
+        obs = env.reset(sc);
+      } else {
+        obs = stepRes.obs;
+      }
+    }
+
+    const lastVal = this.forwardCritic(obs).value;
+    const losses = this.applyPpoUpdate(buf, lastVal, hp);
+
+    this.iterationsTrained += 1;
+    const avgReward = epCount > 0 ? totalEpReward / epCount : epReward;
+    const avgSpeedKmh = speedSum / Math.max(1, rolloutSteps);
+    const crashRatePct = epCount > 0 ? (crashCount / epCount) * 100 : 0;
+    const shieldOverridePct = (shieldHits / Math.max(1, rolloutSteps)) * 100;
+
+    this.lastAvgReward = Number(avgReward.toFixed(2));
+    this.lastAvgSpeedKmh = Number(avgSpeedKmh.toFixed(1));
+
+    return {
+      iteration: this.iterationsTrained,
+      trainingMode: 'full-sim',
+      avgReward: this.lastAvgReward,
+      avgSpeedKmh: this.lastAvgSpeedKmh,
+      crashRatePct: Number(crashRatePct.toFixed(1)),
+      policyLoss: losses.policyLoss,
+      valueLoss: losses.valueLoss,
+      entropy: losses.entropy,
+      shieldOverridePct: Number(shieldOverridePct.toFixed(1)),
+      timidParkerDetected: avgSpeedKmh < 12 && crashRatePct < 10,
+    };
+  }
+
+  /** Optional Quick Practice Track (simplified corridor) rollout + clipped PPO update. */
+  trainIteration(
+    rewardsCfg: PpoRewardWeights = DEFAULT_PPO_REWARDS,
+    hp: PpoHyperparams = DEFAULT_PPO_HYPERPARAMS,
+    rolloutSteps = 128
+  ): PpoIterationMetrics {
+    const buf: PpoRolloutTransition[] = [];
+    let env = resetMicroEnv(this.rng);
+    let epReward = 0;
+    let totalEpReward = 0;
+    let epCount = 0;
+    let crashCount = 0;
+    let speedSum = 0;
+    const dt = 0.12;
+
+    for (let t = 0; t < rolloutSteps; t++) {
+      const state = obsFromMicroEnv(env);
+      const { preTanhAction, action, logProb, value } = this.sampleAction(state);
+      const steer = action[0];
+      const thr = action[1];
+
+      const accel = thr * (thr < 0 ? 7.5 * env.mu : 4.2);
+      env.v = clamp(env.v + accel * dt, 0, 28);
+      env.heading = clamp(env.heading + steer * 0.35 * dt * Math.min(1, env.v / 5), -0.65, 0.65);
+      env.lat += Math.sin(env.heading) * env.v * dt * 0.16;
+      env.obsS -= env.v * dt;
+      env.stepCount += 1;
+
+      const hitWall = Math.abs(env.lat) > 0.96;
+      const hitObs = env.obsS <= 2.2 && env.obsS >= -1.8 && Math.abs(env.lat - env.obsLat) < env.obsW;
+      const crashed = hitWall || hitObs;
+      const cleared = env.obsS < -2.2;
+      if (cleared) {
+        env.obsS = this.rng.range(28, 54);
+        env.obsLat = this.rng.pick([-0.55, 0, 0.55]);
+      }
+
+      const steerJerk = Math.abs(steer - env.prevSteer);
+      env.prevSteer = steer;
+      const speedNorm = env.v / 20;
+      const reward =
+        rewardsCfg.forwardPace * speedNorm * 1.15 -
+        rewardsCfg.smoothness * steerJerk * 0.5 -
+        rewardsCfg.laneCentering * Math.abs(env.lat) * 0.35 +
+        (cleared ? rewardsCfg.forwardPace * 0.8 : 0) -
+        (crashed ? rewardsCfg.crashPenalty : 0);
+
+      epReward += reward;
+      speedSum += env.v * 3.6;
+      const done = crashed || env.stepCount >= 64;
+      buf.push({ state, preTanhAction, execAction: action, logProbOld: logProb, reward, value, done });
+
+      if (done) {
+        totalEpReward += epReward;
+        epCount += 1;
+        if (crashed) crashCount += 1;
+        epReward = 0;
+        env = resetMicroEnv(this.rng);
+      }
+    }
+
+    const lastVal = this.forwardCritic(obsFromMicroEnv(env)).value;
+    const losses = this.applyPpoUpdate(buf, lastVal, hp);
 
     this.iterationsTrained += 1;
     const avgReward = epCount > 0 ? totalEpReward / epCount : epReward;
@@ -510,19 +638,29 @@ export class PpoTrainer {
 
     return {
       iteration: this.iterationsTrained,
+      trainingMode: 'quick-practice',
       avgReward: this.lastAvgReward,
       avgSpeedKmh: this.lastAvgSpeedKmh,
       crashRatePct: Number(crashRatePct.toFixed(1)),
-      policyLoss: Number((polLossSum / Math.max(1, updateCount)).toFixed(4)),
-      valueLoss: Number((valLossSum / Math.max(1, updateCount)).toFixed(4)),
-      entropy: Number((entSum / Math.max(1, updateCount)).toFixed(3)),
+      policyLoss: losses.policyLoss,
+      valueLoss: losses.valueLoss,
+      entropy: losses.entropy,
+      shieldOverridePct: 0,
       timidParkerDetected: avgSpeedKmh < 8 && crashRatePct < 10,
     };
   }
 
-  serialize(rewardsUsed: PpoRewardWeights = DEFAULT_PPO_REWARDS): SerializedPpoCheckpoint {
+  serialize(
+    rewardsUsed: PpoRewardWeights = DEFAULT_PPO_REWARDS,
+    meta?: {
+      trainingMode?: PpoTrainingMode;
+      evalAvgReward?: number;
+      shieldOverridePct?: number;
+      lastEvalSummary?: PpoEvalSummary;
+    }
+  ): SerializedPpoCheckpoint {
     return {
-      schemaVersion: 1,
+      schemaVersion: 2,
       inN: this.inN,
       hidN: this.hidN,
       actorW1: Array.from(this.actorW1),
@@ -538,6 +676,10 @@ export class PpoTrainer {
       lastAvgReward: this.lastAvgReward,
       lastAvgSpeedKmh: this.lastAvgSpeedKmh,
       rewardsUsed: { ...rewardsUsed },
+      trainingMode: meta?.trainingMode ?? 'full-sim',
+      evalAvgReward: meta?.evalAvgReward,
+      shieldOverridePct: meta?.shieldOverridePct,
+      lastEvalSummary: meta?.lastEvalSummary,
     };
   }
 
@@ -561,26 +703,31 @@ export class PpoTrainer {
 
 /**
  * Wrap a trained PPO checkpoint into a HighwaySimulation PolicyDecisionFn.
- * If untrained (null), gently stops and explicitly reports "NOT TRAINED YET"
- * instead of silently pretending the Risk-Aware Heuristic is trained PPO!
+ * Supports toggling the safety shield separately so learners can compare raw
+ * Trained PPO vs. Trained PPO + Safety Shield honestly.
  */
-export function makeTrainedPpoPolicy(checkpoint: SerializedPpoCheckpoint | null): PolicyDecisionFn {
+export function makeTrainedPpoPolicy(
+  checkpoint: SerializedPpoCheckpoint | null,
+  options?: { applyShield?: boolean }
+): PolicyDecisionFn {
   if (!checkpoint) {
     return () => ({
       steer: 0,
       throttle: -0.6,
       stateLabel: 'PPO UNTRAINED',
-      counterfactual: 'Not Trained Yet — Train a real PPO checkpoint inside Evolution / RL Lab!',
+      counterfactual: 'Not Trained Yet — train a PPO model inside Evolution Lab first.',
     });
   }
   const trainer = PpoTrainer.deserialize(checkpoint);
+  const useShield = options?.applyShield ?? true;
+  const modeTag = checkpoint.trainingMode === 'quick-practice' ? 'Quick Practice' : 'Full Highway';
   return (ego, features) => {
     const { mean } = trainer.forwardActor(features);
     const steer = clamp(mean[0] * 0.44, -0.44, 0.44);
     let throttle = clamp(mean[1], -1, 1);
     let shieldActive = false;
     let stateLabel = 'TRAINED-PPO';
-    if (ego.frontTtc < 1.1) {
+    if (useShield && ego.frontTtc < 1.15) {
       throttle = -1;
       shieldActive = true;
       stateLabel = 'PPO-SHIELD';
@@ -596,8 +743,8 @@ export function makeTrainedPpoPolicy(checkpoint: SerializedPpoCheckpoint | null)
       shieldActive,
       saliency,
       counterfactual: shieldActive
-        ? `TTC shield protected Trained PPO (${ego.frontTtc.toFixed(2)} s).`
-        : `Real Browser PPO (${checkpoint.iterationsTrained} iters, avg ${checkpoint.lastAvgSpeedKmh.toFixed(0)} km/h).`,
+        ? `Safety shield stepped in over Trained PPO (${ego.frontTtc.toFixed(2)} s TTC).`
+        : `Trained PPO (${modeTag}, ${checkpoint.iterationsTrained} rounds, avg ${checkpoint.lastAvgSpeedKmh.toFixed(0)} km/h).`,
     };
   };
 }

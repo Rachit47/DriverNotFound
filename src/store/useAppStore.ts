@@ -8,10 +8,12 @@ import {
   MAX_CUSTOM_SCENARIOS,
   MAX_NOTEBOOK_ENTRIES,
   MAX_RECORDED_SESSIONS,
+  requestPersistentStorage,
   saveVault,
   type NotebookEntry,
   type RecordedDriveSession,
   type VaultProgress,
+  type VaultSaveStatus,
 } from '../storage/localVault.ts';
 import type { CustomScenario } from '../core/scenarioForge.ts';
 import type { LensMode } from '../core/types.ts';
@@ -40,6 +42,11 @@ interface AppState {
   muted: boolean;
   activeTermId: string | null;
   returnBreadcrumb: ReturnBreadcrumb | null;
+  saveStatus: 'idle' | 'saving' | VaultSaveStatus;
+  lastSavedAt: number | null;
+  saveError: string | null;
+  usedFallbackStorage: boolean;
+  storagePersisted: boolean | null;
 
   hydrate: () => Promise<void>;
   markUnitDone: (unitId: string) => void;
@@ -67,7 +74,8 @@ interface AppState {
   resetProgress: () => void;
 }
 
-function persist(s: AppState): void {
+function persist(s: AppState, setState: (partial: Partial<AppState>) => void): void {
+  setState({ saveStatus: 'saving', saveError: null });
   void saveVault({
     completedUnits: s.completedUnits,
     missionStars: s.missionStars,
@@ -83,6 +91,13 @@ function persist(s: AppState): void {
     lens: s.lens,
     muted: s.muted,
     updatedAt: new Date().toISOString(),
+  }).then((res) => {
+    setState({
+      saveStatus: res.status,
+      lastSavedAt: res.savedAt ?? null,
+      saveError: res.errorMessage ?? null,
+      usedFallbackStorage: Boolean(res.usedFallback),
+    });
   });
 }
 
@@ -105,9 +120,15 @@ export const useAppStore = create<AppState>((set, get) => ({
   muted: false,
   activeTermId: null,
   returnBreadcrumb: null,
+  saveStatus: 'idle',
+  lastSavedAt: null,
+  saveError: null,
+  usedFallbackStorage: false,
+  storagePersisted: null,
 
   hydrate: async () => {
     const v = await loadVault();
+    const persisted = await requestPersistentStorage();
     audioEngine.setMuted(v.muted);
     set({
       hydrated: true,
@@ -124,6 +145,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       dailyBestDate: v.dailyBestDate,
       lens: v.lens,
       muted: v.muted,
+      storagePersisted: persisted,
     });
   },
 
@@ -132,7 +154,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       if (s.completedUnits.includes(unitId)) return s;
       const next = { ...s, completedUnits: [...s.completedUnits, unitId] };
       audioEngine.playGoalChime();
-      persist(next);
+      persist(next, set);
       return { completedUnits: next.completedUnits };
     });
   },
@@ -142,7 +164,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       const prev = s.missionStars[missionId] ?? 0;
       const best = Math.max(prev, Math.min(3, Math.max(0, stars)));
       const next = { ...s, missionStars: { ...s.missionStars, [missionId]: best } };
-      persist(next);
+      persist(next, set);
       return { missionStars: next.missionStars };
     });
   },
@@ -151,7 +173,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     set((s) => {
       const clean = name.trim().slice(0, 40) || 'Cadet Unit-404';
       const next = { ...s, learnerName: clean };
-      persist(next);
+      persist(next, set);
       return { learnerName: clean };
     });
   },
@@ -159,7 +181,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   setCloneModel: (model) => {
     set((s) => {
       const next = { ...s, cloneModel: model };
-      persist(next);
+      persist(next, set);
       return { cloneModel: model };
     });
   },
@@ -167,7 +189,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   setNeatChampion: (genome) => {
     set((s) => {
       const next = { ...s, neatChampion: genome };
-      persist(next);
+      persist(next, set);
       return { neatChampion: genome };
     });
   },
@@ -175,7 +197,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   setPpoModel: (checkpoint) => {
     set((s) => {
       const next = { ...s, ppoModel: checkpoint };
-      persist(next);
+      persist(next, set);
       return { ppoModel: checkpoint };
     });
   },
@@ -184,7 +206,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     set((s) => {
       const nextSessions = [session, ...s.recordedSessions].slice(0, MAX_RECORDED_SESSIONS);
       const next = { ...s, recordedSessions: nextSessions };
-      persist(next);
+      persist(next, set);
       return { recordedSessions: nextSessions };
     });
   },
@@ -193,7 +215,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     set((s) => {
       const nextSessions = s.recordedSessions.filter((x) => x.id !== sessionId);
       const next = { ...s, recordedSessions: nextSessions };
-      persist(next);
+      persist(next, set);
       return { recordedSessions: nextSessions };
     });
   },
@@ -203,7 +225,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       const rest = s.customScenarios.filter((x) => x.id !== scenario.id);
       const nextList = [scenario, ...rest].slice(0, MAX_CUSTOM_SCENARIOS);
       const next = { ...s, customScenarios: nextList };
-      persist(next);
+      persist(next, set);
       return { customScenarios: nextList };
     });
   },
@@ -212,7 +234,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     set((s) => {
       const nextList = s.customScenarios.filter((x) => x.id !== scenarioId);
       const next = { ...s, customScenarios: nextList };
-      persist(next);
+      persist(next, set);
       return { customScenarios: nextList };
     });
   },
@@ -221,7 +243,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     set((s) => {
       const nextNotes = [entry, ...s.notebookEntries].slice(0, MAX_NOTEBOOK_ENTRIES);
       const next = { ...s, notebookEntries: nextNotes };
-      persist(next);
+      persist(next, set);
       return { notebookEntries: nextNotes };
     });
   },
@@ -230,7 +252,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     set((s) => {
       const nextNotes = s.notebookEntries.filter((x) => x.id !== entryId);
       const next = { ...s, notebookEntries: nextNotes };
-      persist(next);
+      persist(next, set);
       return { notebookEntries: nextNotes };
     });
   },
@@ -242,7 +264,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     set((s) => {
       const best = s.dailyBestDate === dateKey ? Math.max(s.dailyBestScore, score) : score;
       const next = { ...s, dailyBestDate: dateKey, dailyBestScore: best };
-      persist(next);
+      persist(next, set);
       return { dailyBestDate: dateKey, dailyBestScore: best };
     });
   },
@@ -253,7 +275,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     set((s) => {
       const lens: LensMode = s.lens === 'plain' ? 'engineer' : 'plain';
       const next = { ...s, lens };
-      persist(next);
+      persist(next, set);
       return { lens };
     });
   },
@@ -261,7 +283,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   setLens: (lens) => {
     set((s) => {
       const next = { ...s, lens };
-      persist(next);
+      persist(next, set);
       return { lens };
     });
   },
@@ -271,7 +293,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     const muted = audioEngine.toggleMute();
     set((s) => {
       const next = { ...s, muted };
-      persist(next);
+      persist(next, set);
       return { muted };
     });
   },
@@ -315,7 +337,7 @@ export const useAppStore = create<AppState>((set, get) => ({
           muted: partial.muted ?? s.muted,
         };
         audioEngine.setMuted(next.muted);
-        persist(next);
+        persist(next, set);
         return {
           learnerName: next.learnerName,
           completedUnits: next.completedUnits,
@@ -361,7 +383,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         dailyBestDate: partial.dailyBestDate || s.dailyBestDate,
         dailyBestScore: Math.max(s.dailyBestScore, partial.dailyBestScore ?? 0),
       };
-      persist(next);
+      persist(next, set);
       return {
         learnerName: next.learnerName,
         completedUnits: next.completedUnits,
@@ -393,7 +415,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       dailyBestDate: '',
     };
     set((s) => {
-      persist({ ...s, ...empty });
+      persist({ ...s, ...empty }, set);
       return empty;
     });
   },

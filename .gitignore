@@ -4,12 +4,3 @@ dist/
 .env.*
 *.log
 .DS_Store
-
-# Local reference prompts, guides, and UI spec prototypes (kept locally, excluded from git)
-DRIVERNOTFOUND-ANTIGRAVITY-MASTER-PROMPT.md
-*-MASTER-PROMPT.md
-*-PROMPT.md
-Driver Not Found Game Learning Modules Guide.pdf
-drivernotfound-ui-pack/
-docs/
-.vscode/

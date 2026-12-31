@@ -117,7 +117,7 @@ export function downloadLicencePng(params: {
   // Footer
   ctx.fillStyle = '#8e9cb2';
   ctx.font = '500 15px ui-monospace, monospace';
-  ctx.fillText('Signed: Professor Easimov  ·  100% Browser-Native Simulation  ·  Zero Backend', 88, 536);
+  ctx.fillText('Signed: Professor Easimov  ·  Runs Directly On Your Device  ·  No Account Needed', 88, 536);
 
   const link = document.createElement('a');
   link.download = `DriverNotFound-Licence-${(params.learnerName || 'Unit404').replace(/\s+/g, '-')}.png`;

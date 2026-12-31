@@ -125,9 +125,9 @@ export function renderModule3Bench(args: BenchFrameArgs): BenchTelemetry {
         ctx.stroke();
         ctx.setLineDash([]);
         ctx.fillStyle = allow ? '#34d399' : '#f43f5e';
-        ctx.font = '700 13px ui-monospace, monospace';
+        ctx.font = `700 ${Math.round(12 * layout.fontScale)}px ui-monospace, monospace`;
         ctx.textAlign = 'center';
-        ctx.fillText(allow ? 'MOBIL: CHANGE APPROVED' : 'MOBIL: HOLD LANE (COURTEOUS)', w * 0.5, h * 0.84);
+        drawClampedText(ctx, allow ? 'CHANGE APPROVED (SAFE)' : 'HOLD LANE (COURTEOUS)', w * 0.5, h * 0.84, w - layout.pad * 2);
         if (pol <= 0.05) goalsHit.push('selfish');
         if (pol >= 0.7) goalsHit.push('polite');
         items = [
@@ -151,9 +151,9 @@ export function renderModule3Bench(args: BenchFrameArgs): BenchTelemetry {
           ctx.fillRect(bx, h * 0.36, bw, 62);
           ctx.strokeRect(bx, h * 0.36, bw, 62);
           ctx.fillStyle = active ? '#eef3fa' : '#9fb0c7';
-          ctx.font = '700 9.5px ui-monospace, monospace';
+          ctx.font = `700 ${Math.round(9 * layout.fontScale)}px ui-monospace, monospace`;
           ctx.textAlign = 'center';
-          ctx.fillText(n, bx + bw / 2, h * 0.36 + 34);
+          drawClampedText(ctx, n, bx + bw / 2, h * 0.36 + 34, bw - 6);
         });
         if (gap >= 14 && slow >= 50) goalsHit.push('change');
         if (gap <= 5) goalsHit.push('abort');

@@ -35,8 +35,8 @@ export function renderModule1Bench(args: BenchFrameArgs): BenchTelemetry {
         ctx.fillStyle = '#38bdf8';
         ctx.font = `600 ${Math.round(10 * layout.fontScale)}px ui-monospace, monospace`;
         ctx.textAlign = 'left';
-        drawClampedText(ctx, stacked ? 'WORLD FRAME (DRONE)' : 'WORLD MAP FRAME (DRONE)', layout.pad, 20, halfW - layout.pad * 2);
-        const laneY = halfH * 0.54;
+        drawClampedText(ctx, stacked ? 'WORLD MAP VIEW (DRONE)' : 'WORLD MAP FRAME (DRONE)', layout.pad, 20, halfW - layout.pad * 2);
+        const laneY = halfH * 0.56;
         ctx.strokeStyle = 'rgba(148,163,184,0.18)';
         ctx.setLineDash([8, 8]);
         ctx.beginPath();
@@ -44,23 +44,23 @@ export function renderModule1Bench(args: BenchFrameArgs): BenchTelemetry {
         ctx.lineTo(halfW - layout.pad, laneY);
         ctx.stroke();
         ctx.setLineDash([]);
-        const spanW = Math.max(80, halfW - 72);
-        const egoX = 36 + ((t * egoV * 0.9) % spanW);
-        const tgtX = 36 + (((t * Math.abs(tgtV) * 0.9) * (tgtV >= 0 ? 1 : -1) + 9000) % spanW);
-        drawCarTop(egoX, laneY + 22, 0, 36, 17, '#38bdf8', '404');
-        drawCarTop(tgtX, laneY - 22, tgtV >= 0 ? ang : Math.PI + ang, 36, 17, tgtV < 0 ? '#f43f5e' : '#f59e0b', 'TGT');
+        const spanW = Math.max(80, halfW - 96);
+        const egoX = 48 + ((t * egoV * 0.9) % spanW);
+        const tgtX = 48 + (((t * Math.abs(tgtV) * 0.9) * (tgtV >= 0 ? 1 : -1) + 9000) % spanW);
+        drawCarTop(egoX, laneY + 28, 0, 36, 17, '#38bdf8', 'UNIT 404 (YOU)');
+        drawCarTop(tgtX, laneY - 26, tgtV >= 0 ? ang : Math.PI + ang, 36, 17, tgtV < 0 ? '#f43f5e' : '#f59e0b', 'FRONT CAR');
 
         // Panel B: Ego Frame
         const ox = stacked ? 0 : halfW;
         const oy = stacked ? halfH : 0;
         ctx.fillStyle = '#34d399';
-        drawClampedText(ctx, stacked ? 'EGO BUMPER (LOCKED)' : 'EGO BUMPER FRAME (LOCKED)', ox + layout.pad, oy + 20, halfW - layout.pad * 2);
-        const cx = ox + halfW * 0.30;
-        const cy = oy + halfH * 0.56;
-        drawCarTop(cx, cy, 0, 40, 19, '#38bdf8', 'UNIT 404');
+        drawClampedText(ctx, stacked ? 'YOUR CAR VIEW (LOCKED)' : 'YOUR BUMPER VIEW (LOCKED)', ox + layout.pad, oy + 20, halfW - layout.pad * 2);
+        const cx = ox + halfW * 0.28;
+        const cy = oy + halfH * 0.62;
+        drawCarTop(cx, cy, 0, 40, 19, '#38bdf8', 'UNIT 404 (YOU)');
         const tx = ox + halfW * 0.72;
-        const ty = cy - (stacked ? 24 : 34);
-        drawCarTop(tx, ty, tgtV >= 0 ? ang : Math.PI + ang, 36, 18, rel > 40 ? '#f43f5e' : '#f59e0b', 'TARGET');
+        const ty = cy - (stacked ? 30 : 38);
+        drawCarTop(tx, ty, tgtV >= 0 ? ang : Math.PI + ang, 36, 18, rel > 40 ? '#f43f5e' : '#f59e0b', 'FRONT CAR');
         const arrowLen = Math.max(-68, Math.min(68, -rel * 0.5));
         ctx.strokeStyle = Math.abs(rel) < 5 ? '#34d399' : rel > 45 ? '#f43f5e' : '#38bdf8';
         ctx.lineWidth = 3;
@@ -72,10 +72,10 @@ export function renderModule1Bench(args: BenchFrameArgs): BenchTelemetry {
         if (Math.abs(rel) <= 5) goalsHit.push('match');
         if (tgtV < 0) goalsHit.push('wrongway');
         items = [
-          { k: 'Ego Speed', v: `${egoV} km/h`, c: '#38bdf8' },
-          { k: 'Target Speed', v: `${tgtV} km/h`, c: tgtV < 0 ? '#f43f5e' : '#f59e0b' },
-          { k: 'Closing v_rel', v: `${rel.toFixed(1)} km/h`, c: Math.abs(rel) < 5 ? '#34d399' : rel > 45 ? '#f43f5e' : '#eef3fa' },
-          { k: 'Frame Mode', v: 'World ↔ Ego' },
+          { k: 'Your Speed', v: `${egoV} km/h`, c: '#38bdf8' },
+          { k: 'Front Car', v: `${tgtV} km/h`, c: tgtV < 0 ? '#f43f5e' : '#f59e0b' },
+          { k: 'Closing Speed', v: `${rel.toFixed(1)} km/h`, c: Math.abs(rel) < 5 ? '#34d399' : rel > 45 ? '#f43f5e' : '#eef3fa' },
+          { k: 'Camera View', v: 'Map ↔ Car' },
         ];
       } else if (unitId === '1.2') {
         const smooth = p.pedalRamp ?? 2;
@@ -138,7 +138,8 @@ export function renderModule1Bench(args: BenchFrameArgs): BenchTelemetry {
         ctx.stroke();
         ctx.fillStyle = '#9fb0c7';
         ctx.textAlign = 'left';
-        ctx.fillText('JERK SPIKE da/dt (dashed comfort cap = 3.5 m/s³)', 42, gy + 24);
+        ctx.font = `600 ${Math.round(10 * layout.fontScale)}px ui-monospace, monospace`;
+        drawClampedText(ctx, 'JERK SPIKE da/dt (comfort cap = 3.5 m/s³)', 42, gy + 24, w - 58);
 
         if (smooth <= 2) goalsHit.push('spill');
         if (smooth >= 7 && peakJerk <= 3.5) goalsHit.push('smooth');
@@ -168,9 +169,9 @@ export function renderModule1Bench(args: BenchFrameArgs): BenchTelemetry {
         ctx.fillStyle = 'rgba(56,189,248,0.28)';
         ctx.fillRect(x0 + 22 + sd.reaction * pxPerM, baseLine - 18, sd.braking * pxPerM, 36);
 
-        drawCarTop(x0, baseLine, 0, 44, 21, '#38bdf8', '404');
+        drawCarTop(x0, baseLine, 0, 44, 21, '#38bdf8', 'YOU');
         const truckX = Math.min(w - 46, x0 + 22 + gapM * pxPerM);
-        drawCarTop(truckX, baseLine, 0, 58, 25, '#f43f5e', 'STALLED');
+        drawCarTop(truckX, baseLine, 0, 58, 25, '#f43f5e', 'FRONT CAR');
 
         // Laser TTC beam
         ctx.strokeStyle = col;

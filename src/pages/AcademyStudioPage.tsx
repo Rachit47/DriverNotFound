@@ -14,16 +14,22 @@ import {
   RotateCcw,
   Maximize2,
   Minimize2,
+  HelpCircle,
+  X,
 } from 'lucide-react';
 import { ALL_MODULES, getModuleBySlug } from '../academy/curriculum.ts';
+import { getBenchLegend } from '../academy/benchLegends.ts';
 import { BenchCanvas, type BenchTelemetry } from '../academy/BenchCanvas.tsx';
 import { ConceptDiagram } from '../academy/ConceptDiagrams.tsx';
 import type { BenchFidelity } from '../academy/types.ts';
 import { AppErrorBoundary } from '../components/AppErrorBoundary.tsx';
 import { FormulaBreakdown } from '../components/FormulaBreakdown.tsx';
+import { InteractiveTerm } from '../components/InteractiveTerm.tsx';
 import { MathTex } from '../components/MathTex.tsx';
+import { ProfessorDirectorBar } from '../components/ProfessorDirectorBar.tsx';
 import { TopBar } from '../components/TopBar.tsx';
-import { TermBadge } from '../components/TermRefresherModal.tsx';
+import { getDirectorMessage } from '../core/directorRules.ts';
+import { getCurrentJourneyStep } from '../core/journeySpine.ts';
 import { useDocumentTitle } from '../hooks/useDocumentTitle.ts';
 import { audioEngine } from '../audio/audioEngine.ts';
 import { useAppStore } from '../store/useAppStore.ts';
@@ -32,7 +38,13 @@ import { buildContextualCoachTip, buildRevisionQueue, computeSkillMastery } from
 import { downloadLicencePng } from '../utils/licenceCard.ts';
 import { downloadSafetyCaseReport } from '../utils/safetyCaseReport.ts';
 
-const BEATS = ['1. Story', '2. Examples', '3. Bench', '4. Formula', '5. Check'];
+const BEATS = [
+  { full: '1. Story', short: 'Story' },
+  { full: '2. Examples', short: 'Ex.' },
+  { full: '3. Bench', short: 'Bench' },
+  { full: '4. Formula', short: 'Math' },
+  { full: '5. Check', short: 'Check' },
+];
 
 const BENCH_FIDELITY_BADGE: Record<BenchFidelity, { label: string; color: string; tip: string }> = {
   'real-algorithm': { label: 'Real Algorithm', color: '#34d399', tip: 'Runs the real physics or graph/filter math live every frame.' },
@@ -154,6 +166,7 @@ export function AcademyStudioPage() {
   const [passportInput, setPassportInput] = useState('');
   const [showPassport, setShowPassport] = useState(searchParams.get('tab') === 'passport');
   const [benchExpanded, setBenchExpanded] = useState(false);
+  const [benchLegendOpen, setBenchLegendOpen] = useState(false);
   const [predictionPin, setPredictionPin] = useState<string | null>(null);
   const unitTabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
@@ -303,7 +316,7 @@ export function AcademyStudioPage() {
       <TopBar subtitle={`Module ${mod.num} · ${mod.title}`} />
 
       {/* 7-Unit Strip with gradient edge scroll affordance */}
-      <div className="relative bg-[#0c1017] border-b border-[rgba(180,194,214,0.14)]">
+      <div className="relative w-full min-w-0 max-w-full bg-[#0c1017] border-b border-[rgba(180,194,214,0.14)]">
       <div className="pointer-events-none absolute inset-y-0 left-0 w-5 bg-gradient-to-r from-[#0c1017] to-transparent z-10 sm:hidden" aria-hidden="true" />
       <div className="pointer-events-none absolute inset-y-0 right-0 w-5 bg-gradient-to-l from-[#0c1017] to-transparent z-10 sm:hidden" aria-hidden="true" />
       <div className="flex items-center justify-between gap-2 px-3 py-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
@@ -363,7 +376,7 @@ export function AcademyStudioPage() {
       {/* Main Split Workspace */}
       <div className="dnf-studio-workspace">
         {/* Left Live Interactive Bench */}
-        <section className="flex flex-col min-h-0 bg-[#090d13] border-r border-[rgba(180,194,214,0.12)] p-3 sm:p-4 gap-3 overflow-y-auto">
+        <section className="flex flex-col min-h-0 min-w-0 max-w-full bg-[#090d13] border-b lg:border-b-0 lg:border-r border-[rgba(180,194,214,0.12)] p-3 sm:p-4 gap-3 overflow-visible lg:overflow-y-auto">
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <div className="flex items-center gap-2 min-w-0">
               <span
@@ -372,10 +385,24 @@ export function AcademyStudioPage() {
               >
                 UNIT {unit.id}
               </span>
-              <span className="font-display font-semibold text-[16px] truncate">{unit.title}</span>
+              <span className="font-display font-semibold text-[15px] sm:text-[16px] leading-snug break-words">{unit.title}</span>
             </div>
 
             <div className="flex items-center gap-1.5 flex-wrap">
+              <button
+                type="button"
+                onClick={() => setBenchLegendOpen((v) => !v)}
+                className={`inline-flex items-center gap-1 px-2 py-1 min-h-[34px] rounded-[4px] border font-mono-tab text-[10.5px] cursor-pointer ${
+                  benchLegendOpen
+                    ? 'bg-[#d98a4a]/18 border-[#d98a4a]/55 text-[#f5b982]'
+                    : 'bg-[#121822] border-[rgba(180,194,214,0.24)] text-[#dbe6f5]'
+                }`}
+                aria-expanded={benchLegendOpen}
+                aria-label="Symbols map key"
+              >
+                <HelpCircle className="w-3.5 h-3.5" />
+                <span>Symbols</span>
+              </button>
               <span
                 className="font-mono-tab text-[10px] font-semibold px-2 py-0.5 rounded-[4px] border"
                 style={{
@@ -393,11 +420,67 @@ export function AcademyStudioPage() {
             </div>
           </div>
 
+          {/* 1-Line Instant Goal Prompt (highlights green the instant the learner hits it) */}
+          {unit.goals[0] && (() => {
+            const firstGoal = unit.goals[0];
+            const firstHit = discoveredIds.has(firstGoal.id);
+            return (
+              <div
+                className={`px-3 py-2 rounded-[6px] border text-[12px] sm:text-[12.5px] flex items-start sm:items-center gap-2 transition-colors ${
+                  firstHit
+                    ? 'bg-[#34d399]/14 border-[#34d399]/55 text-[#a7f3d0] anim-goal-hit'
+                    : 'bg-[#121822] border-[#d98a4a]/35 text-[#e6edf7]'
+                }`}
+              >
+                <span
+                  className={`font-mono-tab text-[10px] font-bold uppercase px-1.5 py-0.5 rounded-[3px] shrink-0 ${
+                    firstHit ? 'bg-[#34d399] text-[#07090d]' : 'bg-[#d98a4a]/20 text-[#f5b982]'
+                  }`}
+                >
+                  {firstHit ? '✓ Done!' : 'Goal'}
+                </span>
+                <span className="leading-snug">{firstGoal.text}</span>
+              </div>
+            );
+          })()}
+
+          {/* Unit-Specific Bench Symbol Key (real elements drawn on this exact bench) */}
+          {benchLegendOpen && (
+            <div className="anim-modal bg-[#121822] border border-[#38bdf8]/40 rounded-[7px] p-3 flex flex-col gap-2 text-[11.5px] text-[#dbe6f5]">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-mono-tab text-[10px] font-bold uppercase text-[#7dd3fc]">
+                  What&apos;s On Bench {unit.id}?
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setBenchLegendOpen(false)}
+                  className="bg-transparent border-0 text-[#8e9cb2] hover:text-[#f2f4f8] cursor-pointer p-1"
+                  aria-label="Close bench symbols"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+              <div className="grid sm:grid-cols-2 gap-1.5 leading-snug">
+                {getBenchLegend(unit.id).map((item) => (
+                  <div key={item.label} className="flex items-start gap-2">
+                    <span
+                      className="w-2.5 h-2.5 rounded-[2px] shrink-0 mt-1"
+                      style={{ background: item.color }}
+                    />
+                    <span>
+                      <strong className="text-[#f2f4f8]">{item.label}:</strong> {item.meaning}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           <div
             className={
               benchExpanded
                 ? 'fixed inset-0 z-[120] bg-[#07090d] p-3 pt-safe pb-safe flex flex-col gap-2'
-                : `relative ${DUAL_PANEL_UNITS.has(unit.id) ? 'h-[350px] sm:h-[340px]' : 'h-[280px] sm:h-[330px]'} lg:flex-1 lg:min-h-[290px] bg-[#07090d] border border-[rgba(180,194,214,0.22)] rounded-[8px] overflow-hidden`
+                : `relative ${DUAL_PANEL_UNITS.has(unit.id) ? 'h-[400px] sm:h-[360px]' : 'h-[290px] sm:h-[330px]'} lg:flex-1 lg:min-h-[300px] bg-[#07090d] border border-[rgba(180,194,214,0.22)] rounded-[8px] overflow-hidden`
             }
           >
             <button
@@ -489,7 +572,7 @@ export function AcademyStudioPage() {
               <div className="min-w-[200px] flex-1">
                 <div className="font-mono-tab text-[10.5px] text-[#34d399] uppercase flex items-center gap-1.5">
                   <ShieldCheck className="w-3.5 h-3.5" />
-                  Client-Side Licence Certificate
+                  On-Device Licence Certificate
                 </div>
                 <input
                   type="text"
@@ -557,16 +640,17 @@ export function AcademyStudioPage() {
         </section>
 
         {/* Right Progressive Disclosure Studio */}
-        <aside className="flex flex-col min-h-0 bg-[#0c1017] pb-20 lg:pb-0">
+        <aside className="flex flex-col min-h-0 min-w-0 max-w-full bg-[#0c1017] pb-20 lg:pb-0">
           {/* Animated Beat Navigation Bar */}
           <div className="p-2 bg-[#090d13] border-b border-[rgba(180,194,214,0.14)]">
             <div className="relative grid grid-cols-5 gap-1">
-              {BEATS.map((lbl, idx) => (
+              {BEATS.map((b, idx) => (
                 <button
-                  key={lbl}
+                  key={b.full}
                   type="button"
                   onClick={() => setBeat(idx)}
-                  className={`py-2 px-1 rounded-[5px] border font-ui text-[11.5px] cursor-pointer text-center truncate transition-all ${
+                  aria-label={b.full}
+                  className={`py-2 px-1 min-h-[40px] sm:min-h-[36px] rounded-[5px] border font-ui text-[11px] sm:text-[11.5px] cursor-pointer text-center truncate transition-all ${
                     beat === idx
                       ? 'font-semibold text-[#f2f4f8]'
                       : 'text-[#8e9cb2] border-transparent hover:text-[#f2f4f8] hover:bg-white/[0.03]'
@@ -577,7 +661,8 @@ export function AcademyStudioPage() {
                       : undefined
                   }
                 >
-                  {lbl}
+                  <span className="hidden sm:inline">{b.full}</span>
+                  <span className="sm:hidden">{idx + 1}. {b.short}</span>
                 </button>
               ))}
             </div>
@@ -591,6 +676,24 @@ export function AcademyStudioPage() {
           </div>
 
           <div className="flex-1 overflow-y-auto p-4 sm:p-5 flex flex-col gap-4">
+            {/* State-Aware Professor Easimov Director upon completing the current unit */}
+            {completedUnits.includes(unit.id) && (
+              <ProfessorDirectorBar
+                compact
+                message={getDirectorMessage({
+                  route: `/academy/${mod.slug}?unit=${unit.id}`,
+                  currentStep: getCurrentJourneyStep({
+                    completedUnits,
+                    missionStars,
+                    hasCloneModel: Boolean(storeState.cloneModel),
+                    hasNeatChampion: Boolean(storeState.neatChampion),
+                    hasPpoModel: Boolean(storeState.ppoModel),
+                  }),
+                  justCompletedUnitName: `Unit ${unit.id}: ${unit.shortTitle}`,
+                })}
+              />
+            )}
+
             {/* Header */}
             <div>
               <h2 className="font-display text-[22px] font-bold leading-tight tracking-[-0.02em]">
@@ -600,8 +703,8 @@ export function AcademyStudioPage() {
                 <span>
                   Module {mod.num} · ~{unit.durationMin} min · {unit.city}
                 </span>
-                {unit.linkedTerms.map((tid) => (
-                  <TermBadge key={tid} termId={tid} />
+                {unit.linkedTerms.map((tid, tidIdx) => (
+                  <InteractiveTerm key={tid} termId={tid} spotlight={tidIdx === 0 && !completedUnits.includes(unit.id)} />
                 ))}
               </div>
             </div>

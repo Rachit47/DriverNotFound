@@ -1,13 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Volume2, VolumeX, Compass, ArrowLeft, ChevronDown, Menu, X, NotebookPen } from 'lucide-react';
+import { Volume2, VolumeX, Compass, ArrowLeft, ChevronDown, Menu, X, NotebookPen, BookOpen, Settings } from 'lucide-react';
 import { ALL_MODULES } from '../academy/curriculum.ts';
+import { hasSeenTermCue, markTermCueSeen } from './InteractiveTerm.tsx';
+import { getCurrentJourneyStep } from '../core/journeySpine.ts';
 import { EngineeringNotebookDrawer } from './EngineeringNotebookDrawer.tsx';
 import { GlossaryPassportDrawer } from './GlossaryPassportDrawer.tsx';
 import { useAppStore } from '../store/useAppStore.ts';
 
 const PRIMARY_LINKS = [
   { to: '/play', label: 'Proving Ground', short: 'Play' },
+  { to: '/stack', label: 'Car Brain Builder', short: 'Brain' },
   { to: '/clone', label: 'Clone Lab', short: 'Clone' },
   { to: '/evolve', label: 'Evolution Lab', short: 'Evolve' },
   { to: '/exam', label: '100-Road Exam', short: 'Exam' },
@@ -21,15 +24,36 @@ export function TopBar({ subtitle }: { subtitle?: string }) {
   const toggleMute = useAppStore((s) => s.toggleMute);
   const completedUnits = useAppStore((s) => s.completedUnits);
   const completedCount = completedUnits.length;
+  const missionStars = useAppStore((s) => s.missionStars);
+  const cloneModel = useAppStore((s) => s.cloneModel);
+  const neatChampion = useAppStore((s) => s.neatChampion);
+  const ppoModel = useAppStore((s) => s.ppoModel);
   const openNotebook = useAppStore((s) => s.openNotebook);
   const notebookCount = useAppStore((s) => s.notebookEntries.length);
   const breadcrumb = useAppStore((s) => s.returnBreadcrumb);
   const setReturnBreadcrumb = useAppStore((s) => s.setReturnBreadcrumb);
 
+  const currentStep = getCurrentJourneyStep({
+    completedUnits,
+    missionStars,
+    hasCloneModel: Boolean(cloneModel),
+    hasNeatChampion: Boolean(neatChampion),
+    hasPpoModel: Boolean(ppoModel),
+  });
+  const curFull = location.pathname + location.search;
+  const isOnSpine = curFull === currentStep.route || location.pathname === '/home' || location.pathname === '/';
+
   const [acadOpen, setAcadOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [glossaryOpen, setGlossaryOpen] = useState(false);
+  const [glossarySpotlight, setGlossarySpotlight] = useState(() => !hasSeenTermCue());
   const popRef = useRef<HTMLDivElement | null>(null);
+
+  const openGlossary = () => {
+    markTermCueSeen();
+    setGlossarySpotlight(false);
+    setGlossaryOpen(true);
+  };
 
   const onAcademy = location.pathname.startsWith('/academy');
 
@@ -60,7 +84,7 @@ export function TopBar({ subtitle }: { subtitle?: string }) {
 
   return (
     <>
-    <header className="sticky top-0 z-[90] h-[54px] bg-[#07090d]/92 border-b border-[rgba(180,194,214,0.14)] backdrop-blur-md flex items-center justify-between gap-2 px-3 sm:px-5 pt-safe">
+    <header className="sticky top-0 z-[90] h-[54px] w-full max-w-full min-w-0 bg-[#07090d]/92 border-b border-[rgba(180,194,214,0.14)] backdrop-blur-md flex items-center justify-between gap-2 px-3 sm:px-5 pt-safe">
       <div className="flex items-center gap-2.5 min-w-0">
         <Link
           to="/"
@@ -94,8 +118,8 @@ export function TopBar({ subtitle }: { subtitle?: string }) {
         )}
       </div>
 
-      {/* Desktop: 5 clean destinations */}
-      <nav className="hidden md:flex items-center gap-1" aria-label="Primary navigation">
+      {/* Desktop (>= 1024px): clean navigation aligned with tablet breakpoint */}
+      <nav className="hidden lg:flex items-center gap-1" aria-label="Primary navigation">
         <div className="relative" ref={popRef}>
           <button
             type="button"
@@ -167,10 +191,26 @@ export function TopBar({ subtitle }: { subtitle?: string }) {
 
       {/* Right utility strip */}
       <div className="flex items-center gap-1.5 shrink-0">
+        {!isOnSpine && (
+          <Link
+            to={currentStep.route}
+            className="hidden lg:inline-flex items-center gap-1 px-2.5 py-1 min-h-[34px] rounded-[5px] bg-[#d98a4a]/14 border border-[#d98a4a]/45 text-[#f5b982] font-mono-tab text-[10.5px] no-underline whitespace-nowrap hover:bg-[#d98a4a]/22 transition-colors"
+            title={`Continue: ${currentStep.stepTitle}`}
+          >
+            Continue →
+          </Link>
+        )}
+        <Link
+          to="/home"
+          className="lg:hidden inline-flex items-center justify-center px-2.5 min-h-[44px] rounded-[4px] bg-[#121822] border border-[#d98a4a]/40 font-mono-tab text-[10.5px] text-[#f5b982] no-underline whitespace-nowrap"
+          aria-label="Go to Your Journey Home"
+        >
+          Journey
+        </Link>
         <button
           type="button"
           onClick={() => openNotebook(null)}
-          className="hidden sm:inline-flex items-center gap-1 px-2 py-1 min-h-[34px] rounded-[4px] bg-[#121822] border border-[rgba(180,194,214,0.22)] font-mono-tab text-[10.5px] text-[#f5b982] cursor-pointer hover:border-[#d98a4a]/60 transition-colors"
+          className="hidden lg:inline-flex items-center gap-1 px-2 py-1 min-h-[34px] rounded-[4px] bg-[#121822] border border-[rgba(180,194,214,0.22)] font-mono-tab text-[10.5px] text-[#f5b982] cursor-pointer hover:border-[#d98a4a]/60 transition-colors"
           title="Open Engineering Notebook"
           aria-label="Open Engineering Notebook"
         >
@@ -179,51 +219,82 @@ export function TopBar({ subtitle }: { subtitle?: string }) {
         </button>
         <button
           type="button"
-          onClick={() => setGlossaryOpen(true)}
-          className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 min-h-[34px] rounded-[4px] bg-[#090d13] border border-[rgba(180,194,214,0.16)] font-mono-tab text-[10.5px] text-[#4ade80] cursor-pointer hover:border-[#d98a4a]/60 transition-colors"
+          onClick={openGlossary}
+          className={`inline-flex items-center justify-center gap-1.5 px-2.5 py-1 min-h-[44px] lg:min-h-[34px] rounded-[4px] bg-[#090d13] border font-mono-tab text-[10.5px] text-[#f5b982] cursor-pointer hover:border-[#d98a4a]/60 transition-colors ${
+            glossarySpotlight
+              ? 'border-[#d98a4a] ring-2 ring-[#d98a4a]/45 motion-safe:animate-pulse'
+              : 'border-[rgba(180,194,214,0.2)]'
+          }`}
           title="Open Searchable Glossary, Acronyms & Backup"
+          aria-label="Open Glossary"
         >
-          <Compass className="w-3 h-3" />
-          {completedCount}/35
+          <BookOpen className="w-4 h-4 lg:w-3.5 lg:h-3.5" />
+          <span className="hidden lg:inline">Glossary</span>
         </button>
         <button
           type="button"
           onClick={toggleLens}
-          className="px-2.5 py-1 min-h-[40px] md:min-h-[32px] rounded-[4px] bg-[#121822] border border-[rgba(180,194,214,0.24)] font-mono-tab text-[10.5px] text-[#f2f4f8] cursor-pointer whitespace-nowrap hover:border-[#d98a4a]/60 transition-colors"
-          title="Toggle Plain English / Engineer Lens (Hotkey E)"
+          className="hidden sm:inline-flex items-center justify-center px-2.5 py-1 min-h-[44px] lg:min-h-[32px] rounded-[4px] bg-[#121822] border border-[rgba(180,194,214,0.24)] font-mono-tab text-[10.5px] text-[#f2f4f8] cursor-pointer whitespace-nowrap hover:border-[#d98a4a]/60 transition-colors"
+          title={lens === 'plain' ? 'Simple Mode — tap for Expert engineering details (Key E)' : 'Expert Mode — tap for Simple everyday English (Key E)'}
+          aria-label={lens === 'plain' ? 'Switch to Expert mode' : 'Switch to Simple mode'}
         >
-          {lens === 'plain' ? 'PLAIN' : 'ENG'}
+          {lens === 'plain' ? 'Simple' : 'Expert'}
         </button>
         <button
           type="button"
           onClick={toggleMute}
-          className="w-[40px] h-[40px] md:w-[32px] md:h-[32px] rounded-[4px] bg-[#121822] border border-[rgba(180,194,214,0.24)] flex items-center justify-center text-[#b6c2d4] hover:text-[#f2f4f8] cursor-pointer transition-colors"
+          className="hidden sm:flex w-[44px] h-[44px] lg:w-[32px] lg:h-[32px] rounded-[4px] bg-[#121822] border border-[rgba(180,194,214,0.24)] items-center justify-center text-[#b6c2d4] hover:text-[#f2f4f8] cursor-pointer transition-colors"
           aria-label={muted ? 'Unmute audio' : 'Mute audio'}
           title={muted ? 'Unmute audio cues' : 'Mute audio cues'}
         >
-          {muted ? <VolumeX className="w-4 h-4 md:w-3.5 md:h-3.5" /> : <Volume2 className="w-4 h-4 md:w-3.5 md:h-3.5" />}
+          {muted ? <VolumeX className="w-4 h-4 lg:w-3.5 lg:h-3.5" /> : <Volume2 className="w-4 h-4 lg:w-3.5 lg:h-3.5" />}
         </button>
+        <Link
+          to="/settings"
+          className="hidden sm:flex w-[44px] h-[44px] lg:w-[32px] lg:h-[32px] rounded-[4px] bg-[#121822] border border-[rgba(180,194,214,0.24)] items-center justify-center text-[#b6c2d4] hover:text-[#f2f4f8] no-underline transition-colors"
+          aria-label="Settings and Privacy"
+          title="Settings & Privacy"
+        >
+          <Settings className="w-4 h-4 lg:w-3.5 lg:h-3.5" />
+        </Link>
         <button
           type="button"
           onClick={() => setMobileOpen((v) => !v)}
-          className="md:hidden w-[42px] h-[42px] rounded-[4px] bg-[#121822] border border-[rgba(180,194,214,0.24)] flex items-center justify-center text-[#f2f4f8] cursor-pointer"
+          className="lg:hidden w-[44px] h-[44px] rounded-[4px] bg-[#121822] border border-[rgba(180,194,214,0.24)] flex items-center justify-center text-[#f2f4f8] cursor-pointer"
           aria-label={mobileOpen ? 'Close menu' : 'Open menu'}
         >
-          {mobileOpen ? <X className="w-4.5 h-4.5" /> : <Menu className="w-4.5 h-4.5" />}
+          {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
         </button>
       </div>
     </header>
 
-      {/* Mobile Navigation Drawer (rendered outside <header> so backdrop-blur never clips position:fixed) */}
+      {/* Mobile & Tablet Navigation Drawer (< 1024px) */}
       {mobileOpen && (
         <div
-          className="md:hidden fixed inset-x-0 top-[54px] bottom-0 z-[105] bg-black/70 backdrop-blur-[2px]"
+          className="lg:hidden fixed inset-x-0 top-[54px] bottom-0 z-[105] bg-black/70 backdrop-blur-[2px]"
           onClick={() => setMobileOpen(false)}
         >
           <div
-            className="bg-[#0c1017] border-b border-[rgba(180,194,214,0.2)] p-4 flex flex-col gap-3 max-h-[85dvh] overflow-y-auto"
+            className="bg-[#0c1017] border-b border-[rgba(180,194,214,0.2)] p-4 pb-safe flex flex-col gap-3 max-h-[85dvh] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
+            <div className="flex items-center justify-between gap-2 pb-2 border-b border-[rgba(180,194,214,0.12)] sm:hidden">
+              <button
+                type="button"
+                onClick={toggleLens}
+                className="dnf-btn flex-1 !min-h-[44px]"
+              >
+                Reading Mode: {lens === 'plain' ? 'Simple' : 'Expert'}
+              </button>
+              <button
+                type="button"
+                onClick={toggleMute}
+                className="dnf-btn !min-h-[44px] !min-w-[44px]"
+                aria-label={muted ? 'Unmute audio' : 'Mute audio'}
+              >
+                {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+              </button>
+            </div>
             <div className="font-mono-tab text-[10px] uppercase tracking-[0.08em] text-[#d98a4a]">
               Academy Modules ({completedCount}/35)
             </div>
@@ -282,6 +353,9 @@ export function TopBar({ subtitle }: { subtitle?: string }) {
             >
               <Compass className="w-4 h-4" /> Glossary &amp; Passport ({completedCount}/35)
             </button>
+            <Link to="/settings" className="dnf-btn w-full">
+              <Settings className="w-4 h-4" /> Settings &amp; Privacy
+            </Link>
           </div>
         </div>
       )}

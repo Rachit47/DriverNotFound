@@ -128,21 +128,21 @@ body,
   background-size: auto, auto, 40px 40px, 40px 40px;
 }
 
-/* Tactile Workshop Surface Card */
+/* Tactile Workshop Surface Card — calm hairline anti-clutter framing */
 .workshop-card {
   background: var(--bg-surface);
-  border: 1px solid var(--hair);
+  border: 1px solid rgba(180, 194, 214, 0.11);
   border-radius: var(--r-md);
-  box-shadow: inset 0 1px 0 var(--top-highlight);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
 }
 
 /* Registration Corner Ticks (Reticle) */
 .reticle {
   position: relative;
-  border: 1px solid var(--hair);
+  border: 1px solid rgba(180, 194, 214, 0.12);
   background: var(--bg-surface);
   border-radius: var(--r-sm);
-  box-shadow: inset 0 1px 0 var(--top-highlight);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
 }
 .reticle::before,
 .reticle::after {
@@ -167,7 +167,8 @@ body,
   border-bottom-right-radius: var(--r-sm);
 }
 
-/* Tactile Machined Buttons */
+/* Tactile Machined Buttons (layered so Tailwind responsive utilities like hidden/sm:inline-flex always win) */
+@layer components {
 .dnf-btn {
   display: inline-flex;
   align-items: center;
@@ -264,6 +265,7 @@ body,
 }
 .dnf-btn-danger:hover {
   background: rgba(244, 63, 94, 0.24);
+}
 }
 
 /* Segmented Controls */
@@ -547,20 +549,22 @@ input[type='range'].dnf-dial::-moz-range-thumb {
 }
 
 /* Safe Touch Targets on Mobile */
-@media (max-width: 720px) {
-  .dnf-btn {
-    min-height: 44px;
-    padding: 9px 14px;
-    font-size: 13.5px;
-  }
-  .dnf-seg-btn {
-    min-height: 40px;
-    padding: 7px 11px;
-    font-size: 12.5px;
-  }
-  .term-q {
-    min-width: 32px;
-    min-height: 32px;
+@layer components {
+  @media (max-width: 720px) {
+    .dnf-btn {
+      min-height: 44px;
+      padding: 9px 14px;
+      font-size: 13.5px;
+    }
+    .dnf-seg-btn {
+      min-height: 40px;
+      padding: 7px 11px;
+      font-size: 12.5px;
+    }
+    .term-q {
+      min-width: 32px;
+      min-height: 32px;
+    }
   }
 }
 
@@ -575,10 +579,26 @@ input[type='range'].dnf-dial::-moz-range-thumb {
   }
 }
 
+html[data-reduced-motion='true'] *,
+html[data-reduced-motion='true'] *::before,
+html[data-reduced-motion='true'] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+
+html[data-text-size='large'] body {
+  font-size: 16.5px;
+}
+
 /* Studio Layout (Responsive Desktop 56/44 ↔ Mobile Stack) */
 .dnf-studio-shell {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto auto 1fr;
+  width: 100%;
+  max-width: 100%;
   height: 100dvh;
   overflow: hidden;
 }
@@ -586,16 +606,19 @@ input[type='range'].dnf-dial::-moz-range-thumb {
   display: grid;
   grid-template-columns: minmax(0, 1.24fr) minmax(390px, 1fr);
   min-height: 0;
+  min-width: 0;
+  max-width: 100%;
   overflow: hidden;
 }
 @media (max-width: 1023px) {
   .dnf-studio-shell {
     height: auto;
     min-height: 100dvh;
-    overflow: visible;
+    overflow-x: clip;
+    overflow-y: visible;
   }
   .dnf-studio-workspace {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     overflow: visible;
   }
 }
@@ -605,11 +628,12 @@ input[type='range'].dnf-dial::-moz-range-thumb {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 364px;
   min-height: 0;
+  min-width: 0;
   flex: 1;
 }
 @media (max-width: 1023px) {
   .dnf-cockpit-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 

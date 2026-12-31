@@ -111,7 +111,7 @@ export function EngineeringNotebookDrawer() {
         <div className="flex-1 overflow-y-auto p-4 pb-safe flex flex-col gap-4">
           <form onSubmit={handleSave} className="workshop-card p-3.5 flex flex-col gap-2.5">
             <div className="font-mono-tab text-[10.5px] text-[#f5b982] uppercase font-bold">
-              Log New Experiment (Saved in IndexedDB + .dnf Backup)
+              Log New Experiment (Saved safely on this device + .dnf backup)
             </div>
             <input
               value={title}

@@ -4,6 +4,7 @@ import { ArrowRight, Play, AlertTriangle, CloudRain, Radar } from 'lucide-react'
 import { TopBar } from '../components/TopBar.tsx';
 import { MathTex } from '../components/MathTex.tsx';
 import { ALL_MODULES } from '../academy/curriculum.ts';
+import { getCurrentJourneyStep } from '../core/journeySpine.ts';
 import { CORRIDOR_LIST } from '../core/roadSpline.ts';
 import { POLICY_META } from '../core/types.ts';
 import { audioEngine } from '../audio/audioEngine.ts';
@@ -317,6 +318,22 @@ export function LandingPage() {
 
   const completedUnits = useAppStore((s) => s.completedUnits);
   const completedCount = completedUnits.length;
+  const missionStars = useAppStore((s) => s.missionStars);
+  const cloneModel = useAppStore((s) => s.cloneModel);
+  const neatChampion = useAppStore((s) => s.neatChampion);
+  const ppoModel = useAppStore((s) => s.ppoModel);
+
+  const journeyStep = useMemo(
+    () =>
+      getCurrentJourneyStep({
+        completedUnits,
+        missionStars,
+        hasCloneModel: Boolean(cloneModel),
+        hasNeatChampion: Boolean(neatChampion),
+        hasPpoModel: Boolean(ppoModel),
+      }),
+    [completedUnits, missionStars, cloneModel, neatChampion, ppoModel]
+  );
 
   const [coneNonce, setConeNonce] = useState(0);
   const [monsoon, setMonsoon] = useState(false);
@@ -332,19 +349,6 @@ export function LandingPage() {
     mu: 0.95,
     caption: 'Dry corridor ahead: Unit 404 sweeps rays forward and holds the center line.',
   });
-
-  // Compute next unfinished unit for returning learners
-  const resumeTarget = useMemo(() => {
-    if (completedCount === 0) return null;
-    for (const m of ALL_MODULES) {
-      for (const u of m.units) {
-        if (!completedUnits.includes(u.id)) {
-          return { slug: m.slug, unitId: u.id, title: u.shortTitle };
-        }
-      }
-    }
-    return { slug: 'module-5', unitId: '5.7', title: 'Capstone Licence' };
-  }, [completedUnits, completedCount]);
 
   const demoMu = demoMonsoon ? 0.48 : 0.85;
   const demoVms = demoSpeedKmh / 3.6;
@@ -391,39 +395,31 @@ export function LandingPage() {
               Start with everyday driving ideas—no maths degree, coding, or robotics background needed. Experiment on live Indian highways, inspect every equation cleanly, and build real self-driving intelligence step by step.
             </p>
 
-            {/* Returning-learner continuity bar */}
-            {resumeTarget && (
+            {/* Primary One-Spine CTA (cleanly swaps between Start & Continue) */}
+            <div className="anim-enter anim-delay-3 flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-3">
               <Link
-                to={`/academy/${resumeTarget.slug}?unit=${resumeTarget.unitId}`}
-                className="anim-enter anim-delay-2 mb-4 flex items-center justify-between gap-3 px-4 py-3 max-w-[500px] bg-[#121822] border border-[#d98a4a]/45 rounded-[6px] no-underline text-[#f2f4f8] hover:border-[#d98a4a] transition-colors"
-              >
-                <div className="min-w-0">
-                  <div className="font-mono-tab text-[10px] uppercase tracking-[0.08em] text-[#f5b982]">
-                    Continue Where You Left Off · {completedCount}/35 completed
-                  </div>
-                  <div className="text-[14px] font-semibold truncate">
-                    Unit {resumeTarget.unitId} · {resumeTarget.title}
-                  </div>
-                </div>
-                <ArrowRight className="w-4 h-4 text-[#f5b982] shrink-0" />
-              </Link>
-            )}
-
-            <div className="anim-enter anim-delay-3 flex flex-col xs:flex-row sm:flex-row flex-wrap items-stretch sm:items-center gap-3">
-              <Link
-                to="/academy/module-1?unit=1.1"
-                className="dnf-btn dnf-btn-primary !min-h-[44px] !px-5 !py-3 !text-[14.5px]"
+                to={completedCount === 0 ? '/academy/module-1?unit=1.1' : journeyStep.route}
+                className="dnf-btn dnf-btn-primary !min-h-[46px] !px-5 !py-3 !text-[14.5px]"
               >
                 <Play className="w-4 h-4 fill-current" />
-                Start Lesson 1.1
+                {completedCount === 0
+                  ? 'Start Your Journey (Unit 1.1)'
+                  : `Continue: ${journeyStep.stepTitle} →`}
               </Link>
               <Link
                 to="/play"
-                className="dnf-btn dnf-btn-warm !min-h-[44px] !px-5 !py-3 !text-[14.5px]"
+                className="dnf-btn dnf-btn-warm !min-h-[46px] !px-5 !py-3 !text-[14.5px]"
               >
-                Open Proving Ground <ArrowRight className="w-4 h-4" />
+                Free Sandbox <ArrowRight className="w-4 h-4" />
               </Link>
             </div>
+            {completedCount > 0 && (
+              <div className="mt-3">
+                <Link to="/home" className="text-[12.5px] text-[#7dd3fc] no-underline hover:underline">
+                  View full 5-Chapter Journey ({journeyStep.percentComplete}% complete) →
+                </Link>
+              </div>
+            )}
 
             <div className="flex flex-wrap gap-x-6 gap-y-2 mt-9 pt-5 border-t border-[rgba(180,194,214,0.12)] font-mono-tab text-[11px] text-[#8e9cb2]">
               <span>35 Interactive Benches</span>

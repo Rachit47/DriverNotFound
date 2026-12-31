@@ -3,18 +3,18 @@ import type { DeepLessonContent } from './types.ts';
 export const DEEP_LESSONS_M3: Record<string, DeepLessonContent> = {
   '3.1': {
     whyItMatters:
-      'Checking every vehicle against every other vehicle grows explosively as traffic jams thicken. A Spatial Quadtree skips empty tarmac instantly — matching brute-force results bit-for-bit.',
+      'During Silk Board rush hour, checking every car against every other car on the map explodes into thousands of pointless comparisons. A Spatial Quadtree skips empty tarmac in one glance—like flipping straight to the right letter in a dictionary—while still catching every nearby car!',
     fidelity: 'real-algorithm',
     fidelityNote: 'Real Quadtree spatial index compared live against O(N²) brute-force radius queries.',
     startFromWhatYouKnow: [
-      'If you lose your keys in one bedroom, you do not search every house in the entire city — you look only in the right room.',
-      'A Quadtree cuts a crowded map into four rectangles whenever a box holds too many cars.',
-      'Empty rectangles get skipped completely in a single check, keeping 60 Hz simulation buttery smooth.',
+      'Lose your house keys inside your bedroom? You definitely don’t go knock on every front door across the entire city—you search only inside the right room!',
+      'A Spatial Quadtree does that exact trick for crowded highways: whenever one map square gets packed with cars, it slices that square into four smaller neat boxes.',
+      'Giant empty parks or faraway lanes stay as one untouched box and get skipped in a single glance—keeping Unit 404 silky smooth even during Silk Board rush hour!',
     ],
     animatedDiagramId: 'quadtree-split',
     stepByStepTerms: [
-      { simpleIdea: 'Comparing every single pair of cars on the road.', whyNeeded: 'Baseline that slows down rapidly in jams.', everydayExample: '100 people shaking hands with every other person = 4,950 handshakes.', formalName: 'Brute Force O(N²)' },
-      { simpleIdea: 'A box-splitting map that zooms in only where cars crowd together.', whyNeeded: 'Cuts neighbor checks dramatically without sacrificing accuracy.', everydayExample: 'Zooming into a busy neighbourhood on a city map.', formalName: 'Spatial Quadtree' },
+      { simpleIdea: 'Checking every single car against every other car on the whole map—even ones miles away!', whyNeeded: 'Works fine with 5 cars, then crawls horribly once rush-hour traffic explodes.', everydayExample: 'Making 100 party guests each shake hands with all 99 others—4,950 handshakes!', formalName: 'Brute Force O(N²)' },
+      { simpleIdea: 'A smart map grid that slices only crowded hotspots into four smaller boxes.', whyNeeded: 'Skips empty space instantly while guaranteeing the exact same collision answer.', everydayExample: 'Flipping straight to the "S" section of a dictionary instead of reading from "aardvark."', formalName: 'Spatial Quadtree' },
     ],
     workedExamples: [
       {
@@ -44,7 +44,7 @@ export const DEEP_LESSONS_M3: Record<string, DeepLessonContent> = {
     formula: {
       problemSolved: 'Reduces collision and sensor-ray neighbor lookups as traffic density scales up.',
       latex: '\\text{Brute Force: } \\frac{N(N-1)}{2} \\qquad \\text{Quadtree: } O(N\\log N)',
-      plainReading: 'All-pairs checking grows roughly with traffic squared; Quadtree pruning grows gently with N times log N.',
+      plainReading: 'Double the number of cars N and brute-force checking explodes roughly 4× slower! The Quadtree slices empty space out early so effort grows much more gently as traffic packs in.',
       symbols: [
         { symbolLatex: 'N', name: 'Vehicle count', meaning: 'Total solid actors inside the scene.', unit: 'cars', color: '#38bdf8' },
         { symbolLatex: '\\frac{N(N-1)}{2}', name: 'Pairwise checks', meaning: 'Total unique car-to-car checks in O(N²) brute force.', unit: 'checks', color: '#f59e0b' },
@@ -62,8 +62,8 @@ export const DEEP_LESSONS_M3: Record<string, DeepLessonContent> = {
       takeaway: 'Smart data structures unlock real-time autonomy with zero accuracy compromise.',
     },
     commonMistakes: [
-      { myth: '“Quadtrees approximate and occasionally miss nearby cars.”', reality: 'Any overlapping quadrant is always inspected — results are mathematically exact.' },
-      { myth: '“Brute force is fine forever.”', reality: 'Doubling traffic quadruples brute-force frame time.' },
+      { myth: '“Quadtrees take sloppy shortcuts and sometimes miss a nearby car.”', reality: 'Not a chance! Any box whose edge even touches our search circle gets opened and checked—so the answer matches brute force 100% identically.' },
+      { myth: '“Checking every car pair one by one is fast enough forever.”', reality: 'Double the cars and checks quadruple; jump to 10× more traffic and it gets 100× slower! Smart pruning saves the day.' },
     ],
     checks: [
       {
@@ -93,18 +93,18 @@ export const DEEP_LESSONS_M3: Record<string, DeepLessonContent> = {
 
   '3.2': {
     whyItMatters:
-      'Have you ever sat in a standstill highway jam only to emerge into completely empty road with no crash? That backward shockwave is built right into human car-following math.',
+      'Ever crawled through a maddening standstill jam, reached the front, and found… literally nothing? No crash, no fallen tree! That mysterious backward shockwave pops right out of bumper-to-bumper human following habits.',
     fidelity: 'real-algorithm',
     fidelityNote: 'Real 24-car Intelligent Driver Model (IDM) circular highway simulation.',
     startFromWhatYouKnow: [
-      'When the car ahead taps its brakes slightly, a tailgater behind reacts slightly harder to stay safe.',
-      'Each trailing car amplifies the slowdown until someone eventually comes to a complete stop.',
-      'Even though every car drives forward, the red jam wave rolls backward around the ring!',
+      'Picture 24 cars cruising happily around a giant circle. Car #1 sees nothing—just taps its brake lightly for half a blink.',
+      'Car #2 is tailgating way too closely, so it panics and brakes slightly harder. Car #3 brakes harder still—until Car #7 comes to a dead stop!',
+      'Here’s the mind-bending part: every car still creeps forward, yet the red traffic jam rolls backward around the ring like a ghost wave!',
     ],
     animatedDiagramId: 'idm-wave',
     stepByStepTerms: [
-      { simpleIdea: 'Preferred safe time gap (in seconds) behind the car ahead.', whyNeeded: 'Directly decides whether jams melt or explode.', everydayExample: 'Leaving a calm 2-second count vs. tailgating at 0.7 seconds.', formalName: 'Time Headway (T)' },
-      { simpleIdea: 'A standstill queue that travels backward with zero accident.', whyNeeded: 'Explains why spacing beats racing in dense traffic.', everydayExample: 'The Silk Board accordion crawl.', formalName: 'Phantom Traffic Wave' },
+      { simpleIdea: 'How many seconds of breathing room you leave behind the bumper ahead.', whyNeeded: 'Bigger breathing room literally swallows tiny brake taps before they snow-ball into jams.', everydayExample: 'Counting "one-thousand-one, one-thousand-two" instead of glued bumper-to-bumper.', formalName: 'Time Headway (T)' },
+      { simpleIdea: 'A maddening standstill jam that marches backward even with zero crashes or cones.', whyNeeded: 'Proves calm spacing beats aggressive tailgating for getting everyone home faster.', everydayExample: 'Finally escaping a Bengaluru ORR crawl and discovering literally nothing blocking the road!', formalName: 'Phantom Traffic Wave' },
     ],
     workedExamples: [
       {
@@ -134,7 +134,7 @@ export const DEEP_LESSONS_M3: Record<string, DeepLessonContent> = {
     formula: {
       problemSolved: 'Models smooth, human-like car-following acceleration from open highway down to standstill jams.',
       latex: 'a = a_{\\max}\\left[1 - \\left(\\frac{v}{v_0}\\right)^{\\delta} - \\left(\\frac{s^*(v,\\,\\Delta v)}{s}\\right)^2\\right]',
-      plainReading: 'Acceleration blends wanting to reach free speed v₀ minus braking pressure whenever actual gap s falls below desired gap s*.',
+      plainReading: 'Unit 404 accelerates gently toward cruise speed—unless actual gap s shrinks smaller than cozy desired gap s*, which pushes the subtracted brake term huge. Give everyone slightly wider spacing and tiny taps vanish harmlessly!',
       symbols: [
         { symbolLatex: 'v_0', name: 'Free-flow speed', meaning: 'Target cruise pace when road is empty.', unit: 'm/s', color: '#38bdf8' },
         { symbolLatex: 's', name: 'Actual gap', meaning: 'Bumper-to-bumper metres to car ahead.', unit: 'm', color: '#34d399' },
@@ -153,8 +153,8 @@ export const DEEP_LESSONS_M3: Record<string, DeepLessonContent> = {
       takeaway: 'Generous headway dissolves traffic waves far better than aggressive braking.',
     },
     commonMistakes: [
-      { myth: '“Phantom jams always mean there was an accident ahead.”', reality: 'Short headway spacing alone amplifies tiny ripples into dead stops.' },
-      { myth: '“The jam wave travels forward with the cars.”', reality: 'It travels *backward* against traffic flow.' },
+      { myth: '“A highway standstill always means there was a crash or cone ahead.”', reality: 'Nope! Pack cars tightly with tiny reaction gaps and one harmless brake tap creates a 2 km jam all by itself.' },
+      { myth: '“The jam wave moves forward with the cars.”', reality: 'It actually marches backward against traffic flow—cars escape out the front while new cars pile into the back!' },
     ],
     checks: [
       {
@@ -179,22 +179,23 @@ export const DEEP_LESSONS_M3: Record<string, DeepLessonContent> = {
         hint: 'Think of leaving extra room to slow gently instead of slamming brakes.',
       },
     ],
-    nextLessonBridge: 'Lesson 3.3 decides *when* to leave a slow lane politely using the MOBIL rule.',
+    nextLessonBridge: 'Lesson 3.3 decides when to leave a slow lane politely using the MOBIL rule.',
   },
 
   '3.3': {
     whyItMatters:
-      'Changing lanes to save 1 second for yourself while forcing a trailing bus into emergency braking makes the whole highway more dangerous. MOBIL quantifies courtesy explicitly.',
+      'Cutting in front of a heavy city bus just to save yourself one single second turns you into the highway bully—and forces 40 standing passengers to grab the poles! MOBIL puts everyday road manners straight into math.',
     fidelity: 'simplified-model',
     fidelityNote: 'Exact MOBIL incentive inequality comparing self gain against neighbor braking.',
     startFromWhatYouKnow: [
-      'Before cutting into the next lane, a considerate driver asks two questions: “Do I gain much?” and “Will I make the car behind slam its brakes?”',
-      'Politeness factor p sets how strongly you care about neighbors (0 = purely selfish, 0.5 = balanced, 1.0 = ultra courteous).',
+      'Imagine rushing home and squeezing into a tiny slot right in front of a packed city bus just to save yourself one single second. You win one second—while 40 standing passengers fly into the grab-poles!',
+      'MOBIL asks Unit 404 two refreshingly fair questions before every lane change: "How much faster will I go?" and "Will I make the poor vehicle behind me slam its brakes?"',
+      'Politeness dial p sets your personality: 0 means pure highway bully, 0.5 means thoughtful neighbor, and 1.0 means ultra-courteous!',
     ],
     animatedDiagramId: 'mobil-courtesy',
     stepByStepTerms: [
-      { simpleIdea: 'Extra speed-up you gain by moving into the faster lane.', whyNeeded: 'Stops pointless lane weaving for tiny benefits.', everydayExample: 'Escaping a crawling truck to resume cruising.', formalName: 'Self Gain (Δa_self)' },
-      { simpleIdea: 'Dial weighing neighbor comfort against your own gain.', whyNeeded: 'Balances traffic flow and safety.', everydayExample: 'Yielding when a trailing car is closing fast.', formalName: 'Politeness Factor (p)' },
+      { simpleIdea: 'How much extra room and acceleration you personally win by switching lanes.', whyNeeded: 'Stops silly zig-zagging just to move half a car length ahead.', everydayExample: 'Pulling calmly past a chugging tractor onto a wide empty lane.', formalName: 'Self Gain (Δa_self)' },
+      { simpleIdea: 'A kindness dial deciding how much you care about the car behind you.', whyNeeded: 'Turns raw selfish weaving into smooth, predictable highway manners.', everydayExample: 'Holding back for two seconds so a speeding bus doesn’t have to lock its brakes.', formalName: 'Politeness Factor (p)' },
     ],
     workedExamples: [
       {
@@ -223,7 +224,7 @@ export const DEEP_LESSONS_M3: Record<string, DeepLessonContent> = {
     formula: {
       problemSolved: 'Decides whether a lane change helps overall highway progress fairly without forcing harsh braking behind.',
       latex: '\\Delta a_{\\text{self}} + p\\,(\\Delta a_{\\text{newBack}} + \\Delta a_{\\text{oldBack}}) > \\Delta a_{\\text{th}}',
-      plainReading: 'Change lanes only if your gain plus politeness times the impact on trailing neighbors beats a minimum threshold.',
+      plainReading: 'Add your own speed-up gain to politeness p times how happy (or annoyed!) the cars behind you become. Slide p to 0 and you ignore everyone else; raise p higher and rude cut-ins get politely rejected!',
       symbols: [
         { symbolLatex: '\\Delta a_{\\text{self}}', name: 'Your gain', meaning: 'Acceleration improvement after shifting lanes.', unit: 'm/s²', color: '#38bdf8' },
         { symbolLatex: 'p', name: 'Politeness', meaning: '0 = selfish, 0.5 = balanced, 1 = very polite.', unit: 'ratio', color: '#34d399' },
@@ -241,15 +242,15 @@ export const DEEP_LESSONS_M3: Record<string, DeepLessonContent> = {
       takeaway: 'Good autonomous cars cooperate with surrounding traffic instead of fighting it.',
     },
     commonMistakes: [
-      { myth: '“Higher politeness stops the car from ever overtaking.”', reality: 'When the adjacent lane is truly open, neighbor impact is ~0 so overtakes proceed freely.' },
-      { myth: '“Changing lanes constantly is always faster.”', reality: 'Weaving triggers waves behind and increases collision exposure.' },
+      { myth: '“High politeness traps the car stuck behind slow trucks forever.”', reality: 'Not at all! When the neighboring lane is genuinely wide open, nobody behind has to brake—so overtakes glide right through!' },
+      { myth: '“Constantly darting between lanes always gets you there fastest.”', reality: 'Weaving forces chain-reaction braking behind you, sparks traffic waves, and multiplies close-call risk.' },
     ],
     checks: [
       {
         type: 'mcq',
         prompt: 'In MOBIL, what happens when the politeness factor p is set to 0?',
         options: [
-          { label: 'Car never changes lanes', isCorrect: false, feedback: 'Actually it changes lanes *more* aggressively.' },
+          { label: 'Car never changes lanes', isCorrect: false, feedback: 'Actually it changes lanes more aggressively.' },
           { label: 'Car ignores impact on trailing traffic', isCorrect: true, feedback: 'Correct! Neighbor terms multiply by zero.' },
           { label: 'Car reverses', isCorrect: false, feedback: 'Unrelated to driving direction.' },
           { label: 'Brakes lock', isCorrect: false, feedback: 'Safety limits remain separate.' },
@@ -272,18 +273,18 @@ export const DEEP_LESSONS_M3: Record<string, DeepLessonContent> = {
 
   '3.4': {
     whyItMatters:
-      'What happens if a scooter speeds into your target gap halfway through a lane change? A naive car freezes straddling two lanes — a Finite State Machine aborts cleanly back to safety.',
+      'Picture changing lanes halfway across when a speedy scooter dives right into your open slot! A confused car freezes straddling the painted line—while a Finite State Machine fires its ABORT guard and tucks calmly back home.',
     fidelity: 'real-algorithm',
     fidelityNote: 'Live 5-node behavioral state machine with abort transition guard.',
     startFromWhatYouKnow: [
-      'A traffic light is a simple state machine: Green → Yellow → Red. It never hovers randomly halfway between two states.',
-      'Good lane-change code moves cleanly through CRUISE → PREPARE → CHANGE → HOLD.',
-      'If a blind-spot vehicle suddenly shrinks the gap, the ABORT guard pulls Unit 404 right back into its safe starting lane.',
+      'Think of a regular traffic light: Green, Yellow, Red. It knows one clear job at a time instead of flashing all three bulbs in a panic!',
+      'Unit 404 uses that same tidy idea for overtaking: Cruise → Prepare → Change Lane → Hold.',
+      'And if a sneaky scooter zooms straight into the open slot halfway through? The ABORT guard calmly tucks the car right back into its safe home lane!',
     ],
     animatedDiagramId: 'fsm-abort',
     stepByStepTerms: [
-      { simpleIdea: 'Clear named modes with strict rules deciding when to switch.', whyNeeded: 'Stops tangled unreadable driving logic.', everydayExample: 'Cruise, Prepare, Change, Hold, Abort.', formalName: 'Finite State Machine (FSM)' },
-      { simpleIdea: 'Waiting briefly before switching back so signals stop flickering.', whyNeeded: 'Eliminates nervous wheel hunting.', everydayExample: 'A thermostat that waits 1°C before clicking off.', formalName: 'Hysteresis' },
+      { simpleIdea: 'A clean checklist of driving moods with strict rules for switching between them.', whyNeeded: 'Prevents tangled, confused "half-turning, half-staying" behavior.', everydayExample: 'A neat flowchart: Cruise, Prepare, Change Lane, Hold, or Abort.', formalName: 'Finite State Machine (FSM)' },
+      { simpleIdea: 'Giving "start" and "cancel" two slightly different gap lines so the car doesn’t flip-flop.', whyNeeded: 'Stops nervous steering flicker when a gap sits right on the borderline.', everydayExample: 'A room AC waiting an extra degree before clicking off and on again.', formalName: 'Hysteresis' },
     ],
     workedExamples: [
       {
@@ -312,7 +313,7 @@ export const DEEP_LESSONS_M3: Record<string, DeepLessonContent> = {
     formula: {
       problemSolved: 'Guarantees safe fallback transitions whenever a planned maneuver loses clearance midway.',
       latex: '\\text{nextState} = \\begin{cases} \\text{ABORT\\_RETURN} & \\text{if } d_{\\text{side}} < d_{\\text{abort}} \\\\ \\text{LANE\\_CHANGE} & \\text{if } d_{\\text{side}} \\ge d_{\\text{enter}} \\\\ \\text{HOLD} & \\text{otherwise} \\end{cases}',
-      plainReading: 'Abort immediately if side clearance shrinks below abort threshold; enter lane change only above the wider enter threshold; otherwise hold steady.',
+      plainReading: 'Use two separate gap lines: a tight line that instantly yells "Abort back home!" and a wider line before starting a lane change. That middle cushion stops the car from flickering nervously ("go—wait—go—wait!").',
       symbols: [
         { symbolLatex: 'd_{\\text{side}}', name: 'Side gap', meaning: 'Free metres beside target lane.', unit: 'm', color: '#38bdf8' },
         { symbolLatex: 'd_{\\text{abort}}', name: 'Abort threshold', meaning: 'Tight safety line triggering retreat.', unit: 'm', color: '#f43f5e' },
@@ -330,8 +331,8 @@ export const DEEP_LESSONS_M3: Record<string, DeepLessonContent> = {
       takeaway: 'Always design an abort exit before committing to any lane change.',
     },
     commonMistakes: [
-      { myth: '“Using one exact threshold for start and abort is cleaner.”', reality: 'Noise near the line causes rapid flickering back and forth — hysteresis prevents it.' },
-      { myth: '“Once a car starts shifting, it must finish.”', reality: 'Aborting safely saves collisions when traffic shifts unexpectedly.' },
+      { myth: '“Using one single gap number for both Start and Abort is simpler and better.”', reality: 'Any tiny rain wobble near that line makes the car twitch "go! cancel! go! cancel!" — having a cushion band fixes it completely.' },
+      { myth: '“Once you start shifting lanes, you have to commit no matter what.”', reality: 'Backing out smoothly saves bumpers whenever traffic dives into your blind spot unexpectedly.' },
     ],
     checks: [
       {
@@ -361,19 +362,19 @@ export const DEEP_LESSONS_M3: Record<string, DeepLessonContent> = {
 
   '3.5': {
     whyItMatters:
-      'Blindly searching outward in all directions wastes huge time checking empty squares behind you. A* points a smart compass toward the goal while still guaranteeing the shortest path.',
+      'Searching blindly in every direction explores tons of useless empty tarmac behind you—like walking south when your bakery sits straight north! A* adds a smart compass guess so it hunts eagerly toward the goal while still promising the shortest path.',
     fidelity: 'real-algorithm',
     fidelityNote: 'Real BFS, Dijkstra, and A* graph search running live on click-painted barricade grids.',
     startFromWhatYouKnow: [
-      'Imagine flooding water outward from the start — that is BFS/Dijkstra: guaranteed shortest, yet explores tons of useless area.',
-      'Now add a compass estimate pointing toward the goal. Explore squares with the best combined score first — that is A*.',
-      'A Binary Min-Heap hands A* the lowest-cost square instantaneously every step.',
+      'Pour water on a flat tile floor and it floods equally in every direction—that’s BFS/Dijkstra: guaranteed to hit the exit along the shortest path, yet wastes tons of effort checking empty space backward!',
+      'Now hand the search a tiny compass pointing toward the goal. Each step picks the tile with the smallest "walked so far + straight-line guess left"—that’s A*!',
+      'A Binary Min-Heap is simply a neat tray that hands A* the smallest ticket instantly instead of digging through a messy pile.',
     ],
     animatedDiagramId: 'astar-heap',
     stepByStepTerms: [
-      { simpleIdea: 'Actual distance already walked from the start.', whyNeeded: 'Keeps paths honestly short.', everydayExample: 'Steps already taken through a maze.', formalName: 'Cost-to-Come g(n)' },
-      { simpleIdea: 'Smart straight-line guess of remaining distance to the goal.', whyNeeded: 'Steers search straight toward the exit.', everydayExample: 'Seeing the exit sign across a mall.', formalName: 'Heuristic h(n)' },
-      { simpleIdea: 'Priority tray that always pops the smallest score first.', whyNeeded: 'Keeps A* blazingly fast on large maps.', everydayExample: 'Always grabbing the lowest-numbered ticket next.', formalName: 'Binary Min-Heap' },
+      { simpleIdea: 'How many steps you have already walked from the start.', whyNeeded: 'Keeps A* honest so it picks truly short routes.', everydayExample: 'Looking down at your pedometer count through a maze.', formalName: 'Cost-to-Come g(n)' },
+      { simpleIdea: 'A quick realistic guess of how many steps remain straight to the finish.', whyNeeded: 'Aims exploration eagerly toward the exit instead of wandering backward.', everydayExample: 'Spotting the glowing green EXIT sign across a crowded shopping mall.', formalName: 'Heuristic h(n)' },
+      { simpleIdea: 'A super-tidy priority tray that always puts the smallest score right on top.', whyNeeded: 'Saves huge time on big city maps without hunting through every tile.', everydayExample: 'Grabbing the lowest numbered token sitting right at the front of the queue.', formalName: 'Binary Min-Heap' },
     ],
     workedExamples: [
       {
@@ -402,7 +403,7 @@ export const DEEP_LESSONS_M3: Record<string, DeepLessonContent> = {
     formula: {
       problemSolved: 'Finds the shortest obstacle-free route while skipping irrelevant dead-end space.',
       latex: 'f(n) = g(n) + w \\cdot h(n)',
-      plainReading: 'Priority equals cost already paid plus weighted straight-line guess toward the goal.',
+      plainReading: 'Every tile gets a quick total score: distance already driven (g) plus a realistic guess of distance left (h) multiplied by compass dial w. Drop w to 0 and the compass turns off; keep w = 1 for fast, guaranteed-shortest routing!',
       symbols: [
         { symbolLatex: 'g(n)', name: 'Cost so far', meaning: 'Exact distance travelled from start.', unit: 'cells', color: '#38bdf8' },
         { symbolLatex: 'h(n)', name: 'Goal guess', meaning: 'Optimistic remaining distance estimate.', unit: 'cells', color: '#34d399' },
@@ -420,8 +421,8 @@ export const DEEP_LESSONS_M3: Record<string, DeepLessonContent> = {
       takeaway: 'Good heuristics slash search work drastically without sacrificing optimality.',
     },
     commonMistakes: [
-      { myth: '“A* skips obstacles to go faster.”', reality: 'It routes cleanly around walls — it only skips pointless backward cells.' },
-      { myth: '“Bigger heuristic weight always gives the shortest route.”', reality: 'Weights > 1 can miss slightly shorter detours.' },
+      { myth: '“A* cheats by cutting straight through barricade walls.”', reality: 'Nope—walls stay totally solid! It simply skips wandering lazily in the wrong direction away from the finish line.' },
+      { myth: '“Cranking the goal guess super huge always finds the shortest route.”', reality: 'Exaggerate the guess too much and A* gets impatient, grabbing the first okay detour and potentially missing a shorter path!' },
     ],
     checks: [
       {
@@ -451,17 +452,17 @@ export const DEEP_LESSONS_M3: Record<string, DeepLessonContent> = {
 
   '3.6': {
     whyItMatters:
-      'Solving smooth overtake arcs directly on twisting X/Y coastal roads is messy trigonometry. Unrolling the highway into straight (s, d) coordinates makes scoring 5 candidate lanes instant.',
+      'Drawing graceful overtake curves directly on a twisting coastal bridge is a trigonometry headache. Unrolling the road straight like a flat yoga mat (s along, d across) makes comparing five smooth lanes lightning fast!',
     fidelity: 'real-algorithm',
     fidelityNote: 'Live dual-view curved world (x, y) linked to flat Frenet (s, d) lattice arcs.',
     startFromWhatYouKnow: [
-      'Imagine ironing a curved ribbon flat onto a table: along-the-ribbon is s, and left/right across lanes is d.',
-      'Draft smooth candidate curves on the flat ribbon, pick the cheapest clear curve, then wrap it right back onto the curved road!',
+      'Imagine grabbing both ends of a twisty Sea Link highway ribbon and ironing it flat onto your kitchen table! Forward along the road is s; sideways across lanes is d.',
+      'On that flat strip, sketching five smooth overtake curves takes two lines of easy math—pick the cheapest open curve, then wrap it straight back onto the real curved bridge!',
     ],
     animatedDiagramId: 'frenet-unroll',
     stepByStepTerms: [
-      { simpleIdea: 'Metres driven forward along the road centerline.', whyNeeded: 'Measures progress regardless of curves.', everydayExample: 'Highway kilometre stones.', formalName: 'Longitudinal Coordinate (s)' },
-      { simpleIdea: 'Metres left or right from the painted center line.', whyNeeded: 'Turns lane choice into one simple number.', everydayExample: 'Lane 1 sits at d = −3.5 m, Lane 2 at d = 0 m.', formalName: 'Lateral Offset (d)' },
+      { simpleIdea: 'Distance driven forward along the road’s middle stripe.', whyNeeded: 'Tracks progress effortlessly even around giant sweeping bridges.', everydayExample: 'Milestone posts ticking "km 12, km 13, km 14" along the expressway.', formalName: 'Longitudinal Coordinate (s)' },
+      { simpleIdea: 'How many metres left or right of the painted center stripe you sit.', whyNeeded: 'Turns lane choice into one crystal-clear number no matter which way the road bends.', everydayExample: 'Saying "move into Lane 2" instead of shouting compass angles.', formalName: 'Lateral Offset (d)' },
     ],
     workedExamples: [
       {
@@ -491,7 +492,7 @@ export const DEEP_LESSONS_M3: Record<string, DeepLessonContent> = {
     formula: {
       problemSolved: 'Scores smooth candidate highway trajectories cleanly by balancing comfort, centering, speed, and safety.',
       latex: 'J = w_j\\,\\text{Jerk} + w_d\\,d^2 + w_{\\text{obs}}\\,\\text{Collision} + w_v\\,(v - v_0)^2',
-      plainReading: 'Total cost adds weighted jerk discomfort, straying from lane center, obstacle risk, and missing target speed.',
+      plainReading: 'Add up weighted "annoyance points" for bumpy turns, drifting off-center, brushing near obstacles, and lagging behind target speed. Raise any weight to make Unit 404 care extra hard about that habit—lowest score always wins!',
       symbols: [
         { symbolLatex: 's', name: 'Along-road distance', meaning: 'Forward progress along centerline.', unit: 'm', color: '#38bdf8' },
         { symbolLatex: 'd', name: 'Cross-lane offset', meaning: 'Left/right shift from centerline.', unit: 'm', color: '#34d399' },
@@ -509,8 +510,8 @@ export const DEEP_LESSONS_M3: Record<string, DeepLessonContent> = {
       takeaway: 'Picking the right coordinate frame turns brutal geometry into simple math.',
     },
     commonMistakes: [
-      { myth: '“Frenet d means compass East/West.”', reality: 'd always stays perpendicular to the local road direction.' },
-      { myth: '“Collision checks only happen on the winning arc.”', reality: 'Every candidate arc gets scored before picking the winner.' },
+      { myth: '“Frenet offset d works like East and West on a compass.”', reality: 'Nope—d always turns right along with the highway, so d = 0 hugs the center stripe around every bend!' },
+      { myth: '“You only check for crashes after picking the smoothest curve.”', reality: 'Dangerous! Every candidate ribbon gets crash-checked first so blocked paths get tossed out immediately.' },
     ],
     checks: [
       {
@@ -540,18 +541,18 @@ export const DEEP_LESSONS_M3: Record<string, DeepLessonContent> = {
 
   '3.7': {
     whyItMatters:
-      'What happens when two trucks box you in from both sides and the car ahead slams its brakes? Lane changes become illegal — a tiny deterministic Safety Shield must step in immediately.',
+      'Imagine two giant trucks boxing you in on both sides while the car straight ahead slams its brakes. Steering left or right means a certain smash—that’s the exact moment a rock-solid emergency brake shield must step straight in!',
     fidelity: 'real-algorithm',
     fidelityNote: 'Full classical pipeline timing budget + deterministic box-in TTC override.',
     startFromWhatYouKnow: [
-      'A smart planner normally steers around trouble gracefully.',
-      'In a box-in ambush, both escape doors are locked — only hard straight braking protects you.',
-      'Keeping a simple physics guardrail running *outside* the main planner guarantees a calm last line of defence.',
+      'Most days, the polite route planner glides calmly around slow trucks with tons of spare room.',
+      'Then comes the nightmare box-in ambush: heavy trucks pin both side lanes shut while the car straight ahead slams its brakes! Steering left or right guarantees a smash.',
+      'That’s why real engineers park a simple, ultra-reliable emergency brake guardrail right outside the main planner—like a calm driving instructor resting one foot near a spare brake pedal!',
     ],
     animatedDiagramId: 'safety-shield',
     stepByStepTerms: [
-      { simpleIdea: 'Independent physics brake check wrapping every planner.', whyNeeded: 'Catches sudden worst-case ambushes reliably.', everydayExample: 'An automatic fuse tripping before wires overheat.', formalName: 'Deterministic Safety Shield' },
-      { simpleIdea: 'Total ms taken across Perception + Planning + Control.', whyNeeded: 'Must stay far under 16.6 ms for 60 Hz responsiveness.', everydayExample: 'Finishing every homework step before the bell rings.', formalName: 'Compute Budget' },
+      { simpleIdea: 'A simple, unbreakable emergency brake helper standing watch behind every planner.', whyNeeded: 'Catches split-second box-in surprises reliably—even if the main planner gets bold.', everydayExample: 'A circuit breaker flipping off automatically the instant wires get dangerously hot.', formalName: 'Deterministic Safety Shield' },
+      { simpleIdea: 'The tiny slice of milliseconds spent seeing, thinking, and steering each frame.', whyNeeded: 'Staying way under 16.6 ms keeps reflexes crisp at 60 frames every second.', everydayExample: 'Finishing every checklist step long before the school bell rings.', formalName: 'Compute Budget' },
     ],
     workedExamples: [
       {
@@ -580,7 +581,7 @@ export const DEEP_LESSONS_M3: Record<string, DeepLessonContent> = {
     formula: {
       problemSolved: 'Guarantees a hard braking fallback whenever collision margin collapses and no escape lane is open.',
       latex: 'u_{\\text{final}} = \\begin{cases} -a_{\\max} & \\text{if } \\text{TTC} < 1.2\\text{ s and all escape lanes blocked} \\\\ u_{\\text{planner}} & \\text{otherwise} \\end{cases}',
-      plainReading: 'Apply maximum controlled braking if Time-to-Collision falls under 1.2 seconds with no open side lane; otherwise follow the planner.',
+      plainReading: 'Usually the polite route planner drives calmly. The split second crash countdown TTC drops under 1.2 s with every side lane blocked, this rule slams full safe braking automatically—no guessing allowed!',
       symbols: [
         { symbolLatex: 'u_{\\text{final}}', name: 'Final pedal command', meaning: 'Command actually sent to brakes/motor.', unit: 'm/s²', color: '#38bdf8' },
         { symbolLatex: '-a_{\\max}', name: 'Max safe braking', meaning: 'Hard straight-line deceleration inside grip.', unit: 'm/s²', color: '#f43f5e' },
@@ -598,8 +599,8 @@ export const DEEP_LESSONS_M3: Record<string, DeepLessonContent> = {
       takeaway: 'Every great autonomous stack backs smart planning with simple, ironclad physics shields.',
     },
     commonMistakes: [
-      { myth: '“Safety shields can never run alongside AI planners.”', reality: 'Real production stacks wrap *every* learned policy inside physics guardrails.' },
-      { myth: '“Swerving blindly beats straight braking.”', reality: 'Blind swerves risk higher-energy side impacts into unseen vehicles.' },
+      { myth: '“Safety shields are only for old rule-based cars—AI doesn’t need one.”', reality: 'Opposite! Real autonomous cars wrap every learned AI brain inside simple physics safety shields.' },
+      { myth: '“Yanking the wheel sideways is always smarter than straight braking.”', reality: 'Swerving blindly into a blocked side lane often trades a smaller bump for a far nastier side-impact crash.' },
     ],
     checks: [
       {

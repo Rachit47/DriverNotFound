@@ -155,9 +155,9 @@ export function renderModule5Bench(args: BenchFrameArgs): BenchTelemetry {
     ctx.arc(ptX, ptY, 8, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = outside ? '#f43f5e' : '#34d399';
-    ctx.font = '700 12px ui-monospace, monospace';
+    ctx.font = `700 ${Math.round(11 * layout.fontScale)}px ui-monospace, monospace`;
     ctx.textAlign = 'center';
-    ctx.fillText(outside ? 'ODD EXIT → SHOULDER MRM ACTIVE' : 'INSIDE CERTIFIED SAE LEVEL 4 ODD', cx, h - 18);
+    drawClampedText(ctx, outside ? 'OUTSIDE SAFE ZONE → PULLOVER ACTIVE' : 'INSIDE SAFE OPERATING ZONE', cx, h - 18, w - layout.pad * 2);
     if (outside) goalsHit.push('exit');
     else goalsHit.push('safe');
     items = [

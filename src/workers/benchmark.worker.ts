@@ -5,7 +5,8 @@ import { ppoActorPolicy } from '../ai/ppoPolicy.ts';
 import { makeTrainedPpoPolicy, type SerializedPpoCheckpoint } from '../ai/ppoTrainer.ts';
 import { makeNeatPolicy, STARTER_NEAT_CHAMPION } from '../ai/starterChampion.ts';
 import { WEATHER_META, generateBenchmarkSeedList } from '../core/scenarios.ts';
-import { HighwaySimulation } from '../core/simulation.ts';
+import { computeStoppingDistance, computeTtc } from '../core/physics.ts';
+import { HighwaySimulation, type PolicyDecisionFn } from '../core/simulation.ts';
 import { wilsonInterval95 } from '../core/stats.ts';
 import type { BenchmarkSeedResult, BenchmarkSummary, BreakdownStat, PolicyId, WorstSeedEntry } from '../core/types.ts';
 
@@ -13,9 +14,38 @@ interface BenchmarkRequest {
   type: 'run';
   policies: PolicyId[];
   seedCount?: number;
+  shieldParity?: boolean;
   neatChampion?: NeatGenome | null;
   cloneModel?: SerializedMlp | null;
   ppoModel?: SerializedPpoCheckpoint | null;
+}
+
+function wrapWithParityShield(baseFn: PolicyDecisionFn): PolicyDecisionFn {
+  return (ego, feats, actors, cfg, t) => {
+    const res = baseFn(ego, feats, actors, cfg, t);
+    const stopDist = computeStoppingDistance(ego.v, ego.mu, 0.14);
+    let minGap = 999;
+    let minClosing = 0;
+    let minTtc = 99;
+    for (const a of actors) {
+      if (!a.solid) continue;
+      const ds = a.s - ego.s;
+      if (ds > 0 && ds < 85 && Math.abs(a.d - ego.d) < 2.2) {
+        const gap = ds - (ego.length + a.length) * 0.52;
+        const closing = ego.v - a.v * Math.cos(a.yaw - ego.yaw);
+        const ttc = computeTtc(Math.max(0.1, gap), closing);
+        if (ttc < minTtc) {
+          minTtc = ttc;
+          minGap = gap;
+          minClosing = closing;
+        }
+      }
+    }
+    if (minTtc < 1.35 || (minGap < stopDist.total * 0.85 && minClosing > 1.5)) {
+      return { ...res, throttle: -1.0, shieldActive: true, stateLabel: 'SHIELD-BRK' };
+    }
+    return res;
+  };
 }
 
 function summarize(policy: PolicyId, results: BenchmarkSeedResult[], elapsedMs: number): BenchmarkSummary {
@@ -111,11 +141,12 @@ self.onmessage = (ev: MessageEvent<BenchmarkRequest>) => {
   const cloneNet = msg.cloneModel ? Float32Mlp.deserialize(msg.cloneModel) : null;
   const clonePolicy = makeClonePolicy(cloneNet);
 
+  const rawRl = msg.ppoModel ? makeTrainedPpoPolicy(msg.ppoModel) : ppoActorPolicy;
   const policyMap = {
     math: classicalMathPolicy,
-    neat: neatPolicy,
-    clone: clonePolicy,
-    rl: msg.ppoModel ? makeTrainedPpoPolicy(msg.ppoModel) : ppoActorPolicy,
+    neat: msg.shieldParity ? wrapWithParityShield(neatPolicy) : neatPolicy,
+    clone: msg.shieldParity ? wrapWithParityShield(clonePolicy) : clonePolicy,
+    rl: msg.shieldParity ? wrapWithParityShield(rawRl) : rawRl,
   };
 
   const resultsByPolicy: Record<string, BenchmarkSeedResult[]> = {};

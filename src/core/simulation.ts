@@ -421,7 +421,7 @@ export class HighwaySimulation {
     });
   }
 
-  private updateSensors(ego: VehicleState): void {
+  updateSensors(ego: VehicleState): void {
     const occluders = this.actors.filter((a) => a.occludes);
     const dropout = this.config.sensorDropoutRate;
     const noiseStd = this.config.sensorNoiseStd;

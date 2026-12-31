@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { BarChart3, Play, AlertTriangle, Trophy, FileText, ArrowRight, ShieldAlert } from 'lucide-react';
+import { ProfessorDirectorBar } from '../components/ProfessorDirectorBar.tsx';
 import { TopBar } from '../components/TopBar.tsx';
 import { TermBadge } from '../components/TermRefresherModal.tsx';
+import { getDirectorMessage } from '../core/directorRules.ts';
+import { getCurrentJourneyStep } from '../core/journeySpine.ts';
 import { POLICY_META, type BenchmarkSummary, type PolicyId } from '../core/types.ts';
 import { useAppStore } from '../store/useAppStore.ts';
 import { useDocumentTitle } from '../hooks/useDocumentTitle.ts';
@@ -21,6 +24,7 @@ export function ExamPage() {
   const ppoModel = useAppStore((s) => s.ppoModel);
   const openNotebook = useAppStore((s) => s.openNotebook);
   const [benchmarkTrainedPpo, setBenchmarkTrainedPpo] = useState(false);
+  const [shieldParity, setShieldParity] = useState(true);
   const totalStars = Object.values(missionStars).reduce((a, b) => a + b, 0);
 
   const [running, setRunning] = useState(false);
@@ -76,15 +80,39 @@ export function ExamPage() {
       type: 'run',
       policies: ['math', 'neat', 'clone', 'rl'] as PolicyId[],
       seedCount,
+      shieldParity,
       neatChampion,
       cloneModel,
       ppoModel: benchmarkTrainedPpo && ppoModel ? ppoModel : null,
     });
   };
 
-  // Compute dynamic plain-English takeaway from actual run data
-  const sortedBySurvival = [...summaries].sort((a, b) => b.survivalRatePct - a.survivalRatePct || b.completionRatePct - a.completionRatePct);
+  // Honest model status helper
+  const getModelStatus = (policy: PolicyId): { badge: string; color: string; trainTo?: string } => {
+    if (policy === 'math') return { badge: 'Built-in Rules', color: '#38bdf8' };
+    if (policy === 'clone') {
+      return cloneModel
+        ? { badge: 'Your Trained Model', color: '#34d399' }
+        : { badge: 'Starter Demo (Untrained)', color: '#f59e0b', trainTo: '/clone' };
+    }
+    if (policy === 'neat') {
+      return neatChampion
+        ? { badge: 'Your Trained Model', color: '#34d399' }
+        : { badge: 'Starter Demo (Untrained)', color: '#f59e0b', trainTo: '/evolve' };
+    }
+    return benchmarkTrainedPpo && ppoModel
+      ? { badge: 'Your Trained Model', color: '#34d399' }
+      : { badge: 'Risk Baseline (Untrained)', color: '#f59e0b', trainTo: '/evolve' };
+  };
+
+  // Multi-category leaders computed strictly from real measured results
+  const sortedBySurvival = [...summaries].sort((a, b) => b.survivalRatePct - a.survivalRatePct || b.medianMinTtc - a.medianMinTtc);
   const winner = sortedBySurvival[0];
+  const smoothestWinner = [...summaries].sort((a, b) => a.avgRmsJerk - b.avgRmsJerk)[0];
+  const cleanPacePool = summaries.filter((s) => s.survivalRatePct >= 50);
+  const fastestSafeWinner = [...(cleanPacePool.length > 0 ? cleanPacePool : summaries)].sort(
+    (a, b) => b.avgSpeedKmh - a.avgSpeedKmh
+  )[0];
   const failureTotals: Record<string, number> = {};
   for (const s of summaries) {
     for (const [k, v] of Object.entries(s.failureBreakdown)) {
@@ -100,16 +128,32 @@ export function ExamPage() {
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <div className="font-mono-tab text-[10.5px] text-[#f5b982] uppercase tracking-[0.09em] flex items-center gap-1.5 mb-2">
-              <BarChart3 className="w-3.5 h-3.5" /> Zero Fabricated Metrics · Live Web Worker <TermBadge termId="benchmark" />
+              <BarChart3 className="w-3.5 h-3.5" /> Zero Fabricated Metrics · Live Background Test <TermBadge termId="benchmark" />
             </div>
             <h1 className="font-display text-[28px] sm:text-[34px] font-bold tracking-[-0.025em] m-0">
               100-Road Exam &amp; Safety Margin Review
             </h1>
             <p className="prose-workshop max-w-[64ch] mt-1.5 mb-0">
-              Every score below is simulated live across unseen Indian highway seeds inside <span className="font-mono-tab text-[#f2f4f8]">benchmark.worker.ts</span> so you can compare all four driving brains fairly.
+              Every score below is simulated live across unseen Indian highway seeds in the background so you can compare all four driving brains fairly.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <div className="dnf-seg" role="group" aria-label="Safety Shield Parity mode">
+              <button
+                type="button"
+                onClick={() => setShieldParity(false)}
+                className={`dnf-seg-btn !min-h-[38px] ${!shieldParity ? 'active' : ''}`}
+              >
+                Raw Brains
+              </button>
+              <button
+                type="button"
+                onClick={() => setShieldParity(true)}
+                className={`dnf-seg-btn !min-h-[38px] ${shieldParity ? 'active' : ''}`}
+              >
+                Fair Shield Parity
+              </button>
+            </div>
             {ppoModel ? (
               <button
                 type="button"
@@ -189,7 +233,7 @@ export function ExamPage() {
           <div className="reticle p-3.5">
             <div className="flex justify-between font-mono-tab text-[11px] mb-2">
               <span className="text-[#7dd3fc]">
-                {running ? 'Simulating unseen corridors in background...' : 'Live Worker Exam Complete'}
+                {running ? 'Simulating unseen corridors in background...' : 'Live Exam Complete'}
               </span>
               <span className="text-[#f2f4f8]">
                 {progress.done}/{progress.total} seeds · {progress.elapsedMs} ms
@@ -206,22 +250,74 @@ export function ExamPage() {
 
         {/* Dynamic Plain-English Takeaway */}
         {winner && (
-          <div className="anim-enter workshop-card p-4 border-l-[3px] border-l-[#d98a4a] flex flex-wrap items-start gap-3">
-            <Trophy className="w-5 h-5 text-[#f5b982] shrink-0 mt-0.5" />
-            <div className="flex-1 min-w-[240px]">
-              <div className="font-mono-tab text-[10.5px] uppercase text-[#f5b982] mb-1">
-                Live Takeaway ({seedCount} Unseen Roads)
+          <>
+          <ProfessorDirectorBar
+            compact
+            message={getDirectorMessage({
+              route: '/exam',
+              currentStep: getCurrentJourneyStep({
+                completedUnits,
+                missionStars,
+                hasCloneModel: Boolean(cloneModel),
+                hasNeatChampion: Boolean(neatChampion),
+                hasPpoModel: Boolean(ppoModel),
+                hasExamDone: true,
+              }),
+              examSurvivalPct: winner.survivalRatePct,
+            })}
+          />
+          <div className="anim-enter workshop-card p-4 border-l-[3px] border-l-[#d98a4a] flex flex-col gap-3">
+            <div className="flex flex-wrap items-start gap-3">
+              <Trophy className="w-5 h-5 text-[#f5b982] shrink-0 mt-0.5" />
+              <div className="flex-1 min-w-[220px]">
+                <div className="font-mono-tab text-[10.5px] uppercase text-[#f5b982] mb-1">
+                  Why Did This Driver Win? ({seedCount} Unseen Roads · {shieldParity ? 'Fair Shield Parity ON' : 'Raw Brains'})
+                </div>
+                <p className="prose-workshop m-0 text-[#f2f4f8] text-[14px]">
+                  <strong style={{ color: POLICY_META[winner.policy].color }}>{POLICY_META[winner.policy].shortLabel}</strong> led survival at{' '}
+                  <strong>{winner.survivalRatePct.toFixed(1)}%</strong> ({winner.completionRatePct.toFixed(1)}% finished, median crash margin{' '}
+                  <strong>{winner.medianMinTtc.toFixed(2)} s</strong>).{' '}
+                  {winner.policy === 'math'
+                    ? shieldParity
+                      ? 'Even with the same emergency brake on every AI, explicit geometry rules stay steady on unseen roads — training your models with more varied rain/cut-in data helps close the gap.'
+                      : 'Physics Pilot has built-in emergency braking; switch to Fair Shield Parity to give every AI the exact same brake guard!'
+                    : topFailureEntry
+                      ? `Most common crash cause across all brains: ${topFailureEntry[0]} (${topFailureEntry[1]} total crashes).`
+                      : 'Zero crashes recorded across this batch!'}
+                </p>
               </div>
-              <p className="prose-workshop m-0 text-[#f2f4f8]">
-                <strong style={{ color: POLICY_META[winner.policy].color }}>{POLICY_META[winner.policy].shortLabel}</strong> led survival at{' '}
-                <strong>{winner.survivalRatePct.toFixed(1)}%</strong> ({winner.completionRatePct.toFixed(1)}% finished, median closest TTC{' '}
-                <strong>{winner.medianMinTtc.toFixed(2)} s</strong>).
-                {topFailureEntry
-                  ? ` Most common crash cause across all brains: ${topFailureEntry[0]} (${topFailureEntry[1]} total crashes).`
-                  : ' Zero crashes recorded across this batch!'}
-              </p>
+            </div>
+
+            {/* 3 Distinct Real Category Leaders */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-2 border-t border-[rgba(180,194,214,0.12)]">
+              <div className="bg-[#090d13] rounded-[6px] p-2.5">
+                <div className="font-mono-tab text-[10px] uppercase text-[#4ade80]">Safest Driver</div>
+                <div className="text-[13.5px] font-semibold mt-0.5" style={{ color: POLICY_META[winner.policy].color }}>
+                  {POLICY_META[winner.policy].shortLabel}
+                </div>
+                <div className="font-mono-tab text-[11px] text-[#b6c2d4]">{winner.survivalRatePct.toFixed(1)}% survival</div>
+              </div>
+              {smoothestWinner && (
+                <div className="bg-[#090d13] rounded-[6px] p-2.5">
+                  <div className="font-mono-tab text-[10px] uppercase text-[#7dd3fc]">Smoothest Ride</div>
+                  <div className="text-[13.5px] font-semibold mt-0.5" style={{ color: POLICY_META[smoothestWinner.policy].color }}>
+                    {POLICY_META[smoothestWinner.policy].shortLabel}
+                  </div>
+                  <div className="font-mono-tab text-[11px] text-[#b6c2d4]">{smoothestWinner.avgRmsJerk.toFixed(1)} m/s³ jerk</div>
+                </div>
+              )}
+              {fastestSafeWinner && (
+                <div className="bg-[#090d13] rounded-[6px] p-2.5">
+                  <div className="font-mono-tab text-[10px] uppercase text-[#f5b982]">Fastest Safe Pace</div>
+                  <div className="text-[13.5px] font-semibold mt-0.5" style={{ color: POLICY_META[fastestSafeWinner.policy].color }}>
+                    {POLICY_META[fastestSafeWinner.policy].shortLabel}
+                  </div>
+                  <div className="font-mono-tab text-[11px] text-[#b6c2d4]">{fastestSafeWinner.avgSpeedKmh.toFixed(1)} km/h</div>
+                </div>
+              )}
             </div>
           </div>
+          </>
         )}
 
         {/* Live Results Matrix Table + CDF */}
@@ -247,11 +343,21 @@ export function ExamPage() {
                           <div className="font-semibold text-[14px]" style={{ color: pm.color }}>
                             {pm.shortLabel}
                           </div>
-                          {s.policy === 'rl' && (
-                            <div className="text-[10.5px] text-[#8e9cb2]">
-                              {benchmarkTrainedPpo && ppoModel ? 'Trained Browser PPO' : 'Risk Heuristic baseline'}
-                            </div>
-                          )}
+                          {(() => {
+                            const st = getModelStatus(s.policy);
+                            return (
+                              <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
+                                <span className="font-mono-tab text-[9.5px] px-1.5 py-0.5 rounded-[3px] border" style={{ color: st.color, borderColor: `${st.color}44`, background: `${st.color}12` }}>
+                                  {st.badge}
+                                </span>
+                                {st.trainTo && (
+                                  <Link to={st.trainTo} className="text-[10.5px] text-[#7dd3fc] no-underline hover:underline">
+                                    Train →
+                                  </Link>
+                                )}
+                              </div>
+                            );
+                          })()}
                         </div>
                         <div className="text-right font-mono-tab">
                           <div className="text-[18px] font-bold text-[#f2f4f8] leading-tight">
@@ -338,11 +444,21 @@ export function ExamPage() {
                       <tr key={s.policy} className="border-b border-[rgba(180,194,214,0.1)]">
                         <td className="py-3 pr-2 font-sans font-semibold" style={{ color: pm.color }}>
                           <div>{pm.shortLabel}</div>
-                          {s.policy === 'rl' && (
-                            <div className="text-[10px] text-[#8e9cb2] font-normal">
-                              {benchmarkTrainedPpo && ppoModel ? 'Trained Browser PPO' : 'Risk Heuristic baseline'}
-                            </div>
-                          )}
+                          {(() => {
+                            const st = getModelStatus(s.policy);
+                            return (
+                              <div className="flex flex-wrap items-center gap-1.5 mt-0.5 font-normal">
+                                <span className="font-mono-tab text-[9.5px] px-1.5 py-0.5 rounded-[3px] border" style={{ color: st.color, borderColor: `${st.color}44`, background: `${st.color}12` }}>
+                                  {st.badge}
+                                </span>
+                                {st.trainTo && (
+                                  <Link to={st.trainTo} className="text-[10px] text-[#7dd3fc] no-underline hover:underline">
+                                    Train →
+                                  </Link>
+                                )}
+                              </div>
+                            );
+                          })()}
                         </td>
                         <td className="py-3 px-2 font-bold text-[#f2f4f8]">
                           <div>{s.survivalRatePct.toFixed(1)}%</div>

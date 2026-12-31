@@ -127,10 +127,46 @@ export function validateRecordedSession(raw: unknown): RecordedDriveSession | nu
   };
 }
 
-function openDb(): Promise<IDBDatabase | null> {
+export type VaultSaveStatus =
+  | 'saved'
+  | 'save-failed'
+  | 'storage-unavailable'
+  | 'quota-exceeded';
+
+export interface VaultSaveResult {
+  ok: boolean;
+  status: VaultSaveStatus;
+  errorMessage?: string;
+  savedAt?: number;
+  usedFallback?: boolean;
+}
+
+function isQuotaError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const e = err as { name?: string; code?: number; message?: string };
+  return (
+    e.name === 'QuotaExceededError' ||
+    e.name === 'NS_ERROR_DOM_QUOTA_REACHED' ||
+    e.code === 22 ||
+    e.code === 1014 ||
+    (typeof e.message === 'string' && /quota/i.test(e.message))
+  );
+}
+
+/** Safely request persistent storage when supported by the browser (never throws or blocks). */
+export async function requestPersistentStorage(): Promise<boolean> {
+  if (typeof navigator === 'undefined' || !navigator.storage?.persist) return false;
+  try {
+    return await navigator.storage.persist();
+  } catch {
+    return false;
+  }
+}
+
+function openDb(): Promise<{ db: IDBDatabase | null; error?: unknown }> {
   return new Promise((resolve) => {
     if (typeof indexedDB === 'undefined') {
-      resolve(null);
+      resolve({ db: null });
       return;
     }
     try {
@@ -141,23 +177,23 @@ function openDb(): Promise<IDBDatabase | null> {
           db.createObjectStore(STORE_NAME);
         }
       };
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => resolve(null);
-    } catch {
-      resolve(null);
+      req.onsuccess = () => resolve({ db: req.result });
+      req.onerror = () => resolve({ db: null, error: req.error });
+    } catch (err) {
+      resolve({ db: null, error: err });
     }
   });
 }
 
 export async function loadVault(): Promise<VaultProgress> {
-  const db = await openDb();
+  const { db } = await openDb();
   if (db) {
     try {
-      const val = await new Promise<VaultProgress | undefined>((resolve) => {
+      const val = await new Promise<VaultProgress | undefined>((resolve, reject) => {
         const tx = db.transaction(STORE_NAME, 'readonly');
         const req = tx.objectStore(STORE_NAME).get(KEY);
         req.onsuccess = () => resolve(req.result as VaultProgress | undefined);
-        req.onerror = () => resolve(undefined);
+        req.onerror = () => reject(req.error);
       });
       if (val) {
         return {
@@ -176,61 +212,121 @@ export async function loadVault(): Promise<VaultProgress> {
         };
       }
     } catch {
-      // Fallback below
+      // Fall through to lightweight backup copy below
     }
   }
-  try {
-    const raw = localStorage.getItem(LS_FALLBACK);
-    if (raw) {
-      const parsed = JSON.parse(raw) as Partial<VaultProgress>;
-      return {
-        ...DEFAULT_PROGRESS,
-        ...parsed,
-        recordedSessions: [], // keep heavy recorded drives strictly inside IndexedDB
-      };
+  if (typeof localStorage !== 'undefined') {
+    try {
+      const raw = localStorage.getItem(LS_FALLBACK);
+      if (raw) {
+        const parsed = JSON.parse(raw) as Partial<VaultProgress>;
+        return {
+          ...DEFAULT_PROGRESS,
+          ...parsed,
+          recordedSessions: [], // keep heavy recorded drives out of the small fallback store
+        };
+      }
+    } catch {
+      // Unable to read fallback store; return safe defaults
     }
-  } catch {
-    // Ignore
   }
   return { ...DEFAULT_PROGRESS };
 }
 
-export async function saveVault(progress: VaultProgress): Promise<void> {
+/**
+ * Persist learner progress to device storage and return a structured result.
+ * Never swallows write failures or reports success before storage resolves.
+ */
+export async function saveVault(progress: VaultProgress): Promise<VaultSaveResult> {
   const boundedSessions = (progress.recordedSessions ?? []).slice(0, MAX_RECORDED_SESSIONS);
   const boundedScenarios = (progress.customScenarios ?? []).slice(0, MAX_CUSTOM_SCENARIOS);
   const boundedNotes = (progress.notebookEntries ?? []).slice(0, MAX_NOTEBOOK_ENTRIES);
+  const savedAt = Date.now();
   const payload: VaultProgress = {
     ...progress,
     recordedSessions: boundedSessions,
     customScenarios: boundedScenarios,
     notebookEntries: boundedNotes,
-    updatedAt: new Date().toISOString(),
+    updatedAt: new Date(savedAt).toISOString(),
   };
 
-  // Store lightweight metadata in localStorage fallback (never blow ~5MB quota with raw frames!)
-  try {
-    const light = {
-      ...payload,
-      recordedSessions: [],
-    };
-    localStorage.setItem(LS_FALLBACK, JSON.stringify(light));
-  } catch {
-    // Ignore quota errors
-  }
+  let primaryError: unknown = null;
+  let wrotePrimary = false;
+  let wroteFallback = false;
+  let fallbackError: unknown = null;
 
-  const db = await openDb();
+  // Attempt primary browser device store (supports full models & recorded drives)
+  const { db, error: openErr } = await openDb();
+  if (openErr) primaryError = openErr;
+
   if (db) {
     try {
-      await new Promise<void>((resolve) => {
+      await new Promise<void>((resolve, reject) => {
         const tx = db.transaction(STORE_NAME, 'readwrite');
         tx.objectStore(STORE_NAME).put(payload, KEY);
         tx.oncomplete = () => resolve();
-        tx.onerror = () => resolve();
+        tx.onerror = () => reject(tx.error ?? new Error('Device write failed.'));
+        tx.onabort = () => reject(tx.error ?? new Error('Device write was interrupted.'));
       });
-    } catch {
-      // Ignore
+      wrotePrimary = true;
+    } catch (err) {
+      primaryError = err;
     }
   }
+
+  // Write lightweight fallback copy (never puts heavy recorded frames in ~5 MB fallback)
+  if (typeof localStorage !== 'undefined') {
+    try {
+      const light = {
+        ...payload,
+        recordedSessions: [],
+      };
+      localStorage.setItem(LS_FALLBACK, JSON.stringify(light));
+      wroteFallback = true;
+    } catch (err) {
+      fallbackError = err;
+    }
+  }
+
+  if (wrotePrimary) {
+    return { ok: true, status: 'saved', savedAt, usedFallback: false };
+  }
+
+  if (wroteFallback) {
+    if (boundedSessions.length > 0 || isQuotaError(primaryError)) {
+      return {
+        ok: true,
+        status: isQuotaError(primaryError) ? 'quota-exceeded' : 'saved',
+        savedAt,
+        usedFallback: true,
+        errorMessage: isQuotaError(primaryError)
+          ? 'Device storage is nearly full. Progress summary saved, but please download a backup file.'
+          : 'Saved summary on this device using limited fallback storage. Download a backup file to keep recorded drives safe.',
+      };
+    }
+    return { ok: true, status: 'saved', savedAt, usedFallback: true };
+  }
+
+  const finalErr = primaryError ?? fallbackError;
+  if (typeof indexedDB === 'undefined' && typeof localStorage === 'undefined') {
+    return {
+      ok: false,
+      status: 'storage-unavailable',
+      errorMessage: 'Saving is turned off or unavailable in this browser window. Download a backup file to keep your progress.',
+    };
+  }
+  if (isQuotaError(finalErr)) {
+    return {
+      ok: false,
+      status: 'quota-exceeded',
+      errorMessage: 'Device storage is full. Delete old recorded drives or download a backup file.',
+    };
+  }
+  return {
+    ok: false,
+    status: 'save-failed',
+    errorMessage: 'Could not save your latest changes on this device. Please download a backup file.',
+  };
 }
 
 /** Encode learner progress into a compact copyable Progress Passport string. */

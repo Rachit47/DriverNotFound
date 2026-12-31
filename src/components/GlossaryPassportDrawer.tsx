@@ -4,9 +4,7 @@ import { X, Search, BookOpen, Copy, Download, Upload, ArrowRight, ShieldCheck, H
 import { TERM_REGISTRY } from '../ui/termRegistry.ts';
 import { ACRONYM_LIST } from '../ui/acronymRegistry.ts';
 import { useAppStore } from '../store/useAppStore.ts';
-import { decodePassport, encodePassport, validateRecordedSession, type NotebookEntry, type RecordedDriveSession } from '../storage/localVault.ts';
-import { validateCustomScenario, type CustomScenario } from '../core/scenarioForge.ts';
-import type { SerializedPpoCheckpoint } from '../ai/ppoTrainer.ts';
+import { decodePassport, encodePassport } from '../storage/localVault.ts';
 import {
   buildBackupPayload,
   estimateStorageHealth,
@@ -31,11 +29,14 @@ export function GlossaryPassportDrawer({ open, onClose }: Props) {
   const [msg, setMsg] = useState('');
   const [backupError, setBackupError] = useState('');
   const [backupPreview, setBackupPreview] = useState<BackupPreview | null>(null);
+  const [confirmReplace, setConfirmReplace] = useState(false);
   const [storageInfo, setStorageInfo] = useState<{
     backend: 'IndexedDB' | 'localStorage';
+    label: string;
     usedKb: number | null;
     quotaMb: number | null;
-  }>({ backend: 'IndexedDB', usedKb: null, quotaMb: null });
+    persisted: boolean | null;
+  }>({ backend: 'IndexedDB', label: 'Saved on this device', usedKb: null, quotaMb: null, persisted: null });
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const store = useAppStore();
@@ -200,32 +201,27 @@ export function GlossaryPassportDrawer({ open, onClose }: Props) {
 
   const applyBackup = (mode: 'merge' | 'replace') => {
     if (!backupPreview) return;
+    if (mode === 'replace' && !confirmReplace) {
+      setConfirmReplace(true);
+      return;
+    }
     const p = backupPreview.payload;
-    const cleanSessions = p.recordedSessions
-      .map((x) => validateRecordedSession(x))
-      .filter((x): x is RecordedDriveSession => x !== null);
-    const cleanScenarios = p.customScenarios
-      .map((x) => validateCustomScenario(x))
-      .filter((x): x is CustomScenario => x !== null);
-    const cleanNotes = p.notebookEntries.filter(
-      (x): x is NotebookEntry =>
-        Boolean(x && typeof x === 'object' && typeof (x as NotebookEntry).id === 'string' && typeof (x as NotebookEntry).title === 'string')
-    );
     store.importProgress(
       {
         ...p.progress,
-        ppoModel: (p.ppoCheckpoint as SerializedPpoCheckpoint | null | undefined) ?? null,
-        recordedSessions: cleanSessions,
-        customScenarios: cleanScenarios,
-        notebookEntries: cleanNotes,
+        ppoModel: p.ppoCheckpoint ?? null,
+        recordedSessions: p.recordedSessions,
+        customScenarios: p.customScenarios,
+        notebookEntries: p.notebookEntries,
       },
       mode
     );
     setMsg(
       mode === 'merge'
-        ? `Merged backup (${backupPreview.summary.unitsCount} units, ${cleanNotes.length} notes, ${cleanScenarios.length} scenarios).`
-        : `Replaced local vault from backup (${backupPreview.summary.unitsCount} units).`
+        ? `Merged backup (${backupPreview.summary.unitsCount} units, ${p.notebookEntries.length} notes, ${p.customScenarios.length} scenarios).`
+        : `Replaced progress from backup (${backupPreview.summary.unitsCount} units).`
     );
+    setConfirmReplace(false);
     setBackupPreview(null);
     setBackupError('');
   };
@@ -489,10 +485,26 @@ export function GlossaryPassportDrawer({ open, onClose }: Props) {
                 {[
                   { k: 'Academy Units', v: `${store.completedUnits.length} / 35`, c: '#d98a4a' },
                   { k: 'Mission Stars', v: `${totalStars} / 30 ★`, c: '#f5b982' },
-                  { k: 'Saved AI Twin', v: store.cloneModel ? 'Ready' : 'Default', c: store.cloneModel ? '#34d399' : '#8e9cb2' },
+                  { k: 'Saved Human Clone', v: store.cloneModel ? 'Ready' : 'Default', c: store.cloneModel ? '#34d399' : '#8e9cb2' },
                   { k: 'NEAT Champion', v: store.neatChampion ? `Gen ${store.neatChampion.generation}` : 'Starter', c: '#a78bfa' },
                   { k: 'Daily Best', v: store.dailyBestScore ? String(store.dailyBestScore) : '—', c: '#38bdf8' },
-                  { k: 'Storage', v: storageInfo.backend, c: '#4ade80' },
+                  {
+                    k: 'Save Status',
+                    v:
+                      store.saveStatus === 'saving'
+                        ? 'Saving…'
+                        : store.saveStatus === 'quota-exceeded'
+                          ? 'Storage full'
+                          : store.saveStatus === 'save-failed' || store.saveStatus === 'storage-unavailable'
+                            ? 'Save failed'
+                            : 'Saved locally',
+                    c:
+                      store.saveStatus === 'quota-exceeded' ||
+                      store.saveStatus === 'save-failed' ||
+                      store.saveStatus === 'storage-unavailable'
+                        ? '#fda4af'
+                        : '#4ade80',
+                  },
                 ].map((s) => (
                   <div key={s.k} className="bg-[#121822] border border-[rgba(180,194,214,0.14)] rounded-[6px] p-3">
                     <div className="text-[10px] text-[#8e9cb2] uppercase">{s.k}</div>
@@ -501,25 +513,39 @@ export function GlossaryPassportDrawer({ open, onClose }: Props) {
                 ))}
               </div>
 
+              {(store.saveError || store.usedFallbackStorage) && (
+                <div className="bg-[#f59e0b]/12 border border-[#f59e0b]/45 rounded-[6px] p-3 text-[12px] text-[#fde68a] flex flex-col gap-2">
+                  <div>
+                    <strong>Backup recommended:</strong>{' '}
+                    {store.saveError ?? 'Using limited device storage. Download a backup file to keep everything safe.'}
+                  </div>
+                  <button type="button" onClick={handleExportBackup} className="dnf-btn dnf-btn-warm self-start !min-h-[32px] !text-[11.5px]">
+                    <Download className="w-3.5 h-3.5" /> Download Backup File
+                  </button>
+                </div>
+              )}
+
               {/* Storage Health Readout */}
               <div className="bg-[#090d13] border border-[rgba(180,194,214,0.14)] rounded-[6px] px-3 py-2 flex items-center justify-between gap-2 text-[11.5px] font-mono-tab text-[#b6c2d4]">
                 <span className="inline-flex items-center gap-1.5">
-                  <HardDrive className="w-3.5 h-3.5 text-[#34d399]" /> Local Storage Health
+                  <HardDrive className="w-3.5 h-3.5 text-[#34d399]" /> {storageInfo.label}
                 </span>
                 <span>
-                  {storageInfo.usedKb !== null
-                    ? `${storageInfo.usedKb} KB${storageInfo.quotaMb ? ` / ${storageInfo.quotaMb} MB` : ''}`
-                    : 'Active · Local only'}
+                  {store.lastSavedAt
+                    ? `Saved ${new Date(store.lastSavedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+                    : storageInfo.usedKb !== null
+                      ? `${storageInfo.usedKb} KB${storageInfo.quotaMb ? ` / ${storageInfo.quotaMb} MB` : ''}`
+                      : 'No account needed'}
                 </span>
               </div>
 
               {/* Full .dnf Backup & Safe Restore */}
               <div className="workshop-card p-3.5 flex flex-col gap-2.5">
                 <div className="font-mono-tab text-[10.5px] text-[#d98a4a] uppercase font-bold">
-                  Full Backup (.dnf · Schema v2)
+                  Full Backup File (.dnf · Safe &amp; Portable)
                 </div>
                 <p className="text-[12px] text-[#b6c2d4] m-0 leading-snug">
-                  Exports progress, stars, Clone MLP, NEAT Champion, PPO checkpoint, recorded drives, custom scenarios, and notebook entries (max 5 MB).
+                  Saves all units, stars, trained models (Clone, NEAT, PPO), recorded drives, custom roads, and notebook entries into one file (max 5 MB).
                 </p>
                 <div className="grid grid-cols-2 gap-2">
                   <button type="button" onClick={handleExportBackup} className="dnf-btn dnf-btn-warm w-full">
@@ -548,30 +574,48 @@ export function GlossaryPassportDrawer({ open, onClose }: Props) {
                 {backupPreview && (
                   <div className="bg-[#090d13] border border-[#34d399]/40 rounded-[6px] p-3 flex flex-col gap-2">
                     <div className="font-mono-tab text-[10.5px] text-[#4ade80] uppercase font-bold">
-                      Backup Ready to Restore (v{backupPreview.summary.schemaVersion})
+                      Import Preview (Backup v{backupPreview.summary.backupVersion}{backupPreview.summary.migratedFromV1 ? ' · Upgraded from v1' : ''})
                     </div>
                     <div className="text-[12px] text-[#dbe6f5] leading-snug">
                       <strong>{backupPreview.summary.learnerName}</strong> · {backupPreview.summary.unitsCount}/35 units ·{' '}
                       {backupPreview.summary.starsTotal} ★ · Clone: {backupPreview.summary.hasClone ? 'Yes' : 'No'} · NEAT:{' '}
-                      {backupPreview.summary.hasNeat ? 'Yes' : 'No'} · {backupPreview.summary.customScenarios} scenarios ·{' '}
+                      {backupPreview.summary.hasNeat ? 'Yes' : 'No'} · PPO: {backupPreview.summary.hasPpo ? 'Yes' : 'No'} ·{' '}
+                      {backupPreview.summary.recordedSessions} drives · {backupPreview.summary.customScenarios} custom roads ·{' '}
                       {backupPreview.summary.notebookEntries} notes
                     </div>
-                    <div className="grid grid-cols-2 gap-2">
-                      <button type="button" onClick={() => applyBackup('merge')} className="dnf-btn dnf-btn-emerald">
-                        Merge Safely
-                      </button>
-                      <button type="button" onClick={() => applyBackup('replace')} className="dnf-btn dnf-btn-danger">
-                        Replace All
-                      </button>
-                    </div>
+                    {confirmReplace ? (
+                      <div className="bg-[#f43f5e]/12 border border-[#f43f5e]/45 rounded-[5px] p-2.5 flex flex-col gap-2 text-[12px] text-[#fecdd3]">
+                        <div>Replace all current progress, models, drives, and notes on this device with this backup?</div>
+                        <div className="grid grid-cols-2 gap-2">
+                          <button type="button" onClick={() => setConfirmReplace(false)} className="dnf-btn">
+                            Cancel
+                          </button>
+                          <button type="button" onClick={() => applyBackup('replace')} className="dnf-btn dnf-btn-danger">
+                            Confirm Replace
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-2 gap-2">
+                        <button type="button" onClick={() => applyBackup('merge')} className="dnf-btn dnf-btn-emerald">
+                          Merge with current progress
+                        </button>
+                        <button type="button" onClick={() => applyBackup('replace')} className="dnf-btn dnf-btn-danger">
+                          Replace all current progress
+                        </button>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
 
               <div className="workshop-card p-3.5 flex flex-col gap-2.5">
                 <div className="font-mono-tab text-[10.5px] text-[#4ade80] uppercase font-bold flex items-center gap-1.5">
-                  <ShieldCheck className="w-3.5 h-3.5" /> DNF1 Progress Passport
+                  <ShieldCheck className="w-3.5 h-3.5" /> Quick Progress Passport (Summary Only)
                 </div>
+                <p className="text-[11.5px] text-[#8e9cb2] m-0 leading-snug">
+                  Short code for completed lessons and stars only. Use the <strong>.dnf backup file</strong> above to save models, recorded drives, and notebook notes.
+                </p>
                 <div className="flex gap-2">
                   <input
                     readOnly

@@ -24,6 +24,7 @@ import {
   Maximize2,
   Minimize2,
   ChevronDown,
+  HelpCircle,
 } from 'lucide-react';
 import { Float32Mlp, makeClonePolicy } from '../ai/behavioralCloning.ts';
 import { classicalMathPolicy } from '../ai/classicalController.ts';
@@ -33,7 +34,11 @@ import { makeNeatPolicy, STARTER_NEAT_CHAMPION } from '../ai/starterChampion.ts'
 import { audioEngine } from '../audio/audioEngine.ts';
 import type { RecordedDriveFrame } from '../storage/localVault.ts';
 import { DecisionRecorderPanel } from '../components/DecisionRecorderPanel.tsx';
+import { ExperimentWorkbenchPanel } from '../components/ExperimentWorkbenchPanel.tsx';
+import { ProfessorDirectorBar } from '../components/ProfessorDirectorBar.tsx';
 import { ScenarioForgePanel } from '../components/ScenarioForgePanel.tsx';
+import { getDirectorMessage } from '../core/directorRules.ts';
+import { getCurrentJourneyStep } from '../core/journeySpine.ts';
 import { TermBadge } from '../components/TermRefresherModal.tsx';
 import { TopBar } from '../components/TopBar.tsx';
 import {
@@ -72,9 +77,41 @@ import { useDocumentTitle } from '../hooks/useDocumentTitle.ts';
 import { serializeTelemetryCsv, type TelemetryRow } from '../utils/csvCodec.ts';
 import { decodeReplayParams, encodeReplayParams } from '../utils/urlCodec.ts';
 
-type PlayTab = 'missions' | 'battle' | 'daily' | 'forge';
+type PlayTab = 'missions' | 'battle' | 'daily' | 'forge' | 'experiments';
 
 const WELCOME_LS_KEY = 'dnf_play_welcomed_v1';
+const COACH_LS_KEY = 'dnf_play_coach_dismissed_v1';
+
+const CHAOS_LABELS: Record<ChaosKind, string> = {
+  'stalled-car': 'Stalled Car',
+  'auto-cutin': 'Cut-In Auto',
+  'wrong-way': 'Wrong Way',
+  puddle: 'Puddle',
+  cone: 'Cone',
+};
+
+const HUD_METRIC_TIPS: Record<'speed' | 'ttc' | 'jerk' | 'grip', { title: string; line1: string; line2: string }> = {
+  speed: {
+    title: 'Speed',
+    line1: 'How fast Unit 404 is moving right now.',
+    line2: 'Higher speed needs much more room to brake.',
+  },
+  ttc: {
+    title: 'Crash Margin (TTC)',
+    line1: 'Seconds left before impact if nobody brakes.',
+    line2: 'Green > 2.4s is safe. Red < 1.0s is danger.',
+  },
+  jerk: {
+    title: 'Smoothness (Jerk)',
+    line1: 'How suddenly the car brakes or turns.',
+    line2: 'Lower number = smoother, safer ride.',
+  },
+  grip: {
+    title: 'Road Grip (μ)',
+    line1: '1.0 = dry road, 0.4 = slippery rain.',
+    line2: 'Low grip makes stopping and turning harder.',
+  },
+};
 
 const SALIENCY_LABELS = [
   'Far Left',
@@ -110,6 +147,7 @@ export function ProvingGroundPage() {
   const lens = useAppStore((s) => s.lens);
   const toggleLens = useAppStore((s) => s.toggleLens);
   const activeTermId = useAppStore((s) => s.activeTermId);
+  const completedUnits = useAppStore((s) => s.completedUnits);
   const missionStars = useAppStore((s) => s.missionStars);
   const setMissionStars = useAppStore((s) => s.setMissionStars);
   const recordDailyScore = useAppStore((s) => s.recordDailyScore);
@@ -156,6 +194,15 @@ export function ProvingGroundPage() {
   );
   const [stageExpanded, setStageExpanded] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(false);
+  const [legendOpen, setLegendOpen] = useState(false);
+  const [activeHudTip, setActiveHudTip] = useState<'speed' | 'ttc' | 'jerk' | 'grip' | null>(null);
+  const [coachStage, setCoachStage] = useState<0 | 1 | 2>(() => {
+    try {
+      return localStorage.getItem(COACH_LS_KEY) === '1' ? 2 : 0;
+    } catch {
+      return 0;
+    }
+  });
   const [touchPadOn, setTouchPadOn] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
     return window.innerWidth < 1024 || window.matchMedia?.('(pointer: coarse)').matches === true;
@@ -382,7 +429,7 @@ export function ProvingGroundPage() {
       skipAutoResetCountRef.current -= 1;
       return;
     }
-    if (tab === 'forge') return;
+    if (tab === 'forge' || tab === 'experiments') return;
     const seedForRun =
       tab === 'missions' && !dynamicTraffic
         ? activeMission.seed
@@ -711,15 +758,26 @@ export function ProvingGroundPage() {
     audioEngine.playClick();
     if (!simRef.current) return;
     simRef.current.injectChaos(kind, targetS, targetLane);
-    setStatusMsg(`Added ${kind.replace('-', ' ')} ahead`);
+    setStatusMsg(`Added ${CHAOS_LABELS[kind]} ahead`);
+    setCoachStage((prev) => (prev === 0 ? 1 : prev));
   };
+
+  const dismissCoach = () => {
+    setCoachStage(2);
+    try {
+      localStorage.setItem(COACH_LS_KEY, '1');
+    } catch {
+      // Ignore storage errors
+    }
+  };
+  void dismissCoach;
 
   const handleShare = async () => {
     const sim = simRef.current;
     if (!sim) return;
     const qs = encodeReplayParams({
       seed: sim.config.seed,
-      mode: manualMode ? 'manual' : tab === 'missions' || tab === 'forge' ? 'campaign' : tab,
+      mode: manualMode ? 'manual' : tab === 'missions' || tab === 'forge' || tab === 'experiments' ? 'campaign' : tab,
       preset: sim.config.corridorId,
       weather: sim.config.weather,
       focus: focusPolicy,
@@ -754,6 +812,24 @@ export function ProvingGroundPage() {
     : 0;
   const hasNextMission = tab === 'missions' && missionIdx < CAMPAIGN_MISSIONS.length - 1;
 
+  // Calm 1-line plain-English action caption so beginners understand WHY cars move
+  const liveCaption = (() => {
+    if (!focusEgo) return 'Loading highway sensor view…';
+    if (focusEgo.crashed) return 'Impact occurred — tap Replay or try a lower speed.';
+    if (focusEgo.mrmActive) return 'Unsafe conditions — pulling calmly toward the shoulder.';
+    if (focusEgo.shieldActive) return 'Safety brake stepped in! Gap ahead closed too fast.';
+    if (focusEgo.frontTtc < 1.2) return 'Red rays! Close obstacle ahead → braking hard to avoid a hit.';
+    if (focusEgo.frontTtc < 2.6) {
+      if (focusEgo.stateLabel.toLowerCase().includes('lane') || Math.abs(focusEgo.aLat) > 0.8) {
+        return 'Yellow rays spotted slow traffic → shifting smoothly into open lane.';
+      }
+      return 'Yellow rays spotted a gap shrinking → easing off speed ahead.';
+    }
+    if (focusEgo.mu < 0.6) return 'Slippery road (low grip) → holding extra safe space.';
+    if (Math.abs(focusEgo.aLat) > 0.8) return 'Steering smoothly into the clearer lane ahead.';
+    return 'Green rays see open road ahead → cruising calmly.';
+  })();
+
   const setTouchKey = (k: 'left' | 'right' | 'gas' | 'brake', val: boolean) => {
     audioEngine.unlock();
     keysRef.current[k] = val;
@@ -765,7 +841,7 @@ export function ProvingGroundPage() {
   return (
     <div
       className={
-        tab === 'forge'
+        tab === 'forge' || tab === 'experiments'
           ? 'min-h-screen flex flex-col bg-[#07090d] text-[#f2f4f8]'
           : 'min-h-screen lg:h-dvh flex flex-col bg-[#07090d] text-[#f2f4f8]'
       }
@@ -802,7 +878,14 @@ export function ProvingGroundPage() {
               onClick={() => setTab('forge')}
               className={`dnf-seg-btn ${tab === 'forge' ? 'active' : ''}`}
             >
-              Custom Forge
+              Scenarios
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab('experiments')}
+              className={`dnf-seg-btn ${tab === 'experiments' ? 'active' : ''}`}
+            >
+              Experiments
             </button>
           </div>
 
@@ -885,6 +968,17 @@ export function ProvingGroundPage() {
           </button>
           <button
             type="button"
+            onClick={() => setLegendOpen((v) => !v)}
+            className={`dnf-btn !min-h-[44px] sm:!min-h-[34px] !py-1 !px-2.5 !text-[12px] ${legendOpen ? 'dnf-btn-amber' : ''}`}
+            aria-expanded={legendOpen}
+            aria-label="Symbols map key"
+            title="What's on screen?"
+          >
+            <HelpCircle className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
+            <span>Symbols</span>
+          </button>
+          <button
+            type="button"
             onClick={handleShare}
             className="hidden sm:inline-flex dnf-btn !min-h-[34px] !py-1 !px-2.5"
             title="Copy Shareable Replay URL"
@@ -914,7 +1008,17 @@ export function ProvingGroundPage() {
               Tools <ChevronDown className="w-3.5 h-3.5" />
             </button>
             {toolsOpen && (
-              <div className="anim-modal absolute right-0 top-[calc(100%+6px)] w-[210px] bg-[#121822] border border-[rgba(180,194,214,0.28)] rounded-[8px] shadow-2xl p-2 flex flex-col gap-1.5 z-[110]">
+              <div className="anim-modal absolute right-0 top-[calc(100%+6px)] w-[216px] bg-[#121822] border border-[rgba(180,194,214,0.28)] rounded-[8px] shadow-2xl p-2 flex flex-col gap-1.5 z-[110]">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDrawerOpen((o) => !o);
+                    setToolsOpen(false);
+                  }}
+                  className="dnf-btn w-full !justify-start"
+                >
+                  <SlidersHorizontal className="w-3.5 h-3.5" /> Open XAI Inspector
+                </button>
                 {tab !== 'daily' && (
                   <>
                     <button
@@ -975,25 +1079,30 @@ export function ProvingGroundPage() {
           <button
             type="button"
             onClick={() => setDrawerOpen((o) => !o)}
-            className="dnf-btn !min-h-[44px] !min-w-[44px] sm:!min-h-[34px] sm:!min-w-0 !py-1 !px-2.5"
+            className="hidden sm:inline-flex dnf-btn !min-h-[34px] !py-1 !px-2.5"
             title="Toggle XAI Inspector (Hotkey X)"
             aria-label="Toggle XAI Inspector"
           >
-            <SlidersHorizontal className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
-            <span className="hidden sm:inline">Inspector</span>
+            <SlidersHorizontal className="w-3.5 h-3.5" />
+            <span>Inspector</span>
           </button>
         </div>
       </div>
 
-      {/* Embedded Custom Scenario Forge Tab */}
+      {/* Embedded Custom Scenario Forge & Library Tab */}
       {tab === 'forge' && (
         <ScenarioForgePanel onLaunchScenario={launchCustomScenario} />
+      )}
+
+      {/* Embedded Multi-Config Experiment Workbench Tab */}
+      {tab === 'experiments' && (
+        <ExperimentWorkbenchPanel />
       )}
 
       {/* Main Split Grid */}
       <div
         className={
-          tab === 'forge'
+          tab === 'forge' || tab === 'experiments'
             ? 'dnf-cockpit-grid flex-1 min-h-[500px] relative'
             : 'dnf-cockpit-grid flex-1 min-h-0 relative overflow-hidden'
         }
@@ -1006,11 +1115,61 @@ export function ProvingGroundPage() {
               : 'flex flex-col min-h-0 relative bg-[#07090d]'
           }
         >
+          {/* State-Aware Professor Easimov Director Strip (zero-cost, non-blocking) */}
+          {tab !== 'forge' && tab !== 'experiments' && (
+            <div className="px-2 py-1 bg-[#090d13] border-b border-[rgba(180,194,214,0.12)]">
+              <ProfessorDirectorBar
+                compact
+                message={getDirectorMessage({
+                  route: '/play',
+                  currentStep: getCurrentJourneyStep({
+                    completedUnits,
+                    missionStars,
+                    hasCloneModel: Boolean(cloneModel),
+                    hasNeatChampion: Boolean(neatChampion),
+                    hasPpoModel: Boolean(ppoModel),
+                  }),
+                  isFirstPlayVisit: coachStage === 0,
+                  crashed: Boolean(focusEgo?.crashed),
+                  weather: snapshot?.weather,
+                  perceptionMode,
+                })}
+                onAction={(msg) => {
+                  if (msg.actionKind === 'kalman') {
+                    setPerceptionMode('fused-kalman');
+                    handleRetrySameSeed();
+                  } else if (msg.actionKind === 'replay') {
+                    handleRetrySameSeed();
+                  }
+                }}
+              />
+            </div>
+          )}
+
+          {/* Calm 1-line live plain-English action caption */}
+          {tab !== 'forge' && (
+            <div className="bg-[#090d13] border-b border-[rgba(180,194,214,0.12)] px-3 py-1 flex items-center gap-2 text-[11.5px] sm:text-[12px] text-[#dbe6f5]">
+              <span
+                className="w-2 h-2 rounded-full shrink-0"
+                style={{
+                  background: !focusEgo
+                    ? '#38bdf8'
+                    : focusEgo.crashed || focusEgo.frontTtc < 1.2
+                      ? '#f43f5e'
+                      : focusEgo.frontTtc < 2.6 || focusEgo.mu < 0.6
+                        ? '#f59e0b'
+                        : '#34d399',
+                }}
+              />
+              <span className="truncate">{liveCaption}</span>
+            </div>
+          )}
+
           <div
             className={
               tab === 'forge'
                 ? 'relative flex-1 min-h-[420px]'
-                : 'relative flex-1 min-h-[260px] sm:min-h-[340px] lg:min-h-0'
+                : 'relative flex-1 min-h-[290px] sm:min-h-[340px] lg:min-h-0'
             }
           >
             <HighwayCanvas
@@ -1027,157 +1186,86 @@ export function ProvingGroundPage() {
               }}
             />
 
-            {/* Unified non-overlapping Top HUD Overlay (Telemetry + Record + Status + Fullscreen + Toast) */}
-            <div className="absolute top-2.5 left-2.5 right-2.5 z-20 flex flex-col gap-2 pointer-events-none">
-              <div className="flex items-start justify-between gap-2 flex-wrap">
+            {/* Unified non-overlapping Top HUD Overlay (Telemetry + Record + Status + Fullscreen + Legend + Toast) */}
+            <div className="absolute top-2 left-2 right-2 z-20 flex flex-col gap-1.5 pointer-events-none">
+              <div className="flex items-start justify-between gap-1.5 w-full min-w-0">
                 {focusEgo && (
-                  <div className="bg-[#090d13]/92 border border-[rgba(180,194,214,0.22)] rounded-[6px] px-2.5 sm:px-3 py-1 sm:py-1.5 pointer-events-auto flex items-center gap-2.5 sm:gap-3.5 flex-wrap">
-                    <div>
-                      <div className="font-mono-tab text-[9.5px] sm:text-[10px] text-[#8e9cb2] uppercase flex items-center">
-                        Speed <span className="hidden sm:inline-flex"><TermBadge termId="pure-pursuit" /></span>
+                  <div className="bg-[#090d13]/92 border border-[rgba(180,194,214,0.22)] rounded-[6px] px-2 sm:px-3 py-1 sm:py-1.5 pointer-events-auto flex items-center gap-2 sm:gap-3.5 flex-wrap min-w-0 max-w-[calc(100%-46px)]">
+                    <button
+                      type="button"
+                      onClick={() => setActiveHudTip((t) => (t === 'speed' ? null : 'speed'))}
+                      className="text-left bg-transparent border-0 p-0 cursor-pointer"
+                      aria-label="Speed metric explanation"
+                    >
+                      <div className="font-mono-tab text-[9px] sm:text-[10px] text-[#8e9cb2] uppercase flex items-center">
+                        Speed
                       </div>
-                      <div className="font-mono-tab text-[13.5px] sm:text-[15px] font-bold text-[#f2f4f8]">
-                        {(focusEgo.v * 3.6).toFixed(0)} <span className="text-[10px] font-normal text-[#8e9cb2]">km/h</span>
+                      <div className="font-mono-tab text-[12.5px] sm:text-[15px] font-bold text-[#f2f4f8] leading-tight">
+                        {(focusEgo.v * 3.6).toFixed(0)} <span className="text-[9.5px] font-normal text-[#8e9cb2]">km/h</span>
                       </div>
-                    </div>
-                    <div>
-                      <div className="font-mono-tab text-[9.5px] sm:text-[10px] text-[#8e9cb2] uppercase flex items-center">
-                        TTC <span className="hidden sm:inline-flex"><TermBadge termId="ttc" /></span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setActiveHudTip((t) => (t === 'ttc' ? null : 'ttc'))}
+                      className="text-left bg-transparent border-0 p-0 cursor-pointer"
+                      aria-label="Crash Margin TTC metric explanation"
+                    >
+                      <div className="font-mono-tab text-[9px] sm:text-[10px] text-[#8e9cb2] uppercase flex items-center gap-0.5">
+                        {lens === 'plain' ? 'Crash Margin' : 'TTC'}
                       </div>
                       <div
-                        className="font-mono-tab text-[13.5px] sm:text-[15px] font-bold"
+                        className="font-mono-tab text-[12.5px] sm:text-[15px] font-bold leading-tight"
                         style={{ color: ttcColor(focusEgo.frontTtc) }}
-                        title="Time-to-Collision: higher is safer"
                       >
                         {focusEgo.frontTtc > 30 ? '∞' : `${focusEgo.frontTtc.toFixed(2)}s`}
                       </div>
-                    </div>
-                    <div className="hidden sm:block">
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setActiveHudTip((t) => (t === 'jerk' ? null : 'jerk'))}
+                      className="hidden sm:block text-left bg-transparent border-0 p-0 cursor-pointer"
+                      aria-label="Smoothness Jerk metric explanation"
+                    >
                       <div className="font-mono-tab text-[10px] text-[#8e9cb2] uppercase flex items-center">
-                        Jerk <TermBadge termId="jerk" />
+                        {lens === 'plain' ? 'Smooth' : 'Jerk'}
                       </div>
-                      <div
-                        className="font-mono-tab text-[14.5px] font-bold text-[#f2f4f8]"
-                        title="Smoothness in m/s³: lower is smoother"
-                      >
+                      <div className="font-mono-tab text-[14.5px] font-bold text-[#f2f4f8] leading-tight">
                         {Math.abs(focusEgo.jerk).toFixed(1)} <span className="text-[10px] text-[#8e9cb2] font-normal">m/s³</span>
                       </div>
-                    </div>
-                    <div>
-                      <div className="font-mono-tab text-[9.5px] sm:text-[10px] text-[#8e9cb2] uppercase flex items-center">
-                        μ <span className="hidden sm:inline-flex"><TermBadge termId="friction-circle" /></span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setActiveHudTip((t) => (t === 'grip' ? null : 'grip'))}
+                      className="text-left bg-transparent border-0 p-0 cursor-pointer"
+                      aria-label="Road Grip metric explanation"
+                    >
+                      <div className="font-mono-tab text-[9px] sm:text-[10px] text-[#8e9cb2] uppercase flex items-center">
+                        {lens === 'plain' ? 'Road Grip' : 'μ Grip'}
                       </div>
                       <div
-                        className="font-mono-tab text-[13.5px] sm:text-[14.5px] font-bold"
+                        className="font-mono-tab text-[12.5px] sm:text-[14.5px] font-bold leading-tight"
                         style={{ color: focusEgo.slipping ? '#f43f5e' : '#34d399' }}
-                        title="Surface friction: higher gives stronger grip"
                       >
                         {focusEgo.mu.toFixed(2)}
                       </div>
-                    </div>
+                    </button>
                     <div className="hidden md:block">
                       <div className="font-mono-tab text-[10px] text-[#8e9cb2] uppercase">
                         {snapshot?.endless ? 'Distance' : 'Progress'}
                       </div>
-                      <div className="font-mono-tab text-[14px] font-bold text-[#d98a4a]">
+                      <div className="font-mono-tab text-[14px] font-bold text-[#d98a4a] leading-tight">
                         {Math.round(focusEgo.s)} m{snapshot?.endless ? ' ∞' : ` / ${snapshot?.durationMeters ?? 550} m`}
                       </div>
                     </div>
                   </div>
                 )}
 
-                <div className="flex items-center gap-1.5 ml-auto pointer-events-auto flex-wrap justify-end">
-                  {/* Real Manual Drive Recorder Pill (10 Hz human demonstrations → IndexedDB) */}
-                  {manualMode && !debriefEvent && !showWelcome && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => setTouchPadOn((v) => !v)}
-                        className={`inline-flex items-center gap-1 px-2.5 py-1 min-h-[36px] sm:min-h-[34px] rounded-[5px] border font-mono-tab text-[10.5px] cursor-pointer ${
-                          touchPadOn
-                            ? 'bg-[#d98a4a]/20 border-[#d98a4a]/55 text-[#f5b982]'
-                            : 'bg-[#090d13]/90 border-[rgba(180,194,214,0.26)] text-[#b6c2d4]'
-                        }`}
-                        title="Toggle on-screen touch pedals"
-                        aria-label="Toggle on-screen touch pedals"
-                      >
-                        <Gamepad2 className="w-3.5 h-3.5" />
-                        <span className="hidden sm:inline">Pad</span>
-                      </button>
-
-                      <div className="flex items-center gap-1.5 bg-[#090d13]/92 border border-[rgba(180,194,214,0.28)] rounded-full px-2.5 py-0.5 shadow-lg">
-                        {recState === 'idle' ? (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              recFramesRef.current = [];
-                              setRecFrameCount(0);
-                              setRecState('recording');
-                              setStatusMsg('Recording manual drive (10 Hz)…');
-                            }}
-                            className="inline-flex items-center gap-1.5 bg-transparent border-0 text-[#fda4af] font-mono-tab text-[11px] font-bold cursor-pointer min-h-[30px]"
-                            title="Record your manual drive to train Clone Lab"
-                          >
-                            <span className="w-2.5 h-2.5 rounded-full bg-[#f43f5e]" /> Record
-                          </button>
-                        ) : (
-                          <>
-                            <span className="font-mono-tab text-[10.5px] text-[#f2f4f8] flex items-center gap-1.5 pr-1">
-                              <span className={`w-2 h-2 rounded-full ${recState === 'recording' ? 'bg-[#f43f5e] animate-pulse' : 'bg-[#f59e0b]'}`} />
-                              {recFrameCount}f
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => setRecState((s) => (s === 'recording' ? 'paused' : 'recording'))}
-                              className="px-2 py-0.5 rounded-[4px] bg-[#171f2c] border border-[rgba(180,194,214,0.24)] text-[#f2f4f8] font-mono-tab text-[10px] cursor-pointer min-h-[28px]"
-                              aria-label={recState === 'recording' ? 'Pause recording' : 'Resume recording'}
-                            >
-                              {recState === 'recording' ? '❚❚' : '▶'}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const frames = recFramesRef.current;
-                                if (frames.length >= 3) {
-                                  addRecordedSession({
-                                    id: `rec-${Date.now()}`,
-                                    label: `${corridorMeta.city} · ${frames.length}f`,
-                                    corridorId: corridorMeta.id,
-                                    weather: snapshot?.weather ?? 'dry',
-                                    seed: activeSeed,
-                                    createdAt: new Date().toISOString(),
-                                    frames: [...frames],
-                                  });
-                                  setStatusMsg(`Saved ${frames.length} human frames to Clone Lab!`);
-                                } else {
-                                  setStatusMsg('Drive a little further (≥3 moving frames) before saving.');
-                                }
-                                recFramesRef.current = [];
-                                setRecFrameCount(0);
-                                setRecState('idle');
-                              }}
-                              className="px-2 py-0.5 rounded-[4px] bg-[#34d399]/20 border border-[#34d399]/55 text-[#6ee7b7] font-mono-tab text-[10px] font-bold cursor-pointer min-h-[28px]"
-                              aria-label="Stop and save recorded session"
-                            >
-                              ■ Save
-                            </button>
-                          </>
-                        )}
-                      </div>
-                    </>
-                  )}
-
-                  {statusMsg && !debriefEvent && !showWelcome && (
-                    <div className="hidden xl:block bg-[#090d13]/92 border border-[#34d399]/45 text-[#a7f3d0] font-mono-tab text-[11px] px-2.5 py-1.5 rounded-[5px] max-w-[260px] truncate">
-                      {statusMsg}
-                    </div>
-                  )}
-
-                  {/* Expand / Fullscreen Stage button */}
+                <div className="flex items-center gap-1.5 shrink-0 pointer-events-auto">
+                  {/* Expand / Fullscreen Stage button — always inside viewport bounds */}
                   <button
                     type="button"
                     onClick={() => setStageExpanded((v) => !v)}
-                    className="inline-flex items-center justify-center w-[38px] h-[38px] sm:w-[34px] sm:h-[34px] rounded-[5px] bg-[#090d13]/88 border border-[rgba(180,194,214,0.3)] text-[#f2f4f8] cursor-pointer hover:border-[#d98a4a]"
+                    className="inline-flex items-center justify-center w-[36px] h-[36px] sm:w-[34px] sm:h-[34px] rounded-[5px] bg-[#090d13]/92 border border-[rgba(180,194,214,0.3)] text-[#f2f4f8] cursor-pointer hover:border-[#d98a4a] shrink-0"
                     aria-label={stageExpanded ? 'Exit fullscreen road' : 'Expand road fullscreen'}
                     title={stageExpanded ? 'Exit fullscreen' : 'Expand fullscreen'}
                   >
@@ -1185,6 +1273,232 @@ export function ProvingGroundPage() {
                   </button>
                 </div>
               </div>
+
+              {/* Manual-mode Recorder & Touch Pad strip (flows cleanly below HUD, zero right-edge clipping) */}
+              {manualMode && !debriefEvent && !showWelcome && (
+                <div className="flex items-center gap-1.5 pointer-events-auto flex-wrap">
+                  <button
+                    type="button"
+                    onClick={() => setTouchPadOn((v) => !v)}
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 min-h-[34px] rounded-[5px] border font-mono-tab text-[10.5px] cursor-pointer ${
+                      touchPadOn
+                        ? 'bg-[#d98a4a]/20 border-[#d98a4a]/55 text-[#f5b982]'
+                        : 'bg-[#090d13]/90 border-[rgba(180,194,214,0.26)] text-[#b6c2d4]'
+                    }`}
+                    title="Toggle on-screen touch pedals"
+                    aria-label="Toggle on-screen touch pedals"
+                  >
+                    <Gamepad2 className="w-3.5 h-3.5" />
+                    <span>Pedals</span>
+                  </button>
+
+                  <div className="flex items-center gap-1.5 bg-[#090d13]/92 border border-[rgba(180,194,214,0.28)] rounded-full px-2.5 py-0.5 shadow-lg">
+                    {recState === 'idle' ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          recFramesRef.current = [];
+                          setRecFrameCount(0);
+                          setRecState('recording');
+                          setStatusMsg('Recording manual drive (10 Hz)…');
+                        }}
+                        className="inline-flex items-center gap-1.5 bg-transparent border-0 text-[#fda4af] font-mono-tab text-[11px] font-bold cursor-pointer min-h-[30px]"
+                        title="Record your manual drive to train Clone Lab"
+                      >
+                        <span className="w-2.5 h-2.5 rounded-full bg-[#f43f5e]" /> Record
+                      </button>
+                    ) : (
+                      <>
+                        <span className="font-mono-tab text-[10.5px] text-[#f2f4f8] flex items-center gap-1.5 pr-1">
+                          <span className={`w-2 h-2 rounded-full ${recState === 'recording' ? 'bg-[#f43f5e] animate-pulse' : 'bg-[#f59e0b]'}`} />
+                          {recFrameCount}f
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setRecState((s) => (s === 'recording' ? 'paused' : 'recording'))}
+                          className="px-2 py-0.5 rounded-[4px] bg-[#171f2c] border border-[rgba(180,194,214,0.24)] text-[#f2f4f8] font-mono-tab text-[10px] cursor-pointer min-h-[28px]"
+                          aria-label={recState === 'recording' ? 'Pause recording' : 'Resume recording'}
+                        >
+                          {recState === 'recording' ? '❚❚' : '▶'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const frames = recFramesRef.current;
+                            if (frames.length >= 3) {
+                              addRecordedSession({
+                                id: `rec-${Date.now()}`,
+                                label: `${corridorMeta.city} · ${frames.length}f`,
+                                corridorId: corridorMeta.id,
+                                weather: snapshot?.weather ?? 'dry',
+                                seed: activeSeed,
+                                createdAt: new Date().toISOString(),
+                                frames: [...frames],
+                              });
+                              setStatusMsg(`Saved ${frames.length} human frames to Clone Lab!`);
+                            } else {
+                              setStatusMsg('Drive a little further (≥3 moving frames) before saving.');
+                            }
+                            recFramesRef.current = [];
+                            setRecFrameCount(0);
+                            setRecState('idle');
+                          }}
+                          className="px-2 py-0.5 rounded-[4px] bg-[#34d399]/20 border border-[#34d399]/55 text-[#6ee7b7] font-mono-tab text-[10px] font-bold cursor-pointer min-h-[28px]"
+                          aria-label="Stop and save recorded session"
+                        >
+                          ■ Save
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* Crisp 2-line Plain-English HUD Metric Popover */}
+              {activeHudTip && (
+                <div className="anim-modal self-start max-w-[min(300px,100%)] bg-[#121822]/96 border border-[#d98a4a]/50 rounded-[7px] px-3 py-2 shadow-xl pointer-events-auto flex items-start justify-between gap-2">
+                  <div className="text-[12px] leading-snug">
+                    <div className="font-mono-tab text-[10.5px] font-bold uppercase text-[#f5b982]">
+                      {HUD_METRIC_TIPS[activeHudTip].title}
+                    </div>
+                    <div className="text-[#f2f4f8] mt-0.5">{HUD_METRIC_TIPS[activeHudTip].line1}</div>
+                    <div className="text-[#b6c2d4]">{HUD_METRIC_TIPS[activeHudTip].line2}</div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setActiveHudTip(null)}
+                    className="bg-transparent border-0 text-[#8e9cb2] hover:text-[#f2f4f8] p-0.5 cursor-pointer shrink-0"
+                    aria-label="Close metric tip"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
+
+              {/* 1-Tap Dynamic "? Symbols" Visual Legend Overlay (lists only active elements on screen) */}
+              {legendOpen && (() => {
+                const activePolicies = new Set((snapshot?.egos ?? []).map((e) => e.policy));
+                const hasHazards = (snapshot?.actors ?? []).some(
+                  (a) =>
+                    a.kind === 'cone' ||
+                    a.kind === 'truck-stalled' ||
+                    a.kind === 'wrong-way-scooter' ||
+                    Boolean(a.cutInTriggered)
+                );
+                const hasPuddles = (snapshot?.actors ?? []).some((a) => a.kind === 'puddle');
+                const anyShield = (snapshot?.egos ?? []).some((e) => e.shieldActive);
+                const entries: Array<{ swatch: string; label: string; desc: string; triangle?: boolean }> = [];
+                if (showRays) {
+                  entries.push({
+                    swatch: '#34d399',
+                    label: 'Green / Red Rays',
+                    desc: 'Sensor beams — Unit 404 measures distance to cars ahead (green = safe, red = danger).',
+                  });
+                }
+                if (showShadows) {
+                  entries.push({
+                    swatch: '#475569',
+                    label: 'Dark Shadow Cones',
+                    desc: 'Blind-spot areas blocked behind tall buses or trucks.',
+                  });
+                }
+                entries.push({
+                  swatch: '#f59e0b',
+                  label: 'Yellow Triangles',
+                  desc: hasHazards
+                    ? 'Active hazard / close-call warning on the road right now.'
+                    : 'Hazard / Close-call warning — a sudden obstacle or tight gap detected.',
+                  triangle: true,
+                });
+                if (hasPuddles) {
+                  entries.push({
+                    swatch: '#38bdf8',
+                    label: 'Water Puddles',
+                    desc: 'Low-grip wet patches that lengthen stopping distance and cause spray.',
+                  });
+                }
+                if (anyShield) {
+                  entries.push({
+                    swatch: '#f43f5e',
+                    label: 'Safety Shield Flash',
+                    desc: 'Emergency brake just stepped in to protect Unit 404.',
+                  });
+                }
+                if (activePolicies.has('manual')) {
+                  entries.push({
+                    swatch: '#f4f7fb',
+                    label: 'White Car (You)',
+                    desc: 'Your manual drive — steer with arrow keys, WASD, or touch pedals.',
+                  });
+                }
+                if (activePolicies.has('math')) {
+                  entries.push({
+                    swatch: '#38bdf8',
+                    label: 'Blue Car (Physics Pilot)',
+                    desc: 'Drives using geometry & physics equations — no AI training.',
+                  });
+                }
+                if (activePolicies.has('clone')) {
+                  entries.push({
+                    swatch: '#f4f7fb',
+                    label: 'White Car (Human Clone)',
+                    desc: 'A neural network trained by copying human driving examples.',
+                  });
+                }
+                if (activePolicies.has('neat')) {
+                  entries.push({
+                    swatch: '#a78bfa',
+                    label: 'Purple Car (Evolved AI)',
+                    desc: 'Grew its own neural brain across generations of trial & error.',
+                  });
+                }
+                if (activePolicies.has('rl')) {
+                  entries.push({
+                    swatch: '#2dd4bf',
+                    label: 'Teal Car (Reward AI)',
+                    desc: 'Learned by earning points for safe, smooth, steady driving.',
+                  });
+                }
+                return (
+                  <div className="anim-modal self-start w-full max-w-[min(380px,100%)] bg-[#121822]/96 border border-[#38bdf8]/45 rounded-[8px] p-3 shadow-2xl pointer-events-auto flex flex-col gap-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono-tab text-[10.5px] font-bold uppercase text-[#7dd3fc]">
+                        What&apos;s On Screen? (Active Layers: {entries.length})
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setLegendOpen(false)}
+                        className="bg-transparent border-0 text-[#8e9cb2] hover:text-[#f2f4f8] p-1 min-h-[32px] min-w-[32px] flex items-center justify-center cursor-pointer"
+                        aria-label="Close symbol legend"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+                    <div className="flex flex-col gap-1.5 text-[11.5px] sm:text-[12px] text-[#dbe6f5] leading-snug">
+                      {entries.map((item) => (
+                        <div key={item.label} className="flex items-start gap-2">
+                          {item.triangle ? (
+                            <span className="text-[#f59e0b] font-bold shrink-0 w-[22px] text-center">▲</span>
+                          ) : item.label === 'Green / Red Rays' ? (
+                            <span className="inline-flex items-center gap-0.5 shrink-0 mt-1">
+                              <span className="w-2.5 h-2.5 rounded-full bg-[#34d399]" />
+                              <span className="w-2.5 h-2.5 rounded-full bg-[#f43f5e]" />
+                            </span>
+                          ) : (
+                            <span
+                              className="w-[22px] h-2.5 rounded-[2px] shrink-0 mt-1"
+                              style={{ background: item.swatch }}
+                            />
+                          )}
+                          <span>
+                            <strong className="text-[#f2f4f8]">{item.label}:</strong> {item.desc}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })()}
 
               {/* Non-blocking inline Co-Pilot callout (flows below HUD — zero overlap!) */}
               {inlineToast && !debriefEvent && !showWelcome && (
@@ -1610,9 +1924,9 @@ export function ProvingGroundPage() {
           </div>
 
           {/* Red-Team Chaos Injection + Ring-Buffer Scrubber Strip */}
-          <div className="bg-[#0c1017] border-t border-[rgba(180,194,214,0.14)] px-3 py-2 flex flex-wrap items-center justify-between gap-2 pb-safe">
-            <div className="flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-              <span className="font-mono-tab text-[10px] text-[#f59e0b] uppercase shrink-0 flex items-center gap-1">
+          <div className="bg-[#0c1017] border-t border-[rgba(180,194,214,0.14)] px-2.5 sm:px-3 py-2 flex flex-wrap items-center justify-between gap-2 pb-safe">
+            <div className="flex flex-wrap items-center gap-1.5 w-full sm:w-auto">
+              <span className="font-mono-tab text-[10px] text-[#f59e0b] uppercase shrink-0 flex items-center gap-1 mr-0.5">
                 <AlertTriangle className="w-3.5 h-3.5" /> Drop:
               </span>
               {(['stalled-car', 'auto-cutin', 'wrong-way', 'puddle'] as ChaosKind[]).map((ck) => (
@@ -1620,9 +1934,9 @@ export function ProvingGroundPage() {
                   key={ck}
                   type="button"
                   onClick={() => handleChaos(ck)}
-                  className="dnf-btn !min-h-[32px] !py-1 !px-2.5 !text-[11px] shrink-0"
+                  className="dnf-btn !min-h-[40px] sm:!min-h-[32px] !py-1.5 sm:!py-1 !px-2.5 !text-[11.5px] shrink-0"
                 >
-                  + {ck.replace('-', ' ')}
+                  + {CHAOS_LABELS[ck]}
                 </button>
               ))}
             </div>
@@ -1712,10 +2026,10 @@ export function ProvingGroundPage() {
                 <div className="dnf-accordion mb-2" data-open={compareInfoOpen ? 'true' : 'false'}>
                   <div>
                     <div className="bg-[#090d13] border border-[#d98a4a]/35 rounded-[5px] p-2.5 text-[11.5px] text-[#b6c2d4] flex flex-col gap-1.5">
-                      <div><strong className="text-[#38bdf8]">Math Rules:</strong> Hand-written lane scorer + IDM + Pure Pursuit.</div>
-                      <div><strong className="text-[#a78bfa]">NEAT Brain:</strong> Evolved acyclic graph (no backprop).</div>
-                      <div><strong className="text-[#f4f7fb]">AI Twin:</strong> Your 9→N→2 MLP from Clone Lab (default cautious until trained).</div>
-                      <div><strong className="text-[#2dd4bf]">Risk Heuristic:</strong> Hand-coded risk controller (upgrades when Trained PPO is saved in Evolution Lab &amp; toggled on).</div>
+                      <div><strong className="text-[#38bdf8]">Physics Pilot:</strong> Drives using geometry &amp; physics equations — no AI training.</div>
+                      <div><strong className="text-[#a78bfa]">Evolved AI:</strong> Grew its own neural brain across generations of trial &amp; error.</div>
+                      <div><strong className="text-[#f4f7fb]">Human Clone:</strong> Copies your driving examples from Clone Lab.</div>
+                      <div><strong className="text-[#2dd4bf]">Reward AI (PPO):</strong> Hand-coded risk baseline until you train &amp; turn on PPO in Evolution Lab.</div>
                     </div>
                   </div>
                 </div>
@@ -1897,8 +2211,8 @@ export function ProvingGroundPage() {
                 })()}
               </div>
 
-              {/* Phase D: Live 7-Stage Autonomy Decision Recorder Chain */}
-              <DecisionRecorderPanel record={latestDecision} />
+              {/* Visual Autonomy Debugger Timeline (8-stage recorded decision chain) */}
+              <DecisionRecorderPanel record={latestDecision} records={decisionRecRef.current.getAll()} />
 
               {/* 10-Mission Selector */}
               {tab === 'missions' && (

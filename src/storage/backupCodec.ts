@@ -1,13 +1,18 @@
 import type { NeatGenome } from '../ai/neatEngine.ts';
 import type { SerializedMlp } from '../ai/behavioralCloning.ts';
-import type { VaultProgress } from './localVault.ts';
+import type { SerializedPpoCheckpoint } from '../ai/ppoTrainer.ts';
+import { validateCustomScenario, type CustomScenario } from '../core/scenarioForge.ts';
+import { validateRecordedSession, type NotebookEntry, type RecordedDriveSession, type VaultProgress } from './localVault.ts';
 
 export const BACKUP_SCHEMA_VERSION = 2;
+export const APP_VERSION = '4.0.0-4a';
 export const MAX_BACKUP_BYTES = 5 * 1024 * 1024; // 5 MB safety limit
 
 export interface DnfBackupPayload {
   format: 'drivernotfound-backup';
   schemaVersion: number;
+  backupVersion: number;
+  appVersion: string;
   exportedAt: string;
   progress: {
     learnerName: string;
@@ -20,11 +25,10 @@ export interface DnfBackupPayload {
     cloneModel: SerializedMlp | null;
     neatChampion: NeatGenome | null;
   };
-  /** Forward-compatible containers populated in Phases C–E */
-  recordedSessions: unknown[];
-  ppoCheckpoint: unknown | null;
-  customScenarios: unknown[];
-  notebookEntries: unknown[];
+  recordedSessions: RecordedDriveSession[];
+  ppoCheckpoint: SerializedPpoCheckpoint | null;
+  customScenarios: CustomScenario[];
+  notebookEntries: NotebookEntry[];
 }
 
 export interface BackupPreview {
@@ -32,15 +36,19 @@ export interface BackupPreview {
   payload: DnfBackupPayload;
   summary: {
     schemaVersion: number;
+    backupVersion: number;
+    appVersion: string;
     exportedAt: string;
     learnerName: string;
     unitsCount: number;
     starsTotal: number;
     hasClone: boolean;
     hasNeat: boolean;
+    hasPpo: boolean;
     recordedSessions: number;
     customScenarios: number;
     notebookEntries: number;
+    migratedFromV1: boolean;
   };
 }
 
@@ -98,7 +106,56 @@ function isValidNeatGenome(g: unknown): g is NeatGenome | null {
   return true;
 }
 
-/** Build a validated versioned .dnf backup JSON string from current vault state. */
+function isValidPpoCheckpoint(cp: unknown): cp is SerializedPpoCheckpoint | null {
+  if (cp === null || cp === undefined) return true;
+  if (typeof cp !== 'object' || Array.isArray(cp)) return false;
+  const obj = cp as Record<string, unknown>;
+  if (obj.schemaVersion !== 1 && obj.schemaVersion !== 2) return false;
+  if (
+    typeof obj.inN !== 'number' ||
+    typeof obj.hidN !== 'number' ||
+    obj.inN < 1 ||
+    obj.inN > 32 ||
+    obj.hidN < 1 ||
+    obj.hidN > 64 ||
+    typeof obj.iterationsTrained !== 'number' ||
+    !Number.isFinite(obj.iterationsTrained)
+  ) {
+    return false;
+  }
+  return (
+    isFiniteNumberArray(obj.actorW1, 2048) &&
+    isFiniteNumberArray(obj.actorB1, 128) &&
+    isFiniteNumberArray(obj.actorW2, 512) &&
+    isFiniteNumberArray(obj.actorB2, 16) &&
+    isFiniteNumberArray(obj.logStd, 4) &&
+    isFiniteNumberArray(obj.criticW1, 2048) &&
+    isFiniteNumberArray(obj.criticB1, 128) &&
+    isFiniteNumberArray(obj.criticW2, 128) &&
+    isFiniteNumberArray(obj.criticB2, 8)
+  );
+}
+
+function sanitizeNotebookEntry(raw: unknown): NotebookEntry | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const o = raw as Record<string, unknown>;
+  if (typeof o.id !== 'string' || typeof o.title !== 'string') return null;
+  return {
+    id: o.id.slice(0, 64),
+    title: o.title.trim().slice(0, 80) || 'Experiment',
+    topic: typeof o.topic === 'string' ? o.topic.slice(0, 48) : 'Experiment',
+    linkedUnitId: typeof o.linkedUnitId === 'string' ? o.linkedUnitId.slice(0, 16) : '',
+    hypothesis: typeof o.hypothesis === 'string' ? o.hypothesis.slice(0, 300) : '',
+    seed: typeof o.seed === 'number' && Number.isFinite(o.seed) ? Math.round(o.seed) : 0,
+    policy: typeof o.policy === 'string' ? o.policy.slice(0, 32) : 'math',
+    settingsSummary: typeof o.settingsSummary === 'string' ? o.settingsSummary.slice(0, 200) : '',
+    observation: typeof o.observation === 'string' ? o.observation.slice(0, 400) : '',
+    conclusion: typeof o.conclusion === 'string' ? o.conclusion.slice(0, 300) : '',
+    createdAt: typeof o.createdAt === 'string' ? o.createdAt.slice(0, 40) : new Date().toISOString(),
+  };
+}
+
+/** Build a validated versioned .dnf backup JSON payload from current device state. */
 export function buildBackupPayload(
   progress: VaultProgress,
   extras?: Partial<Pick<DnfBackupPayload, 'recordedSessions' | 'ppoCheckpoint' | 'customScenarios' | 'notebookEntries'>>
@@ -106,6 +163,8 @@ export function buildBackupPayload(
   return {
     format: 'drivernotfound-backup',
     schemaVersion: BACKUP_SCHEMA_VERSION,
+    backupVersion: BACKUP_SCHEMA_VERSION,
+    appVersion: APP_VERSION,
     exportedAt: new Date().toISOString(),
     progress: {
       learnerName: progress.learnerName.slice(0, 40) || 'Cadet Unit-404',
@@ -193,6 +252,29 @@ export function parseAndValidateBackup(raw: string): BackupParseResult {
   if (!isValidNeatGenome(p.neatChampion ?? null)) {
     return { valid: false, error: 'Saved NEAT Champion failed structural validation.' };
   }
+  if (!isValidPpoCheckpoint(root.ppoCheckpoint ?? null)) {
+    return { valid: false, error: 'Saved PPO model failed shape or finite-number validation.' };
+  }
+
+  const migratedFromV1 = root.schemaVersion === 1;
+  const cleanSessions = Array.isArray(root.recordedSessions)
+    ? root.recordedSessions
+        .slice(0, 20)
+        .map((x) => validateRecordedSession(x))
+        .filter((x): x is RecordedDriveSession => x !== null)
+    : [];
+  const cleanScenarios = Array.isArray(root.customScenarios)
+    ? root.customScenarios
+        .slice(0, 50)
+        .map((x) => validateCustomScenario(x))
+        .filter((x): x is CustomScenario => x !== null)
+    : [];
+  const cleanNotes = Array.isArray(root.notebookEntries)
+    ? root.notebookEntries
+        .slice(0, 200)
+        .map((x) => sanitizeNotebookEntry(x))
+        .filter((x): x is NotebookEntry => x !== null)
+    : [];
 
   const dailyBestScore =
     typeof p.dailyBestScore === 'number' && Number.isFinite(p.dailyBestScore)
@@ -204,7 +286,9 @@ export function parseAndValidateBackup(raw: string): BackupParseResult {
 
   const payload: DnfBackupPayload = {
     format: 'drivernotfound-backup',
-    schemaVersion: root.schemaVersion,
+    schemaVersion: BACKUP_SCHEMA_VERSION,
+    backupVersion: BACKUP_SCHEMA_VERSION,
+    appVersion: typeof root.appVersion === 'string' ? root.appVersion.slice(0, 32) : 'legacy',
     exportedAt: typeof root.exportedAt === 'string' ? root.exportedAt.slice(0, 40) : new Date().toISOString(),
     progress: {
       learnerName,
@@ -217,10 +301,10 @@ export function parseAndValidateBackup(raw: string): BackupParseResult {
       cloneModel: (p.cloneModel as SerializedMlp | null | undefined) ?? null,
       neatChampion: (p.neatChampion as NeatGenome | null | undefined) ?? null,
     },
-    recordedSessions: Array.isArray(root.recordedSessions) ? root.recordedSessions.slice(0, 20) : [],
-    ppoCheckpoint: root.ppoCheckpoint ?? null,
-    customScenarios: Array.isArray(root.customScenarios) ? root.customScenarios.slice(0, 50) : [],
-    notebookEntries: Array.isArray(root.notebookEntries) ? root.notebookEntries.slice(0, 200) : [],
+    recordedSessions: cleanSessions,
+    ppoCheckpoint: (root.ppoCheckpoint as SerializedPpoCheckpoint | null | undefined) ?? null,
+    customScenarios: cleanScenarios,
+    notebookEntries: cleanNotes,
   };
 
   const starsTotal = Object.values(safeStars).reduce((a, b) => a + b, 0);
@@ -230,15 +314,19 @@ export function parseAndValidateBackup(raw: string): BackupParseResult {
     payload,
     summary: {
       schemaVersion: payload.schemaVersion,
+      backupVersion: payload.backupVersion,
+      appVersion: payload.appVersion,
       exportedAt: payload.exportedAt,
       learnerName: payload.progress.learnerName,
       unitsCount: payload.progress.completedUnits.length,
       starsTotal,
       hasClone: payload.progress.cloneModel !== null,
       hasNeat: payload.progress.neatChampion !== null,
+      hasPpo: payload.ppoCheckpoint !== null,
       recordedSessions: payload.recordedSessions.length,
       customScenarios: payload.customScenarios.length,
       notebookEntries: payload.notebookEntries.length,
+      migratedFromV1,
     },
   };
 }
@@ -246,21 +334,28 @@ export function parseAndValidateBackup(raw: string): BackupParseResult {
 /** Estimate current browser storage health using StorageManager when available. */
 export async function estimateStorageHealth(): Promise<{
   backend: 'IndexedDB' | 'localStorage';
+  label: string;
   usedKb: number | null;
   quotaMb: number | null;
+  persisted: boolean | null;
 }> {
-  const backend = typeof indexedDB !== 'undefined' ? 'IndexedDB' : 'localStorage';
+  const hasFullStore = typeof indexedDB !== 'undefined';
+  const backend = hasFullStore ? 'IndexedDB' : 'localStorage';
+  const label = hasFullStore ? 'Saved on this device' : 'Limited fallback storage';
   if (typeof navigator !== 'undefined' && navigator.storage?.estimate) {
     try {
       const est = await navigator.storage.estimate();
+      const persisted = navigator.storage.persisted ? await navigator.storage.persisted() : null;
       return {
         backend,
+        label,
         usedKb: est.usage !== undefined ? Math.round(est.usage / 1024) : null,
         quotaMb: est.quota !== undefined ? Math.round(est.quota / (1024 * 1024)) : null,
+        persisted,
       };
     } catch {
-      // Ignore
+      // Feature unavailable in this browsing mode
     }
   }
-  return { backend, usedKb: null, quotaMb: null };
+  return { backend, label, usedKb: null, quotaMb: null, persisted: null };
 }

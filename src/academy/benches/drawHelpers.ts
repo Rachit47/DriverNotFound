@@ -1,6 +1,7 @@
 import type { Mulberry32 } from '../../core/prng.ts';
 import type { Kalman1D, OccupancyGrid } from '../../core/sensorsKalman.ts';
 import type { HighwaySimulation } from '../../core/simulation.ts';
+import { drawSharedBenchCar } from '../../game/vehicleRenderer.ts';
 import type { AdamVsGdState, OverfitResult } from './realLabEngines.ts';
 
 export interface CapstoneProgressInfo {
@@ -140,23 +141,5 @@ export function drawBenchCarTop(
   color: string,
   label?: string
 ): void {
-  ctx.save();
-  ctx.translate(cx, cy);
-  ctx.rotate(yaw);
-  ctx.fillStyle = '#121822';
-  ctx.strokeStyle = color;
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.roundRect(-len / 2, -wid / 2, len, wid, 3);
-  ctx.fill();
-  ctx.stroke();
-  ctx.fillStyle = color;
-  ctx.fillRect(len * 0.14, -wid * 0.32, len * 0.24, wid * 0.64);
-  ctx.restore();
-  if (label) {
-    ctx.fillStyle = '#b6c2d4';
-    ctx.font = '600 10px ui-monospace, monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText(label, cx, cy - wid * 0.8 - 4);
-  }
+  drawSharedBenchCar(ctx, cx, cy, yaw, len, wid, color, label);
 }

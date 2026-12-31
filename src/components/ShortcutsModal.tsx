@@ -48,10 +48,10 @@ export function ShortcutsModal() {
       aria-label="Keyboard shortcuts"
     >
       <div
-        className="anim-modal reticle w-full sm:max-w-md bg-[#121822] border border-[rgba(180,194,214,0.28)] p-5 pb-safe max-h-[90dvh] overflow-y-auto overscroll-contain"
+        className="anim-modal reticle w-full sm:max-w-md bg-[#121822] border border-[rgba(180,194,214,0.28)] p-5 pb-safe max-h-[88dvh] overflow-y-auto overscroll-contain"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-start justify-between gap-3 mb-4">
+        <div className="flex items-start justify-between gap-3 mb-4 sticky top-0 bg-[#121822] pb-2 z-10">
           <div>
             <div className="font-mono-tab text-[10.5px] uppercase tracking-[0.08em] text-[#d98a4a] flex items-center gap-1.5">
               <Keyboard className="w-3.5 h-3.5" /> Controls &amp; Shortcuts
@@ -63,10 +63,10 @@ export function ShortcutsModal() {
           <button
             type="button"
             onClick={() => setOpen(false)}
-            className="dnf-btn !min-h-[34px] !w-[34px] !p-0"
+            className="dnf-btn !min-h-[44px] !w-[44px] !p-0 shrink-0"
             aria-label="Close shortcuts"
           >
-            <X className="w-4 h-4" />
+            <X className="w-4.5 h-4.5" />
           </button>
         </div>
 

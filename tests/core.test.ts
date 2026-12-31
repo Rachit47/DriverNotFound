@@ -14,12 +14,20 @@ import {
   NeatSpeciator,
 } from '../src/ai/neatEngine.ts';
 import {
+  HighwayPpoEnv,
+  PPO_EVAL_SEEDS,
+  PPO_TRAIN_SEEDS,
+  evaluatePolicyOnSeeds,
+} from '../src/ai/ppoSimEnv.ts';
+import {
   computeClippedSurrogate,
   computeGae,
   DEFAULT_PPO_HYPERPARAMS,
   DEFAULT_PPO_REWARDS,
+  gaussianLogProb,
   makeTrainedPpoPolicy,
   PpoTrainer,
+  squashedGaussianLogProb,
 } from '../src/ai/ppoTrainer.ts';
 import { IMPLEMENTED_DIAGRAM_IDS } from '../src/academy/ConceptDiagrams.tsx';
 import { ALL_MODULES } from '../src/academy/curriculum.ts';
@@ -33,7 +41,7 @@ import {
 } from '../src/academy/benches/realLabEngines.ts';
 import { solveCameraLayout } from '../src/game/cameraLayout.ts';
 import { buildBackupPayload, MAX_BACKUP_BYTES, parseAndValidateBackup, serializeBackup } from '../src/storage/backupCodec.ts';
-import { decodePassport, encodePassport, validateRecordedSession } from '../src/storage/localVault.ts';
+import { decodePassport, encodePassport, saveVault, validateRecordedSession } from '../src/storage/localVault.ts';
 import { ACRONYM_REGISTRY } from '../src/ui/acronymRegistry.ts';
 import { POLICY_META } from '../src/core/types.ts';
 import { makeNeatPolicy, STARTER_NEAT_CHAMPION } from '../src/ai/starterChampion.ts';
@@ -1325,5 +1333,166 @@ describe('DriverNotFound Core & AI Invariants', () => {
     expect(html).toContain('4.0%');
     expect(html).toContain('Risk-Aware Heuristic baseline');
     expect(html).toContain('95% Wilson CI');
+  });
+
+  it('35. Sprint 4A PPO Maths Audit: squashed log-prob Jacobian consistency, entropy update, and v1/v2 checkpoints', () => {
+    const z: [number, number] = [0.65, -0.4];
+    const mean: [number, number] = [0.1, -0.1];
+    const ls: [number, number] = [-0.5, -0.3];
+    const baseLp = gaussianLogProb(z, mean, ls);
+    const squashedLp = squashedGaussianLogProb(z, mean, ls);
+    const expectedJac =
+      Math.log(Math.max(1e-6, 1 - Math.tanh(z[0]) ** 2)) +
+      Math.log(Math.max(1e-6, 1 - Math.tanh(z[1]) ** 2));
+    expect(squashedLp).toBeCloseTo(baseLp - expectedJac, 6);
+
+    const trainer = new PpoTrainer(771122);
+    const obs = new Float32Array(9).fill(0.5);
+    const sample = trainer.sampleAction(obs);
+    // Exact bounded action u = tanh(z) strictly inside (-1, 1)
+    expect(sample.action[0]).toBeCloseTo(Math.tanh(sample.preTanhAction[0]), 6);
+    expect(sample.action[1]).toBeCloseTo(Math.tanh(sample.preTanhAction[1]), 6);
+    expect(Math.abs(sample.action[0])).toBeLessThan(1);
+    expect(Math.abs(sample.action[1])).toBeLessThan(1);
+    expect(Number.isFinite(sample.logProb)).toBe(true);
+
+    const env = new HighwayPpoEnv(6, 40);
+    const tA = new PpoTrainer(551100);
+    const tB = new PpoTrainer(551100);
+    const mA = tA.trainFullSimIteration(env, PPO_TRAIN_SEEDS.slice(0, 2), DEFAULT_PPO_REWARDS, DEFAULT_PPO_HYPERPARAMS, 32, false);
+    const mB = tB.trainFullSimIteration(env, PPO_TRAIN_SEEDS.slice(0, 2), DEFAULT_PPO_REWARDS, DEFAULT_PPO_HYPERPARAMS, 32, false);
+    expect(mA).toEqual(mB);
+    expect(mA.trainingMode).toBe('full-sim');
+    expect(Number.isFinite(mA.policyLoss)).toBe(true);
+    expect(Number.isFinite(mA.valueLoss)).toBe(true);
+
+    // v2 checkpoint save/restore + legacy v1 compatibility
+    const cpV2 = tA.serialize(DEFAULT_PPO_REWARDS, { trainingMode: 'full-sim', evalAvgReward: 1.5, shieldOverridePct: 4.2 });
+    expect(cpV2.schemaVersion).toBe(2);
+    const cpV1 = { ...cpV2, schemaVersion: 1 as const };
+    const rV2 = PpoTrainer.deserialize(cpV2);
+    const rV1 = PpoTrainer.deserialize(cpV1);
+    expect(rV2.forwardActor(obs).mean).toEqual(rV1.forwardActor(obs).mean);
+
+    // Shield toggle separates raw learned action from safety shield
+    const rawPol = makeTrainedPpoPolicy(cpV2, { applyShield: false });
+    const shieldPol = makeTrainedPpoPolicy(cpV2, { applyShield: true });
+    const dummySim = new HighwaySimulation({
+      seed: 10,
+      corridorId: 'hyderabad-orr',
+      weather: 'dry',
+      mode: 'battle',
+      targetSpeedKmh: 72,
+      durationMeters: 200,
+      trafficCount: 4,
+      laneCount: 4,
+      laneWidth: 3.6,
+      chaosRate: 0,
+      sensorNoiseStd: 0.1,
+      sensorDropoutRate: 0,
+      latencyTicks: 2,
+      activePolicies: ['rl'],
+    });
+    dummySim.egos[0].frontTtc = 0.5;
+    expect(rawPol(dummySim.egos[0], obs, dummySim.actors, dummySim.config, 0).shieldActive).toBe(false);
+    const sDec = shieldPol(dummySim.egos[0], obs, dummySim.actors, dummySim.config, 0);
+    expect(sDec.shieldActive).toBe(true);
+    expect(sDec.throttle).toBe(-1);
+  });
+
+  it('36. Sprint 4A Full-Sim PPO Env: disjoint train/eval seeds, determinism, and evaluation breakdown', () => {
+    const trainSet = new Set(PPO_TRAIN_SEEDS.map((s) => s.seed));
+    for (const ev of PPO_EVAL_SEEDS) {
+      expect(trainSet.has(ev.seed)).toBe(false);
+    }
+
+    const envA = new HighwayPpoEnv(6, 30);
+    const envB = new HighwayPpoEnv(6, 30);
+    const obsA = envA.reset(PPO_EVAL_SEEDS[0]);
+    const obsB = envB.reset(PPO_EVAL_SEEDS[0]);
+    expect(Array.from(obsA)).toEqual(Array.from(obsB));
+
+    const rA = envA.step(0.05, 0.5, DEFAULT_PPO_REWARDS, false);
+    const rB = envB.step(0.05, 0.5, DEFAULT_PPO_REWARDS, false);
+    expect(rA.reward).toBe(rB.reward);
+    expect(rA.done).toBe(rB.done);
+    expect(Array.from(rA.obs)).toEqual(Array.from(rB.obs));
+
+    const evalRes = evaluatePolicyOnSeeds(
+      'Risk-Aware Heuristic',
+      ppoActorPolicy,
+      PPO_EVAL_SEEDS.slice(0, 2),
+      DEFAULT_PPO_REWARDS,
+      false,
+      6,
+      40
+    );
+    expect(evalRes.episodes).toBe(2);
+    expect(Number.isFinite(evalRes.avgReward)).toBe(true);
+    expect(Object.keys(evalRes.weatherBreakdown).length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('37. Sprint 4A Storage & .dnf Hardening: structured save error, v1->v2 migration, PPO validation, and rejection', async () => {
+    const emptyVault = {
+      completedUnits: ['1.1'],
+      missionStars: { m1: 2 },
+      learnerName: 'Ravi',
+      cloneModel: null,
+      neatChampion: null,
+      ppoModel: null,
+      recordedSessions: [],
+      customScenarios: [],
+      notebookEntries: [],
+      dailyBestScore: 40,
+      dailyBestDate: '2026-12-30',
+      lens: 'plain' as const,
+      muted: false,
+      updatedAt: '2026-12-30T00:00:00.000Z',
+    };
+
+    // In Node (no indexedDB or localStorage), saveVault MUST report storage-unavailable instead of faking ok!
+    const saveRes = await saveVault(emptyVault);
+    expect(saveRes.ok).toBe(false);
+    expect(saveRes.status).toBe('storage-unavailable');
+    expect(typeof saveRes.errorMessage).toBe('string');
+
+    // Valid v2 full round-trip including PPO checkpoint
+    const trainer = new PpoTrainer(3311);
+    const ppoCp = trainer.serialize(DEFAULT_PPO_REWARDS, { trainingMode: 'full-sim' });
+    const payload = buildBackupPayload({ ...emptyVault, ppoModel: ppoCp });
+    expect(payload.backupVersion).toBe(2);
+    expect(payload.appVersion).toBe('4.0.0-4a');
+    const parsed = parseAndValidateBackup(serializeBackup(payload));
+    expect(parsed.valid).toBe(true);
+    if (parsed.valid) {
+      expect(parsed.summary.hasPpo).toBe(true);
+      expect(parsed.summary.migratedFromV1).toBe(false);
+    }
+
+    // Legacy v1 migration succeeds cleanly
+    const legacyV1 = JSON.stringify({
+      format: 'drivernotfound-backup',
+      schemaVersion: 1,
+      progress: {
+        learnerName: 'Legacy Learner',
+        completedUnits: ['1.1', '1.2'],
+        missionStars: { m1: 3 },
+      },
+    });
+    const migrated = parseAndValidateBackup(legacyV1);
+    expect(migrated.valid).toBe(true);
+    if (migrated.valid) {
+      expect(migrated.summary.migratedFromV1).toBe(true);
+      expect(migrated.summary.unitsCount).toBe(2);
+      expect(migrated.payload.customScenarios).toEqual([]);
+    }
+
+    // Reject malformed, wrong-version, NaN PPO weight, and oversized payloads
+    expect(parseAndValidateBackup('{broken-json').valid).toBe(false);
+    expect(parseAndValidateBackup(JSON.stringify({ ...payload, schemaVersion: 99 })).valid).toBe(false);
+    const badPpo = { ...payload, ppoCheckpoint: { ...ppoCp, actorW1: ['not-a-number'] } };
+    expect(parseAndValidateBackup(JSON.stringify(badPpo)).valid).toBe(false);
+    const oversized = ' '.repeat(MAX_BACKUP_BYTES + 16);
+    expect(parseAndValidateBackup(oversized).valid).toBe(false);
   });
 });

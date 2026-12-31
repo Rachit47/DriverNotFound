@@ -3,18 +3,18 @@ import type { DeepLessonContent } from './types.ts';
 export const DEEP_LESSONS_M5: Record<string, DeepLessonContent> = {
   '5.1': {
     whyItMatters:
-      'A black-box model can score 98% accuracy by cheating — like steering off sky brightness instead of real cars! Perturbation saliency exposes shortcut bugs immediately.',
+      'Imagine a mystery AI acing 98% of road tests… until you peek inside and discover it was cheating by watching the bright sky instead of actual stalled trucks! Saliency tools shine a flashlight straight on which sensor beams truly run the steering wheel.',
     fidelity: 'real-algorithm',
     fidelityNote: 'Real live input perturbation saliency computed directly against honest vs. flawed shortcut policies.',
     startFromWhatYouKnow: [
-      'To test which ingredient changed a cake, tweak ONE ingredient at a time and taste the difference.',
-      'Explainable AI does the exact same thing: nudge one sensor ray slightly and measure how hard steering reacts.',
-      'If a model ignores the blocked lane and lights up “Road Bend” at 100%, you just caught a dangerous shortcut bug!',
+      'Want to discover which ingredient ruined a cake? Swap out ONE thing at a time and taste!',
+      'Explainable AI plays that exact game with Unit 404: hide one sensor beam for a blink and check how wildly the steering wheel jumps.',
+      'If a model ignores a stalled truck dead ahead and lights up "Road Bend" at 100%, you just busted a sneaky shortcut cheater!',
     ],
     animatedDiagramId: 'occlusion-cone',
     stepByStepTerms: [
-      { simpleIdea: 'Score showing how much nudging one input shifts the car’s decision.', whyNeeded: 'Reveals what actually drives steering and braking.', everydayExample: 'Checking if the car looked at the stalled truck or the sky.', formalName: 'Perturbation Saliency' },
-      { simpleIdea: 'Asking “what would have happened if this obstacle moved 10 m away?”', whyNeeded: 'Makes safety decisions understandable in plain English.', everydayExample: 'Explaining a brake tap clearly to passengers.', formalName: 'Counterfactual Explanation' },
+      { simpleIdea: 'A bar showing how much covering one sensor ray changes the car’s steering or braking.', whyNeeded: 'Shows plainly what the AI is actually paying attention to right now.', everydayExample: 'Checking whether your dog barks at the mailman outside or the TV—just close the curtain!', formalName: 'Perturbation Saliency' },
+      { simpleIdea: 'Asking "what would Unit 404 have done if that truck were 10 metres farther away?"', whyNeeded: 'Turns mysterious numbers into clear everyday cause-and-effect.', everydayExample: 'Explaining simply why the car eased off the gas approaching a bend.', formalName: 'Counterfactual Explanation' },
     ],
     workedExamples: [
       {
@@ -44,7 +44,7 @@ export const DEEP_LESSONS_M5: Record<string, DeepLessonContent> = {
     formula: {
       problemSolved: 'Turns opaque policy math into clear percentage attribution per sensor input.',
       latex: 'S_i = \\frac{\\left|\\pi(x) - \\pi(x^{(i)})\\right|}{\\sum_j \\left|\\pi(x) - \\pi(x^{(j)})\\right|}',
-      plainReading: 'Importance of sensor i equals how much nudging it shifts output, divided by the sum of shifts across all sensors.',
+      plainReading: 'Mask one sensor beam at a time and check how far the steering wheel jumps! Bigger jump = bigger slice of the bar—exposing immediately whether Unit 404 is staring at the real hazard or a silly shortcut.',
       symbols: [
         { symbolLatex: 'S_i', name: 'Sensor importance', meaning: 'Share from 0 to 100%.', unit: '%', color: '#d98a4a' },
         { symbolLatex: '\\pi(x)', name: 'Base decision', meaning: 'Normal steering/pedal before perturbation.', unit: 'cmd', color: '#38bdf8' },
@@ -62,8 +62,8 @@ export const DEEP_LESSONS_M5: Record<string, DeepLessonContent> = {
       takeaway: 'Never trust high test scores blindly — inspect what sensors actually caused the turn.',
     },
     commonMistakes: [
-      { myth: '“Saliency alone proves a car is safe.”', reality: 'It shows what mattered, not whether the final choice was physically optimal.' },
-      { myth: '“Only neural networks need explainability.”', reality: 'Any complex planner benefits from clear counterfactual explanations.' },
+      { myth: '“Bright saliency bars prove the AI drove safely.”', reality: 'Not quite! Saliency only exposes what grabbed its attention—it can happily show the car staring at the sky instead of a truck!' },
+      { myth: '“Only deep neural nets need clear explanations.”', reality: 'Passengers deserve plain-English reasons whether the car uses math rules or AI.' },
     ],
     checks: [
       {
@@ -93,17 +93,17 @@ export const DEEP_LESSONS_M5: Record<string, DeepLessonContent> = {
 
   '5.2': {
     whyItMatters:
-      'When a near-miss happens inside 120 ms, guessing afterward fails. Deterministic circular ring buffers record the last 30 seconds at 60 Hz with zero memory leaks.',
+      'When a scary close call flashes past inside 120 milliseconds, guessing "Wait, why did it swerve?" from memory is impossible! A circular black-box recorder saves the last 30 seconds at 60 frames a second so you can rewind every millisecond calmly.',
     fidelity: 'simplified-model',
     fidelityNote: 'Interactive millisecond latency waterfall & ring-buffer cursor readout.',
     startFromWhatYouKnow: [
-      'Like a flight data black box, a ring buffer overwrites the oldest second cleanly once full — holding a constant 1,800 frames forever.',
-      'Every millisecond spent thinking in Perception, Fusion, Planning, or Control rolls Unit 404 farther forward blind.',
+      'Just like an airplane’s black box or a car dashcam, a ring buffer keeps looping over the oldest clip once full—so it always holds the last 30 seconds cleanly without eating extra memory!',
+      'Every millisecond spent "still thinking" across seeing, smoothing, planning, and steering keeps Unit 404 rolling straight ahead blind.',
     ],
     animatedDiagramId: 'stopping-carpet',
     stepByStepTerms: [
-      { simpleIdea: 'Fixed-size memory loop storing the latest 30 s with zero heap growth.', whyNeeded: 'Powers instant rewind & slow-mo forensics.', everydayExample: 'Dashcam loop recording over oldest clips.', formalName: 'Ring Buffer (O(1) Modulo)' },
-      { simpleIdea: 'Worst-case slow 1% frame time (not just average).', whyNeeded: 'One late freeze at 100 km/h still causes a crash.', everydayExample: 'Caring about your slowest bus delay, not just average.', formalName: 'p99 Tail Latency' },
+      { simpleIdea: 'A looping memory tape keeping the latest 30 seconds on standby forever.', whyNeeded: 'Makes instant slow-motion crash replay effortless.', everydayExample: 'A dashcam quietly taping over last week’s boring commute once the card fills.', formalName: 'Ring Buffer (O(1) Modulo)' },
+      { simpleIdea: 'Caring about the slowest 1% of hiccups, not just the cozy average speed.', whyNeeded: 'One single 250 ms freeze right before a cut-in can ruin everything.', everydayExample: 'The one awful bus delay that makes you miss an exam matters way more than average arrival time.', formalName: 'p99 Tail Latency' },
     ],
     workedExamples: [
       {
@@ -133,7 +133,7 @@ export const DEEP_LESSONS_M5: Record<string, DeepLessonContent> = {
     formula: {
       problemSolved: 'Turns summed software pipeline delays directly into blind metres travelled.',
       latex: 'd_{\\text{blind}} = v\\,\\left(t_{\\text{perc}} + t_{\\text{fuse}} + t_{\\text{plan}} + t_{\\text{ctrl}}\\right)',
-      plainReading: 'Blind travel distance equals speed multiplied by the sum of perception, fusion, planning, and control delays.',
+      plainReading: 'Add up every tiny millisecond spent seeing, smoothing, planning, and steering—then multiply by your speed v! Make any stage sluggish (or drive twice as fast) and the blind distance rolled before brakes move stretches right alongside it.',
       symbols: [
         { symbolLatex: 'v', name: 'Vehicle speed', meaning: 'Forward travel speed in m/s.', unit: 'm/s', color: '#38bdf8' },
         { symbolLatex: 't_{\\text{perc}}', name: 'Perception time', meaning: 'Usually the largest millisecond chunk.', unit: 's', color: '#f59e0b' },
@@ -151,8 +151,8 @@ export const DEEP_LESSONS_M5: Record<string, DeepLessonContent> = {
       takeaway: 'Keep software lean and always keep a deterministic black-box rewind ready.',
     },
     commonMistakes: [
-      { myth: '“Only average frame time matters.”', reality: 'One rare 250 ms hiccup (p99 tail latency) right before impact ruins safety.' },
-      { myth: '“Storing replay history slows the app forever.”', reality: 'Fixed circular buffers hold constant memory indefinitely.' },
+      { myth: '“If average thinking time looks fast, we’re completely safe.”', reality: 'One rare quarter-second stutter right as a scooter cuts in still eats 7 metres of road blind!' },
+      { myth: '“Recording instant replays slows the car down more and more over time.”', reality: 'Fixed-size circular loops overwrite old slots cleanly—memory stays flat forever.' },
     ],
     checks: [
       {
@@ -182,18 +182,18 @@ export const DEEP_LESSONS_M5: Record<string, DeepLessonContent> = {
 
   '5.3': {
     whyItMatters:
-      'Many real-world self-driving scares happen when ZERO wires broke and ZERO code crashed — healthy cameras simply misunderstood monsoon spray, sun glare, or unusual traffic.',
+      'Plenty of scary real-world mistakes happen when zero wires snapped and zero code crashed—perfectly healthy cameras simply got outsmarted by blinding glare, monsoon spray, or a weird road surprise!',
     fidelity: 'illustration',
     fidelityNote: 'Conceptual 4-Quadrant SOTIF (ISO 21448) risk migration board.',
     startFromWhatYouKnow: [
-      'ISO 26262 handles broken things: cut wires, dead ECUs, failing brake valves.',
-      'SOTIF (ISO 21448) handles healthy systems facing confusing situations.',
-      'Testing on unseen random seeds steadily drains “Unknown-Unsafe” surprises into “Known-Safe” engineered protection.',
+      'Two safety rulebooks work side by side: ISO 26262 catches broken parts (cut wires, dead brakes, failed chips).',
+      'SOTIF (ISO 21448) handles the sneaky stuff where every part is 100% healthy—yet fog, blinding sun, or a weird road surprise still fools the car!',
+      'Running tons of surprise road tests drags scary "Unknown-Unsafe" traps out into the light where engineers can turn them into "Known-Safe" protection.',
     ],
     animatedDiagramId: 'sotif-board',
     stepByStepTerms: [
-      { simpleIdea: 'Dangerous edge cases we have not even discovered yet.', whyNeeded: 'Biggest risk in open-world autonomy.', everydayExample: 'Glare reflecting off a shiny wet white truck.', formalName: 'Unknown-Unsafe (SOTIF)' },
-      { simpleIdea: 'Situations understood well with proven safe behaviour.', whyNeeded: 'Target destination for every edge case.', everydayExample: 'Standard highway lane merges.', formalName: 'Known-Safe' },
+      { simpleIdea: 'Weird dangerous surprises we haven’t even stumbled across yet.', whyNeeded: 'The single biggest blind spot before letting robots drive real passengers.', everydayExample: 'A mirror-bright wet white truck disappearing right inside afternoon glare.', formalName: 'Unknown-Unsafe (SOTIF)' },
+      { simpleIdea: 'Everyday situations we understand completely and already protect against.', whyNeeded: 'The safe green box where we want every surprise to end up.', everydayExample: 'Normal highway lane changes with clear spacing.', formalName: 'Known-Safe' },
     ],
     workedExamples: [
       {
@@ -222,7 +222,7 @@ export const DEEP_LESSONS_M5: Record<string, DeepLessonContent> = {
     formula: {
       problemSolved: 'Frames autonomy safety testing as steadily draining unknown edge-case risk.',
       latex: '\\text{Area}(\\text{Unknown-Unsafe}) \\xrightarrow{\\text{Testing}} \\text{Known-Safe}',
-      plainReading: 'Systematic zero-shot testing discovers unknown hazards and mitigates them inside the Known-Safe quadrant.',
+      plainReading: 'Every messy unseen scenario you test drags scary "Unknown-Unsafe" surprises out into the daylight—where engineers can patch them into "Known-Safe" territory before passengers ever ride inside.',
       symbols: [
         { symbolLatex: '\\text{Unknown-Unsafe}', name: 'Hidden traps', meaning: 'Undiscovered dangerous edge cases.', unit: 'ratio (%)', color: '#f43f5e' },
         { symbolLatex: '\\text{Testing}', name: 'Zero-shot discovery', meaning: 'Sweeps, fuzzing, and unseen seed runs exposing flaws.', unit: 'runs', color: '#d98a4a' },
@@ -240,8 +240,8 @@ export const DEEP_LESSONS_M5: Record<string, DeepLessonContent> = {
       takeaway: 'Healthy hardware can still fail safely if you never hunt for environmental limits.',
     },
     commonMistakes: [
-      { myth: '“Zero code bugs guarantees road safety.”', reality: 'Healthy code still faces sensor physics limits in storms and glare.' },
-      { myth: '“SOTIF only applies to hardware failures.”', reality: 'That is ISO 26262 — SOTIF specifically addresses functional/perception limits.' },
+      { myth: '“Zero code bugs means zero crashes on real roads.”', reality: 'Spotless code still hits real physics limits—blinding rain spray and thick fog can trick healthy cameras anytime!' },
+      { myth: '“SOTIF is just a fancy name for checking broken wires.”', reality: 'Broken wires belong to ISO 26262. SOTIF tackles healthy sensors getting confused by weird real-world surprises.' },
     ],
     checks: [
       {
@@ -271,18 +271,18 @@ export const DEEP_LESSONS_M5: Record<string, DeepLessonContent> = {
 
   '5.4': {
     whyItMatters:
-      'Honest autonomy never claims “drives everywhere forever.” Defining exact weather, visibility, and speed limits — and pulling over calmly when breached — separates engineering from hype.',
+      'Real wisdom isn’t shouting "I can drive everywhere in a hurricane!" Honest self-driving cars write down exact weather, visibility, and speed promises—and calmly pull onto the shoulder the moment nature pushes past them.',
     fidelity: 'real-algorithm',
     fidelityNote: 'Real conjunction gate testing monsoon intensity and fog visibility against ODD thresholds.',
     startFromWhatYouKnow: [
-      'Even commercial airliners have strict fog and crosswind limits before takeoff.',
-      'SAE Level 2 assists you while you watch. Level 3/4 drives itself ONLY inside a certified Operational Design Domain (ODD).',
-      'If fog drops visibility below 25 m, a trustworthy Level 4 car executes a calm shoulder stop (MRM).',
+      'Even giant passenger jets have strict fog and crosswind rules telling pilots when NOT to take off.',
+      'SAE Level 2 helps you steer while you keep watching. Level 3/4 drives on its own ONLY inside its honest comfort bubble (ODD).',
+      'If thick winter fog drops visibility past 25 metres, a smart Level 4 car flips on hazards and glides calmly onto the shoulder (MRM).',
     ],
     animatedDiagramId: 'odd-diamond',
     stepByStepTerms: [
-      { simpleIdea: 'Strict operating bubble of weather, speed, and road types certified safe.', whyNeeded: 'Prevents operating blindly outside capabilities.', everydayExample: 'Clear-to-wet expressway up to 110 km/h.', formalName: 'Operational Design Domain (ODD)' },
-      { simpleIdea: 'Calm automated slowdown onto the shoulder when limits break.', whyNeeded: 'Avoids abrupt unsafe handoffs.', everydayExample: 'Hazard lights on, slowing peacefully out of traffic.', formalName: 'Minimum Risk Maneuver (MRM)' },
+      { simpleIdea: 'The exact weather, speed, and road checklist where the car promises to drive safely.', whyNeeded: 'Stops self-driving cars from guessing blindly outside their comfort zone.', everydayExample: '"Dry or wet expressways up to 110 km/h with clear visibility."', formalName: 'Operational Design Domain (ODD)' },
+      { simpleIdea: 'A calm backup slowdown onto the shoulder when conditions turn too wild.', whyNeeded: 'Keeps everyone safe instead of panicking or stopping dead in a fast lane.', everydayExample: 'Hazards blinking gently while rolling peacefully to the kerb.', formalName: 'Minimum Risk Maneuver (MRM)' },
     ],
     workedExamples: [
       {
@@ -311,7 +311,7 @@ export const DEEP_LESSONS_M5: Record<string, DeepLessonContent> = {
     formula: {
       problemSolved: 'Acts as the formal gate deciding whether autonomous mode stays active or initiates safe pullover.',
       latex: '\\text{inODD} = \\begin{cases} 1 & \\text{if } \\mu \\ge 0.45,\\; d_{\\text{vis}} \\ge 25\\text{ m},\\; v \\le 110\\text{ km/h} \\\\ 0 & \\text{otherwise (trigger MRM pullover)} \\end{cases}',
-      plainReading: 'Autonomous mode stays active only when grip, visibility, and speed all remain inside safe limits; otherwise pull over safely.',
+      plainReading: 'Keep full driving active only while grip stays strong (≥ 0.45), fog clears ahead (≥ 25 m), and speed stays within limit (≤ 110 km/h). Cross even one boundary and Unit 404 smoothly initiates its shoulder pullover!',
       symbols: [
         { symbolLatex: '\\mu', name: 'Tyre grip', meaning: 'Must stay ≥ 0.45 for certified braking.', unit: 'ratio', color: '#34d399' },
         { symbolLatex: 'd_{\\text{vis}}', name: 'Visibility range', meaning: 'Must stay ≥ 25 m ahead.', unit: 'm', color: '#38bdf8' },
@@ -329,8 +329,8 @@ export const DEEP_LESSONS_M5: Record<string, DeepLessonContent> = {
       takeaway: 'Honest limits make autonomous vehicles genuinely trustworthy.',
     },
     commonMistakes: [
-      { myth: '“Level 2 driver-assist means the car is legally driving while I sleep.”', reality: 'Level 2 still requires continuous human supervision at all times.' },
-      { myth: '“Level 4 means drives in every storm worldwide.”', reality: 'That is hypothetical Level 5 — Level 4 strictly respects its ODD.' },
+      { myth: '“Level 2 lane-assist lets me take a nap on the highway.”', reality: 'Dangerous myth! Level 2 is just a helper—your eyes and hands must stay ready every single second.' },
+      { myth: '“Level 4 means the car handles every road and cyclone on Earth.”', reality: 'That’s far-off Level 5. Real Level 4 strictly honors its weather and road boundaries!' },
     ],
     checks: [
       {
@@ -360,18 +360,18 @@ export const DEEP_LESSONS_M5: Record<string, DeepLessonContent> = {
 
   '5.5': {
     whyItMatters:
-      'RAND estimated real roads take billions of miles to prove safety statistically. Deterministic unseen-seed simulation compresses huge stress tests into seconds.',
+      'Researchers showed it takes billions of real-world kilometres to prove safety on public asphalt alone. Testing across 100 unseen randomized road seeds lets you uncover brittle failures honestly in seconds—not after a lucky clip!',
     fidelity: 'illustration',
     fidelityNote: 'Interactive CDF shape guide — run all 100 real seeds inside /exam.',
     startFromWhatYouKnow: [
-      'Passing a single rehearsed road proves almost nothing — the car could just have gotten lucky.',
-      'A Cumulative Distribution Function (CDF) shows what percent of 100 unseen roads suffered close calls under 1.0 second.',
-      'At the crimson 1.0s Danger Line, the LOWER curve is strictly safer!',
+      'Aced one rehearsed road? Nice—still proves almost nothing! Maybe traffic just happened to be polite that minute.',
+      'Our CDF safety graph asks: "Out of 100 totally unseen roads, what slice dipped into scary sub-1-second close calls?"',
+      'Look straight down the crimson 1.0-second line: the LOWER curve wins easily!',
     ],
     animatedDiagramId: 'overfit-u',
     stepByStepTerms: [
-      { simpleIdea: 'Testing on brand-new road seeds the AI never saw during training.', whyNeeded: 'Exposes brittle overfitting honestly.', everydayExample: 'Surprise exam questions vs. memorized homework.', formalName: 'Zero-Shot Evaluation' },
-      { simpleIdea: 'Chart showing percentage of runs whose closest call fell at or below time t.', whyNeeded: 'Makes rare tail risks impossible to hide.', everydayExample: 'Spotting 15% of trips dipping under 1.0 s margin.', formalName: 'Min TTC CDF' },
+      { simpleIdea: 'Grading the car on brand-new surprise roads it never practiced on.', whyNeeded: 'Shows honest real-world skill instead of lucky memory.', everydayExample: 'Passing a surprise quiz instead of repeating last night’s worksheet.', formalName: 'Zero-Shot Evaluation' },
+      { simpleIdea: 'A scorecard curve tracking how often tight close calls happened across 100 runs.', whyNeeded: 'Makes rare terrifying moments impossible to sweep under the rug.', everydayExample: '"Only 5 out of 100 trips ever got closer than 1 second!"', formalName: 'Min TTC CDF' },
     ],
     workedExamples: [
       {
@@ -400,7 +400,7 @@ export const DEEP_LESSONS_M5: Record<string, DeepLessonContent> = {
     formula: {
       problemSolved: 'Counts the exact fraction of unseen test roads that experienced a close call at or below t seconds.',
       latex: 'F(t) = P(\\text{MinTTC} \\le t) = \\frac{1}{100}\\sum_{i=1}^{100}\\mathbf{1}\\!\\left(\\text{MinTTC}_i \\le t\\right)',
-      plainReading: 'The CDF at time t equals the fraction of 100 unseen roads whose closest call was t seconds or tighter.',
+      plainReading: 'Pick any time mark t (say, 1.0 second) on the horizontal axis and read up to see what slice of 100 surprise roads squeezed tighter than t! Lower curve on the left = far fewer terrifying close calls.',
       symbols: [
         { symbolLatex: 'F(t)', name: 'CDF share', meaning: 'Lower at 1.0 s means strictly safer.', unit: 'ratio (%)', color: '#38bdf8' },
         { symbolLatex: 't', name: 'TTC threshold', meaning: 'Time margin being inspected (e.g. 1.0 s danger line).', unit: 's', color: '#d98a4a' },
@@ -416,7 +416,7 @@ export const DEEP_LESSONS_M5: Record<string, DeepLessonContent> = {
       takeaway: 'Never cherry-pick one run — evaluate full unseen distributions.',
     },
     commonMistakes: [
-      { myth: '“A higher CDF curve at 1.0 s means better safety.”', reality: 'Higher at 1.0 s means *more* near-crashes — lower is safer!' },
+      { myth: '“A higher CDF curve at 1.0 s means better safety.”', reality: 'Higher at 1.0 s means more near-crashes — lower is safer!' },
       { myth: '“Demos prove statistical safety.”', reality: 'Only broad unseen-seed sweeps expose tail failures.' },
     ],
     checks: [
@@ -447,18 +447,18 @@ export const DEEP_LESSONS_M5: Record<string, DeepLessonContent> = {
 
   '5.6': {
     whyItMatters:
-      'On crowded Indian junctions, hyper-conservative cars assuming every auto will slam straight into them freeze dead in the lane. Real intelligence negotiates space calmly.',
+      'Picture an ultra-nervous robot at a bustling Indian junction assuming every single auto-rickshaw is about to leap right under its bumper—so it parks uselessly in the lane while horns echo behind it! Safe driving mixes caution with calm cooperative flow.',
     fidelity: 'simplified-model',
     fidelityNote: 'Visual demonstration of hostility vs. cooperative creep balancing flow and risk.',
     startFromWhatYouKnow: [
-      'Indian roads mix buses, autos, scooters, stalled trucks, puddles, and wrong-way traffic with fluid lateral lane boundaries.',
-      'A robot treating every nearby actor as maximally hostile freezes forever — the “Freezing Robot Problem.”',
-      'Gentle cooperative creeping signals intent clearly and earns safe gaps without reckless nudging.',
+      'Indian junctions mix buses, autos, scooters, stalled trucks, puddles, and wrong-way traffic with super-fluid lane lines!',
+      'Assume every single neighbor is about to lunge straight into you and your robot locks up completely—the classic Freezing Robot Problem.',
+      'Gentle cooperative creeping politely says "Hey, I’m inching in!"—unlocking safe gaps without ever being reckless.',
     ],
     animatedDiagramId: 'frenet-unroll',
     stepByStepTerms: [
-      { simpleIdea: 'Paralyzing stall when a hyper-cautious planner sees zero guaranteed risk-free path.', whyNeeded: 'Must be solved for real urban junctions.', everydayExample: 'Never merging onto Bengaluru ORR because autos keep passing.', formalName: 'Freezing Robot Problem' },
-      { simpleIdea: 'Slow, predictable nudging that communicates intent to neighbors.', whyNeeded: 'Unlocks respectful cooperative negotiation.', everydayExample: 'Creeping forward slowly at 5 km/h to merge cleanly.', formalName: 'Cooperative Creep' },
+      { simpleIdea: 'Getting stuck like a scared statue because no path looks 100% risk-free.', whyNeeded: 'Real urban traffic stops flowing if a car never dares to merge.', everydayExample: 'Waiting at a busy junction until midnight because scooters keep whizzing past.', formalName: 'Freezing Robot Problem' },
+      { simpleIdea: 'Rolling forward super slowly and predictably so nearby drivers notice and leave room.', whyNeeded: 'Turns robotic stiffness into smooth human-friendly teamwork.', everydayExample: 'Easing forward calmly at 5 km/h to slip politely into a bustling merge.', formalName: 'Cooperative Creep' },
     ],
     workedExamples: [
       {
@@ -487,7 +487,7 @@ export const DEEP_LESSONS_M5: Record<string, DeepLessonContent> = {
     formula: {
       problemSolved: 'Balances collision risk against the real hazard of paralyzing mid-junction stalls.',
       latex: 'C = w_{\\text{risk}}\\,P(\\text{collide}) + w_{\\text{stall}}\\max\\!\\big(0,\\; v_{\\min} - v\\big)^2',
-      plainReading: 'Total cost blends weighted collision probability plus a squared stall penalty whenever speed drops below gentle minimum creep.',
+      plainReading: 'Balance crash-risk fear against a gentle impatience penalty whenever speed drops too low. Push fear to the max with zero stall penalty and Unit 404 freezes solid; mix in cooperative creep and it glides safely through!',
       symbols: [
         { symbolLatex: 'P(\\text{collide})', name: 'Collision risk', meaning: 'Estimated chance of contact ahead.', unit: '0 to 1', color: '#f43f5e' },
         { symbolLatex: 'v_{\\min}', name: 'Minimum creep', meaning: 'Gentle target pace avoiding dead stalls.', unit: 'm/s', color: '#34d399' },
@@ -505,8 +505,8 @@ export const DEEP_LESSONS_M5: Record<string, DeepLessonContent> = {
       takeaway: 'Real-world autonomy requires courteous negotiation, not paralysis.',
     },
     commonMistakes: [
-      { myth: '“Freezing in a lane is always harmless.”', reality: 'Stopping unexpectedly in moving traffic invites rear-end collisions and gridlock.' },
-      { myth: '“Indian roads can use fixed straight-box lane rules unchanged.”', reality: 'Fluid mixed traffic needs continuous lateral corridors and class-specific buffers.' },
+      { myth: '“Freezing completely still in traffic is always the safest choice.”', reality: 'Surprise! Stopping dead in moving traffic invites rear-end bumps and giant jams.' },
+      { myth: '“Strict foreign lane-box rules work unchanged on Indian streets.”', reality: 'Mixed traffic flows across fluid widths and needs class-aware cushions for autos and scooters!' },
     ],
     checks: [
       {
@@ -536,17 +536,17 @@ export const DEEP_LESSONS_M5: Record<string, DeepLessonContent> = {
 
   '5.7': {
     whyItMatters:
-      'You have moved from spilled masala chai and relative vectors all the way to Kalman filters, A* lattices, from-scratch neural training, NEAT evolution, and SOTIF safety engineering — all inside your browser.',
+      'Take a second to grin at what you’ve pulled off! You started with simple arrows and spilled masala chai—and now you’ve mastered Kalman filters, A* search, from-scratch neural cloning, NEAT evolution, and honest safety engineering, all running right on your device.',
     fidelity: 'illustration',
-    fidelityNote: 'Live Capstone Readiness stage reading your real IndexedDB progress directly.',
+    fidelityNote: 'Live Capstone Readiness stage reading your saved device progress directly.',
     startFromWhatYouKnow: [
-      'Every reliable self-driving vehicle connects five quiet layers in a continuous 60 Hz loop:',
-      'Physics & Control → Perception & Fusion → Fast Planning → Learned/Evolved Minds → Trust & Safety Proofs.',
+      'Look at the full team running together 60 times every single second inside Unit 404:',
+      'Physics & Control → Eyes in the Storm → Fast Planning → Learning & Evolving AI → Trust & Safety Proofs. You now speak every single layer!',
     ],
     animatedDiagramId: 'sotif-board',
     stepByStepTerms: [
-      { simpleIdea: 'Full copy of all your completed lessons and stars stored right in your browser.', whyNeeded: 'Zero sign-up, zero servers, works offline.', everydayExample: 'A portable save file you can copy anytime.', formalName: 'IndexedDB Vault + DNF1 Passport' },
-      { simpleIdea: 'Personalized PNG certificate generated completely client-side.', whyNeeded: 'Marks your journey cleanly.', everydayExample: 'A printable portfolio card showing real completed progress.', formalName: 'Chief Autonomy Licence' },
+      { simpleIdea: 'Your full collection of completed lessons, stars, drives, and models saved straight on this device.', whyNeeded: 'Zero account or login needed—works offline anytime, plus portable .dnf backups.', everydayExample: 'Like saving your game straight onto a pocket memory card you can copy anywhere.', formalName: 'Local Device Vault + .dnf Backup' },
+      { simpleIdea: 'A custom downloadable PNG certificate showing the real modules you finished.', whyNeeded: 'Celebrates hands-on mastery you actually earned.', everydayExample: 'A clean printable badge showing your genuine 35-unit journey.', formalName: 'Chief Autonomy Licence' },
     ],
     workedExamples: [
       {
@@ -564,13 +564,13 @@ export const DEEP_LESSONS_M5: Record<string, DeepLessonContent> = {
     formula: {
       problemSolved: 'Tracks your complete 35-unit journey across all 5 autonomy subsystems.',
       latex: '\\text{Verified} = \\sum_{m=1}^{5} \\frac{\\text{Units}_{m}}{7} \\quad \\Longrightarrow \\quad 35/35\\text{ Certified}',
-      plainReading: 'Total certification combines your verified completion across all five seven-unit modules.',
+      plainReading: 'Every completed unit fills one more slot across all five 7-unit chapters—hit 35/35 and your personalized Chief Autonomy licence unlocks automatically!',
       symbols: [
         { symbolLatex: '\\text{Verified}', name: 'Total stack score', meaning: 'Summed module completion toward 35/35 units.', unit: 'ratio', color: '#38bdf8' },
         { symbolLatex: '\\text{Units}_m', name: 'Completed units in module m', meaning: 'Verified by completing each lesson check.', unit: '0 to 7', color: '#34d399' },
         { symbolLatex: 'm', name: 'Module index', meaning: '1 Physics, 2 Sensors, 3 Planning, 4 AI, 5 Safety.', unit: '1 to 5', color: '#d98a4a' },
       ],
-      assumptions: 'All progress persists locally in IndexedDB with portable DNF1 passport backup.',
+      assumptions: 'All progress stays saved on this device with a portable .dnf backup file.',
       liveLinkNote: 'Review your real live subsystem completion on the left, copy your Passport, and download your Chief Autonomy Licence PNG!',
     },
     experimentGuide: {
@@ -579,19 +579,19 @@ export const DEEP_LESSONS_M5: Record<string, DeepLessonContent> = {
       takeaway: 'You now understand every core building block of modern autonomous driving.',
     },
     commonMistakes: [
-      { myth: '“Clearing local browser data preserves progress automatically.”', reality: 'Always copy your DNF1 Progress Passport token if switching browsers or clearing cache!' },
+      { myth: '“Clearing browser data keeps my saved progress forever automatically.”', reality: 'Always download a portable .dnf backup file (or copy your Passport) before wiping browser data or switching devices!' },
     ],
     checks: [
       {
         type: 'mcq',
-        prompt: 'Which storage mechanism persists all your DriverNotFound progress locally?',
+        prompt: 'Where does DriverNotFound save all of your progress?',
         options: [
-          { label: 'Cloud SQL login', isCorrect: false, feedback: 'DriverNotFound requires zero backend or account.' },
-          { label: 'Paid external API', isCorrect: false, feedback: '100% client-side and free.' },
-          { label: 'Browser IndexedDB + Copyable DNF1 Passport', isCorrect: true, feedback: 'Correct! Private, local, and portable.' },
+          { label: 'Cloud SQL login', isCorrect: false, feedback: 'DriverNotFound needs no account or internet server.' },
+          { label: 'Paid external service', isCorrect: false, feedback: 'DriverNotFound runs free directly on your device.' },
+          { label: 'Saved directly on this device + portable backup file', isCorrect: true, feedback: 'Correct! Private, local, and portable.' },
           { label: 'Paper mail', isCorrect: false, feedback: 'Definitely digital!' },
         ],
-        hint: 'Remember: zero login, zero backend.',
+        hint: 'Remember: no account, no internet server needed.',
       },
     ],
     nextLessonBridge: 'Ready to prove your stack? Head to the 100-Road Exam (/exam) and Proving Ground (/play) to benchmark everything live!',

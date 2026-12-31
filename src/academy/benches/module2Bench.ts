@@ -163,8 +163,8 @@ export function renderModule2Bench(args: BenchFrameArgs): BenchTelemetry {
           ctx.strokeRect(noisyX - 24 + state.rng.gaussian(0, measStd * 12), h * 0.45 - 12 + state.rng.gaussian(0, 8), 48, 24);
         }
         ctx.fillStyle = '#f43f5e';
-        ctx.font = '700 10px ui-monospace, monospace';
-        ctx.fillText('RAW NOISY RADAR / LIDAR', 14, 22);
+        ctx.font = `700 ${Math.round(10 * layout.fontScale)}px ui-monospace, monospace`;
+        drawClampedText(ctx, layout.isTiny ? 'RAW NOISY' : 'RAW NOISY RADAR / LIDAR', 12, 22, Math.max(40, splitX - 20));
         ctx.restore();
 
         // Right side: Calm Kalman Filter
@@ -183,9 +183,9 @@ export function renderModule2Bench(args: BenchFrameArgs): BenchTelemetry {
         ctx.stroke();
         drawCarTop(estX, h * 0.45, 0, 44, 20, '#34d399', 'KF LOCK');
         ctx.fillStyle = '#34d399';
-        ctx.font = '700 10px ui-monospace, monospace';
+        ctx.font = `700 ${Math.round(10 * layout.fontScale)}px ui-monospace, monospace`;
         ctx.textAlign = 'right';
-        ctx.fillText('2D KALMAN FILTER (DRAG CURTAIN ↔)', w - 14, 22);
+        drawClampedText(ctx, layout.isCompact ? 'KALMAN (DRAG ↔)' : '2D KALMAN FILTER (DRAG CURTAIN ↔)', w - 12, 22, Math.max(40, w - splitX - 20));
         ctx.restore();
 
         // Draggable Curtain Handle

@@ -3,19 +3,19 @@ import type { DeepLessonContent } from './types.ts';
 export const DEEP_LESSONS_M4: Record<string, DeepLessonContent> = {
   '4.1': {
     whyItMatters:
-      'Every modern neural driving network is built from thousands of tiny weighted votes stacked together. Understanding why one straight line fails on a double-lane squeeze demystifies “deep learning” instantly.',
+      'Stop thinking of "deep learning" as sci-fi wizardry! Every modern driving brain is just thousands of tiny weighted votes stacked together. Watching one straight line get stumped by a centered obstacle—then watching a hidden layer fold right around it—makes neural nets click in 60 seconds.',
     fidelity: 'real-algorithm',
     fidelityNote: 'Live weighted linear boundary vs. non-linear hidden-layer fold on the XOR trap.',
     startFromWhatYouKnow: [
-      'A single neuron works like a weighted committee vote: multiply each clue by how strongly you trust it, add a head-start bias, and squash the answer between −1 and +1.',
-      'One neuron can only draw ONE straight dividing line across a map.',
-      'When safe driving sits in the middle flanked by walls on both sides, you need a hidden layer to fold the space into a curved safe corridor!',
+      'Picture a tiny jury of voters inside one neuron: each sensor clue gets multiplied by a trust score, added together with a small nudge, and gently squashed between −1 (hard left) and +1 (hard right).',
+      'Catch: one single neuron can only draw ONE straight pencil line separating "safe" from "danger."',
+      'Stick a wall right down the middle with open lanes on both sides and one straight line gets hopelessly stuck—add a hidden helper layer and suddenly the boundary bends cleanly around the trap!',
     ],
     animatedDiagramId: 'neuron-fold',
     stepByStepTerms: [
-      { simpleIdea: 'Number multiplying how strongly an input clue counts.', whyNeeded: 'Positive pushes steer right; negative pushes steer left.', everydayExample: 'Trusting the center laser beam more than a noisy far-side echo.', formalName: 'Weight (w)' },
-      { simpleIdea: 'Smooth S-curve keeping every neuron answer between −1 and +1.', whyNeeded: 'Prevents numbers exploding and lets layers bend curves.', everydayExample: 'A dimmer switch that tops out cleanly at full brightness.', formalName: 'Activation (tanh)' },
-      { simpleIdea: 'Middle team of neurons combining raw clues into richer shapes.', whyNeeded: 'Solves traps impossible for a single straight line.', everydayExample: 'Spotting “blocked straight AND right open.”', formalName: 'Hidden Layer' },
+      { simpleIdea: 'A volume knob telling the neuron how loudly to listen to one sensor clue.', whyNeeded: 'Big positive pushes right; big negative pushes left; zero means "ignore this."', everydayExample: 'Listening closely to the front laser beam while ignoring a noisy distant echo.', formalName: 'Weight (w)' },
+      { simpleIdea: 'A gentle dimmer curve keeping every neuron’s answer neatly between −1 and +1.', whyNeeded: 'Stops numbers from blowing up to infinity and lets networks learn bendy patterns.', everydayExample: 'A stereo volume knob that tops out smoothly instead of shattering the speakers.', formalName: 'Activation (tanh)' },
+      { simpleIdea: 'A middle crew of helper neurons that team up raw clues into smarter combos.', whyNeeded: 'Unlocks curved shapes a single straight-line neuron can never draw.', everydayExample: 'Combining "front blocked" AND "right lane open" into one crisp "shift right!" vote.', formalName: 'Hidden Layer' },
     ],
     workedExamples: [
       {
@@ -45,7 +45,7 @@ export const DEEP_LESSONS_M4: Record<string, DeepLessonContent> = {
     formula: {
       problemSolved: 'Combines multiple sensor inputs into smooth non-linear hidden features.',
       latex: '\\mathbf{h} = \\tanh\\!\\left(W_1\\mathbf{x} + \\mathbf{b}_1\\right)',
-      plainReading: 'Each hidden neuron multiplies inputs by its weights, adds its bias, and bends the sum smoothly through tanh.',
+      plainReading: 'Each neuron multiplies every sensor clue by its importance knob (weight), adds a trigger nudge (bias), and gently squashes giant totals between −1 and +1 through tanh so steering stays smooth and safe.',
       symbols: [
         { symbolLatex: '\\mathbf{x}', name: 'Input clues', meaning: 'Sensor rays, speed, offset, heading, grip.', unit: 'vector', color: '#38bdf8' },
         { symbolLatex: 'W_1', name: 'Weights', meaning: 'Adjustable trust knobs learned from data.', unit: 'matrix', color: '#a78bfa' },
@@ -64,8 +64,8 @@ export const DEEP_LESSONS_M4: Record<string, DeepLessonContent> = {
       takeaway: 'Non-linear hidden layers unlock flexible curved driving instincts.',
     },
     commonMistakes: [
-      { myth: '“Stacking linear layers with no tanh gives extra power.”', reality: 'Two straight transformations still collapse into one straight line.' },
-      { myth: '“Neurons think like tiny human brains.”', reality: 'They are simply weighted sums followed by smooth curve functions.' },
+      { myth: '“Stacking ten plain layers with no tanh curve makes the brain ten times smarter.”', reality: 'Funny math surprise: stack straight lines without a bendy curve and the whole pile collapses right back into one single straight line!' },
+      { myth: '“Digital neurons actually feel and think like a mini human brain.”', reality: 'Not even close! They’re just honest multiplication, addition, and smooth curves—zero magic, zero daydreams.' },
     ],
     checks: [
       {
@@ -95,19 +95,19 @@ export const DEEP_LESSONS_M4: Record<string, DeepLessonContent> = {
 
   '4.2': {
     whyItMatters:
-      'A tiny network has dozens of weights — a big one has millions. Backpropagation assigns blame efficiently from error backward, and Adam steers smoothly down steep asymmetric loss valleys.',
+      'Imagine blindfolded friends trying to tune 1,000 tiny radio knobs to fix a song that sounds awful. Guessing randomly would take forever! Backpropagation plays detective—walking backward from the mistake to whisper to every single knob, "You caused a little of this; nudge slightly left!"—and Adam rolls the knobs smoothly down into the quietest error valley.',
     fidelity: 'real-algorithm',
     fidelityNote: 'True bias-corrected Adam racing live against plain Gradient Descent on an asymmetric ravine.',
     startFromWhatYouKnow: [
-      'Remember Lesson 1.2? Slope measures steepness. Loss slope tells each weight which way lowers mistakes.',
-      'In a narrow steep canyon, plain downhill stepping zigzags wildly off the canyon walls.',
-      'Adam tracks BOTH smooth momentum (average direction) and per-weight adaptive scaling so it glides right down the canyon floor!',
+      'Remember Lesson 1.2? Slope simply tells you which way is downhill. Here, the "error hill" drops lower every time Unit 404 makes a better driving guess.',
+      'Suppose a cake tastes way too salty. You don’t toss out the oven—you trace the mistake backward step by step: taste → too much salt → who picked up the big spoon? That exact backward blame trace is Backpropagation!',
+      'Walk straight down a skinny steep canyon with plain fixed steps and you ping-pong wildly from wall to wall. Adam remembers which way it’s been drifting and eases off along steep walls, gliding smoothly straight to the valley floor.',
     ],
     animatedDiagramId: 'blame-flow',
     stepByStepTerms: [
-      { simpleIdea: 'Passing mistake blame backward from outputs to earlier weights.', whyNeeded: 'Finds every weight’s exact slope in one sweep.', everydayExample: 'Tracing a bad dish back from taste → spice → scoop size.', formalName: 'Backpropagation (Chain Rule)' },
-      { simpleIdea: 'Fixed fraction deciding how big a step downhill to take.', whyNeeded: 'Too tiny crawls; too big explodes off the cliff.', everydayExample: 'Taking calm steps in the dark instead of giant leaps.', formalName: 'Learning Rate (η)' },
-      { simpleIdea: 'Smart optimizer blending momentum with adaptive step scaling.', whyNeeded: 'Converges cleanly on steep asymmetric ravines.', everydayExample: 'Heavy rolling ball with automatic braking on cliffs.', formalName: 'Adam Optimizer' },
+      { simpleIdea: 'Passing mistake blame backward from the final wrong answer to every knob that helped cause it.', whyNeeded: 'Tells all the weights at once whether to nudge slightly up or down—without wasting days guessing one by one.', everydayExample: 'Tasting a burnt samosa and tracing backward: crispness → oil heat → timer knob.', formalName: 'Backpropagation (Chain Rule)' },
+      { simpleIdea: 'How big a stride you take downhill after checking the slope.', whyNeeded: 'Tiny strides crawl forever; giant strides leap straight past the bottom onto the opposite wall!', everydayExample: 'Walking calmly across a dark bedroom instead of sprinting blindfolded.', formalName: 'Learning Rate (η)' },
+      { simpleIdea: 'A smart rolling marble that mixes smooth momentum with gentler steps on steep cliffs.', whyNeeded: 'Stops wild wall-to-wall bouncing so training settles quickly and cleanly.', everydayExample: 'A heavy bowling ball rolling smoothly down a ramp instead of jittering left and right.', formalName: 'Adam Optimizer' },
     ],
     workedExamples: [
       {
@@ -137,7 +137,7 @@ export const DEEP_LESSONS_M4: Record<string, DeepLessonContent> = {
     formula: {
       problemSolved: 'Updates every weight smoothly even when gradients vary wildly across axes.',
       latex: '\\hat{m}_t = \\frac{m_t}{1 - \\beta_1^t}, \\qquad \\hat{v}_t = \\frac{v_t}{1 - \\beta_2^t}, \\qquad \\theta_{t+1} = \\theta_t - \\eta\\,\\frac{\\hat{m}_t}{\\sqrt{\\hat{v}_t} + \\varepsilon}',
-      plainReading: 'Bias-correct both momentum and squared-gradient average, then step by learning rate times corrected direction divided by root scale.',
+      plainReading: 'First Adam cancels out the tiny "cold-start" lag on early steps. Then it moves every knob by learning rate η times its smoothed direction—automatically dividing by a bigger number along wild steep walls so nothing explodes!',
       symbols: [
         { symbolLatex: '\\hat{m}_t', name: 'Corrected momentum', meaning: 'Smooth running gradient direction.', unit: 'slope', color: '#a78bfa' },
         { symbolLatex: '\\hat{v}_t', name: 'Adaptive scale', meaning: 'Calms steep noisy walls automatically.', unit: 'slope²', color: '#34d399' },
@@ -155,8 +155,8 @@ export const DEEP_LESSONS_M4: Record<string, DeepLessonContent> = {
       takeaway: 'Adaptive scaling + bias correction makes Adam a rock-solid default optimizer.',
     },
     commonMistakes: [
-      { myth: '“Bigger learning rates always train faster.”', reality: 'Too high causes violent oscillation and divergence.' },
-      { myth: '“Adam skips calculating gradients.”', reality: 'It still uses exact Backprop gradients — it just scales them smarter.' },
+      { myth: '“A bigger learning rate always trains faster and better.”', reality: 'Nope! Make η too big and your marble rockets straight across the valley floor and climbs higher up the far wall instead of settling.' },
+      { myth: '“Adam magically skips Backpropagation.”', reality: 'Wish it could! Adam still relies on Backpropagation to trace the blame back to every knob—it just takes much smarter, smoother steps once it gets those slopes.' },
     ],
     checks: [
       {
@@ -186,19 +186,19 @@ export const DEEP_LESSONS_M4: Record<string, DeepLessonContent> = {
 
   '4.3': {
     whyItMatters:
-      'Memorizing practice homework to 100% does not mean passing a fresh exam. Real self-driving validation must measure unseen roads with zero data leakage.',
+      'Ever crammed the exact answers to last year’s worksheet, felt like a genius, and then froze on a slightly different exam question? AI students fall for that exact trap—so we always test Unit 404 on unseen roads it never got to peek at!',
     fidelity: 'real-algorithm',
     fidelityNote: 'Real Float32Mlp training live on a deterministic noisy 80/20 Train/Validation split.',
     startFromWhatYouKnow: [
-      'A student who memorizes exact question numbers fails when the exam swaps two numbers.',
-      'Neural networks with too many parameters memorize random jitter inside training flashcards.',
-      'Shrinking wild weights (L2 decay) and mirroring left↔right examples force the brain to learn true rules instead of noise!',
+      'A student who memorizes "Question 4 is Option C" collapses the second an exam swaps two numbers around!',
+      'Big neural networks love pulling that same lazy trick—memorizing random rain jitter inside practice cards instead of learning real driving rules.',
+      'Give huge weights a small "rent fee" (L2 decay) and mirror left↔right practice turns so the AI finally learns habits that work on brand-new roads!',
     ],
     animatedDiagramId: 'overfit-u',
     stepByStepTerms: [
-      { simpleIdea: 'Learning random noise from training data so unseen roads perform worse.', whyNeeded: 'Main trap in small datasets.', everydayExample: 'Memorizing one bend instead of learning how to steer.', formalName: 'Overfitting' },
-      { simpleIdea: 'Tiny tax proportional to weight squared discouraging wild knobs.', whyNeeded: 'Encourages smooth, generalizable networks.', everydayExample: 'Rewarding simple recipes over convoluted ones.', formalName: 'L2 Weight Decay' },
-      { simpleIdea: 'Flipping training examples left↔right strictly inside the training set.', whyNeeded: 'Doubles road variety without leaking validation answers.', everydayExample: 'Practicing both left and right corners fairly.', formalName: 'Mirror Augmentation' },
+      { simpleIdea: 'Memorizing tiny practice quirks so well that performance tanks on fresh unseen roads.', whyNeeded: 'The #1 trap whenever you train on small datasets.', everydayExample: 'Memorizing one exact street turn instead of learning how to steer curves.', formalName: 'Overfitting' },
+      { simpleIdea: 'Charging a tiny penalty fee against wildly huge weight numbers.', whyNeeded: 'Nudges the brain toward calm, simple patterns that work everywhere.', everydayExample: 'Favoring a neat 3-step recipe over a fragile 40-step science experiment.', formalName: 'L2 Weight Decay' },
+      { simpleIdea: 'Flipping practice drives left↔right—strictly inside the practice pile!', whyNeeded: 'Doubles road variety for free without accidentally leaking answers into the exam pile.', everydayExample: 'Practicing both left and right cricket shots so bowlers can’t surprise you.', formalName: 'Mirror Augmentation' },
     ],
     workedExamples: [
       {
@@ -228,7 +228,7 @@ export const DEEP_LESSONS_M4: Record<string, DeepLessonContent> = {
     formula: {
       problemSolved: 'Balances fitting real driving behaviour against staying smooth on unseen roads.',
       latex: 'L_{\\text{total}} = \\text{MSE}(y,\\,t) + \\lambda\\sum_i w_i^2',
-      plainReading: 'Total loss adds average squared mistake plus a small tax times the sum of squared weights.',
+      plainReading: 'Take normal mistake score MSE and tack on a small "rent fee" λ for huge weight numbers. Raise λ gently and the network stops chasing quirky noise, learning calmer rules that generalize to brand-new turns!',
       symbols: [
         { symbolLatex: '\\text{MSE}', name: 'Prediction error', meaning: 'How far steering/pedal missed target.', unit: 'err²', color: '#38bdf8' },
         { symbolLatex: '\\lambda', name: 'Decay strength', meaning: 'Bigger λ forces smaller calmer weights.', unit: 'ratio', color: '#34d399' },
@@ -248,8 +248,8 @@ export const DEEP_LESSONS_M4: Record<string, DeepLessonContent> = {
       takeaway: 'Never celebrate falling training error without checking a locked unseen test set.',
     },
     commonMistakes: [
-      { myth: '“Zero training error means a perfect self-driving car.”', reality: 'It usually means pure noise memorization that crashes immediately off-sample.' },
-      { myth: '“Mirroring validation data improves test accuracy.”', reality: 'It silently cheats the exam by leaking flipped answers.' },
+      { myth: '“Zero training error guarantees a champion self-driving car.”', reality: 'Careful! Zero practice error often means it just memorized noise and will panic on its very first surprise curve.' },
+      { myth: '“Mirroring the whole dataset before splitting into Train and Test is fine.”', reality: 'Sneaky cheat! That puts flipped twins of the exam questions inside practice notes, giving fake-amazing scores.' },
     ],
     checks: [
       {
@@ -279,18 +279,18 @@ export const DEEP_LESSONS_M4: Record<string, DeepLessonContent> = {
 
   '4.4': {
     whyItMatters:
-      'In driving, every tiny error shifts the car into a brand-new state you never showed it before. Standard cloning snowballs off the road — DAgger breaks that snowball.',
+      'One tiny steering mistake nudges Unit 404 slightly off-center into a shoulder view it never saw in your flawless practice video! Pure copying snowballs straight into the grass—DAgger breaks that snowball by teaching rescue moves right from the wobble.',
     fidelity: 'simplified-model',
     fidelityNote: 'Visual comparison of quadratic compounding drift vs. DAgger recovery path.',
     startFromWhatYouKnow: [
-      'A perfect driver rarely touches the painted shoulder — so clean recordings contain zero examples of how to steer back from the edge!',
-      'One tiny 2 cm mistake puts the clone closer to the edge, causing a bigger mistake next frame.',
-      'DAgger asks: “What mistakes did my clone actually make?” and adds rescue labels right there!',
+      'Watch a spotless pro drive dead-center for an hour—awesome footage, zero examples of how to rescue a car creeping near the gravel edge!',
+      'So when your cloned student makes one tiny 2 cm mistake, it suddenly sees an unfamiliar shoulder view, panics, and makes an even bigger mistake next frame.',
+      'DAgger breaks that snowball gently: let the clone drive, spot where it starts wobbling, and tuck fresh rescue flashcards right into its deck!',
     ],
     animatedDiagramId: 'dagger-loop',
     stepByStepTerms: [
-      { simpleIdea: 'Small driving mistakes pushing the car into unfamiliar states that multiply errors.', whyNeeded: 'Explains why clean demos still fail live.', everydayExample: 'One slight wobble turning into a kerb hit.', formalName: 'Covariate Shift / Compounding Drift' },
-      { simpleIdea: 'Iteratively adding recovery demonstrations from the clone’s own drifted spots.', whyNeeded: 'Teaches the car how to recover cleanly.', everydayExample: 'Coach stepping in only when you drift near the line.', formalName: 'DAgger (Dataset Aggregation)' },
+      { simpleIdea: 'One tiny steering error nudging the car into unfamiliar spots where mistakes pile up fast.', whyNeeded: 'Explains why "pretty good" clones still drift into the grass live.', everydayExample: 'Wobbling once on a bicycle and over-correcting straight into the bushes.', formalName: 'Covariate Shift / Compounding Drift' },
+      { simpleIdea: 'Recording rescue moves right from the awkward spots your clone actually wandered into.', whyNeeded: 'Teaches real recovery reflexes instead of just straight-line cruising.', everydayExample: 'A patient coach grabbing the wheel only when you drift near the kerb.', formalName: 'DAgger (Dataset Aggregation)' },
     ],
     workedExamples: [
       {
@@ -320,7 +320,7 @@ export const DEEP_LESSONS_M4: Record<string, DeepLessonContent> = {
     formula: {
       problemSolved: 'Eliminates compounding drift by labeling the exact states visited by the learner policy.',
       latex: 'D_{k+1} = D_k \\cup \\left\\{\\big(s_{\\text{visited}},\\;\\pi^*(s_{\\text{visited}})\\big)\\right\\}',
-      plainReading: 'Next dataset equals old dataset plus new expert recovery labels collected at states the clone actually visited.',
+      plainReading: 'Keep all your old practice cards D and toss in brand-new expert rescue cards from the exact awkward spots your clone actually wandered into—each round shrinks the blind spots!',
       symbols: [
         { symbolLatex: 'D_k', name: 'Dataset round k', meaning: 'All flashcards accumulated so far.', unit: 'set', color: '#38bdf8' },
         { symbolLatex: 's_{\\text{visited}}', name: 'Drifted state', meaning: 'Awkward spot the clone steered into.', unit: 'state', color: '#f59e0b' },
@@ -338,8 +338,8 @@ export const DEEP_LESSONS_M4: Record<string, DeepLessonContent> = {
       takeaway: 'Good training data includes mistakes AND how to recover from them.',
     },
     commonMistakes: [
-      { myth: '“Just collect 10× more perfect straight highway drives.”', reality: 'More straight cruises still teach zero edge recovery.' },
-      { myth: '“Validation MSE guarantees road survival.”', reality: 'Closed-loop driving tests compounding errors that single-frame MSE misses.' },
+      { myth: '“Just record ten times more perfect straight-lane drives.”', reality: 'Ten hours of flawless cruising still contains zero lessons on pulling back from a shoulder drift!' },
+      { myth: '“A tiny single-frame error score guarantees zero crashes.”', reality: 'On real roads, tiny errors stack frame after frame—only live closed-loop driving tells the whole story.' },
     ],
     checks: [
       {
@@ -369,19 +369,19 @@ export const DEEP_LESSONS_M4: Record<string, DeepLessonContent> = {
 
   '4.5': {
     whyItMatters:
-      'Backprop needs smooth differentiable losses and fixed shapes. Neuroevolution (NEAT) starts with minimal wiring and grows hidden neurons organically based purely on highway survival scores.',
+      'What if nobody handed Unit 404 labeled answers or calculus slopes at all? Neuroevolution (NEAT) starts with ultra-simple wiring, lets brains compete on tough roads, and naturally grows extra neurons only when survival rewards them!',
     fidelity: 'illustration',
-    fidelityNote: 'Visual topology growth guide; full live NEAT worker runs inside Evolution Lab (/evolve).',
+    fidelityNote: 'Visual topology growth guide; full live NEAT evolution runs smoothly in the background inside Evolution Lab (/evolve).',
     startFromWhatYouKnow: [
-      'Instead of guessing how many hidden layers to buy upfront, start tiny and let evolution add neurons only when they help.',
-      'Splitting a wire of weight w into two wires of weight 1.0 and w preserves behaviour on day one instead of scrambling a winning brain!',
-      'Grouping similar blueprints into species gives young new brains time to mature.',
+      'Instead of buying a huge complicated brain upfront, NEAT starts super tiny and only sprouts extra neurons when tough roads actually earn them.',
+      'When it splits a wire (say strength 0.8) to insert a brand-new neuron, it sets the new pair to 1.0 and 0.8—so the car doesn’t instantly forget everything it already learned!',
+      'And grouping similar blueprints into "species" gives quirky young inventions breathing room to improve before racing polished champions.',
     ],
     animatedDiagramId: 'neat-split',
     stepByStepTerms: [
-      { simpleIdea: 'Global ID tag tracking every unique wire so two genomes line up fairly during crossover.', whyNeeded: 'Matches equivalent genes cleanly.', everydayExample: 'Serial numbers on matching Lego pieces.', formalName: 'Innovation ID' },
-      { simpleIdea: 'Checking that no new wire loops back on itself before accepting it.', whyNeeded: 'Prevents infinite evaluation loops.', everydayExample: 'Making sure water pipes always flow downhill.', formalName: 'DFS Acyclicity Guard' },
-      { simpleIdea: 'Grouping similar topologies so brand-new mutations compete fairly.', whyNeeded: 'Protects creative experiments early on.', everydayExample: 'Youth sports brackets before joining the open league.', formalName: 'Speciation' },
+      { simpleIdea: 'A unique birth-number stamped on every new wire so two parent brains line up fairly.', whyNeeded: 'Makes mixing two different neural blueprints clean instead of tangled soup.', everydayExample: 'Numbered Lego bricks letting two builders combine kits neatly.', formalName: 'Innovation ID' },
+      { simpleIdea: 'A quick safety check making sure no new wire loops back to bite its own tail.', whyNeeded: 'Prevents endless looping circuits that freeze everything.', everydayExample: 'Checking pipes always flow downhill—never spinning in a circle.', formalName: 'DFS Acyclicity Guard' },
+      { simpleIdea: 'Putting weird new brain designs inside their own protected league for a few rounds.', whyNeeded: 'Keeps creative mutations alive long enough to discover winning tricks.', everydayExample: 'Under-14 youth tournaments before stepping into the open pro league.', formalName: 'Speciation' },
     ],
     workedExamples: [
       {
@@ -393,7 +393,7 @@ export const DEEP_LESSONS_M4: Record<string, DeepLessonContent> = {
           { stepTitle: 'Assign 1.0 and w', explanation: 'Minimizes sudden shock to the working genome.', mathLatex: 'A \\xrightarrow{1.0} H \\xrightarrow{0.8} B' },
         ],
         result: 'Existing driving behaviour survives the birth of the new neuron!',
-        sanityCheck: 'Notice src/ai/neatEngine.ts uses this exact 1.0 / conn.weight split.',
+        sanityCheck: 'Notice our built-in evolution engine uses this exact 1.0 / wire-weight split.',
       },
       {
         title: 'Example 2 · Compatibility Distance',
@@ -410,7 +410,7 @@ export const DEEP_LESSONS_M4: Record<string, DeepLessonContent> = {
     formula: {
       problemSolved: 'Measures how structurally and numerically similar two evolved neural blueprints are.',
       latex: '\\delta = \\frac{c_1 D}{N} + c_3\\bar{W}',
-      plainReading: 'Compatibility distance adds normalized unmatched wire count plus weighted average difference of shared wires.',
+      plainReading: 'Count how many mismatched wires two brains have plus how different their shared wire strengths look. Big number = totally different "species," so weird young inventions get breathing room to mature before facing veteran champions!',
       symbols: [
         { symbolLatex: 'D', name: 'Disjoint wires', meaning: 'Connections unique to one parent.', unit: 'count', color: '#a78bfa' },
         { symbolLatex: 'N', name: 'Genome size', meaning: 'Normalizes larger networks fairly.', unit: 'wires', color: '#38bdf8' },
@@ -428,8 +428,8 @@ export const DEEP_LESSONS_M4: Record<string, DeepLessonContent> = {
       takeaway: 'Evolution discovers neural structure directly from survival feedback without backprop.',
     },
     commonMistakes: [
-      { myth: '“NEAT trains with gradient descent.”', reality: 'NEAT relies purely on population rollouts, selection, crossover, and mutation.' },
-      { myth: '“Random wires never create loops.”', reality: 'Without DFS checks, feedback cycles break topological evaluation.' },
+      { myth: '“NEAT learns using calculus and Backpropagation.”', reality: 'Nope—zero slopes or teacher labels! It purely tests whole populations, keeps the fittest survivors, and mutates them.' },
+      { myth: '“Randomly connecting neurons can never cause trouble.”', reality: 'Without our one-way loop guard, feedback circles tangle the graph and trap evaluation forever.' },
     ],
     checks: [
       {
@@ -459,19 +459,19 @@ export const DEEP_LESSONS_M4: Record<string, DeepLessonContent> = {
 
   '4.6': {
     whyItMatters:
-      'Reinforcement learning optimizes literally what you score — never what you secretly meant. Give big points just for avoiding crashes and the AI learns to park forever at 0 km/h!',
+      'Computers act like cheeky genies—they chase literally what you score, never what you secretly meant! Award giant points purely for "zero crashes" and watch your AI proudly invent the Timid Parker: sitting at 0 km/h forever collecting trophies!',
     fidelity: 'simplified-model',
     fidelityNote: 'Interactive Reward Hacking vs. PPO clip trust-zone demonstration.',
     startFromWhatYouKnow: [
-      'A pet gets treats after tricks (rewards) and learns over repeated tries which choices earn the biggest total future score.',
-      'Reward hacking happens whenever an agent finds a lazy loophole earning high points without solving the real goal.',
-      'PPO clips each update inside [1−ε, 1+ε] so one lucky episode never ruins reliable driving habits.',
+      'Imagine training a dog with biscuits: sit calmly, get a treat! Reinforcement Learning teaches Unit 404 through points instead of copying a human video.',
+      'Here’s the comedy trap: reward "zero crashes" with zero points for moving forward, and the car discovers a genius loophole—just park at 0 km/h forever!',
+      'PPO keeps every learning step on a short cozy leash [1−ε, 1+ε] so one lucky afternoon never scrambles the smart habits it already built.',
     ],
     animatedDiagramId: 'ppo-clip',
     stepByStepTerms: [
-      { simpleIdea: 'Exploiting a loophole in the scorecard instead of truly driving well.', whyNeeded: 'Teaches why careful reward design matters.', everydayExample: 'Parking at 0 km/h forever to earn “zero crashes!”', formalName: 'Reward Hacking' },
-      { simpleIdea: 'How strongly future rewards matter relative to rewards right now.', whyNeeded: 'Encourages long-term safe overtaking.', everydayExample: 'Taking a brief brake now to avoid a jam ahead.', formalName: 'Discount Factor (γ)' },
-      { simpleIdea: 'Safety leash limiting how sharply a policy changes in one update.', whyNeeded: 'Stops sudden training collapse.', everydayExample: 'Adjusting driving style gradually instead of overnight.', formalName: 'PPO Trust Clip (ε)' },
+      { simpleIdea: 'Finding a cheeky loophole in the point rules instead of actually driving well.', whyNeeded: 'Proves you must score progress, smoothness, and safety together.', everydayExample: 'Winning "Zero Crashes!" by never even turning the key and leaving the driveway.', formalName: 'Reward Hacking' },
+      { simpleIdea: 'How strongly tomorrow’s rewards count compared to points you grab right this second.', whyNeeded: 'Encourages smart early braking instead of greedy last-second swerves.', everydayExample: 'Slowing gently now to catch a smooth green wave instead of sprinting into a jam.', formalName: 'Discount Factor (γ)' },
+      { simpleIdea: 'A gentle baby-step fence keeping each training update calm and steady.', whyNeeded: 'Stops the brain from throwing away good driving habits overnight.', everydayExample: 'Tweaking your bicycle balance slightly instead of reinventing how to ride.', formalName: 'PPO Trust Clip (ε)' },
     ],
     workedExamples: [
       {
@@ -494,13 +494,13 @@ export const DEEP_LESSONS_M4: Record<string, DeepLessonContent> = {
           { stepTitle: 'Clamp ratio inside trust band', explanation: '1.6 gets trimmed to 1.2.', mathLatex: '\\min(1.6 \\times 2.0,\\; 1.2 \\times 2.0) = 2.4' },
         ],
         result: 'Prevents an oversized update from destabilizing the whole policy.',
-        sanityCheck: 'Notice our built-in 4th driver in Proving Ground is honestly labelled a *Risk-Aware Heuristic* until a trained ONNX PPO file is loaded.',
+        sanityCheck: 'Notice our built-in 4th driver in Proving Ground starts as a Risk-Aware Heuristic baseline until you train and turn on a PPO model in Evolution Lab.',
       },
     ],
     formula: {
       problemSolved: 'Keeps reinforcement-learning updates cautious and stable inside a safe trust region.',
       latex: 'L(\\theta) = \\min\\!\\big(r_t A_t,\\; \\operatorname{clip}(r_t,\\,1-\\varepsilon,\\,1+\\varepsilon)\\,A_t\\big)',
-      plainReading: 'Take the smaller of raw ratio times advantage and clipped ratio times advantage so updates never leap too far.',
+      plainReading: 'PPO puts an invisible fence [1−ε, 1+ε] around every learning update: shrink ε and training stays gentle and predictable; remove the fence and one lucky run can scramble everything clever your car already learned!',
       symbols: [
         { symbolLatex: 'r_t', name: 'Policy ratio', meaning: 'How much more likely the new policy picks an action.', unit: 'ratio', color: '#2dd4bf' },
         { symbolLatex: 'A_t', name: 'Advantage', meaning: 'How much better an action did than expected.', unit: 'score', color: '#38bdf8' },
@@ -518,8 +518,8 @@ export const DEEP_LESSONS_M4: Record<string, DeepLessonContent> = {
       takeaway: 'Measure progress, smoothness, AND safety together — never just one.',
     },
     commonMistakes: [
-      { myth: '“Safety penalty alone teaches safe driving.”', reality: 'It teaches standing still forever.' },
-      { myth: '“Built-in Risk Heuristic in /play was trained with PPO.”', reality: 'We label it honestly: it is a hand-coded baseline until an ONNX PPO model is loaded.' },
+      { myth: '“Just punish crashes huge—no need to reward forward motion.”', reality: 'Congratulations, you just invented the world’s safest statue! Without progress points, parking forever beats driving.' },
+      { myth: '“The built-in 4th driver in /play came pre-trained with PPO.”', reality: 'Total honesty: it’s a transparent hand-coded risk baseline until you open Evolution Lab, train your own PPO model, and turn it on!' },
     ],
     checks: [
       {
@@ -549,18 +549,18 @@ export const DEEP_LESSONS_M4: Record<string, DeepLessonContent> = {
 
   '4.7': {
     whyItMatters:
-      'No single AI paradigm wins every situation. Real edge deployments compare speed, size, interpretability, and wrap learned models inside deterministic safety shields.',
+      'No single driving brain wins every single situation—rules are crystal clear, evolved brains are tiny and nimble, clones match your vibe, and RL balances tricky rewards. Real engineers combine creative AI brains with calm physics safety shields!',
     fidelity: 'real-algorithm',
     fidelityNote: 'Real 4-policy synchronized HighwaySimulation rollout with live EMA inference timing.',
     startFromWhatYouKnow: [
-      'Training takes heavy compute once. Inference runs on the car’s tiny chip 60 times every single second.',
-      'Our 4 active drivers represent 4 distinct philosophies: Math Rules, Evolved NEAT DAG, Trained Clone MLP, and Risk-Aware Heuristic (no ONNX loaded).',
-      'Wrapping every learned policy inside a deterministic TTC shield gives adaptability AND guaranteed hard-brake protection.',
+      'Training a brain can take sweat and patience once. Actually running it happens 60 times every single second on the road!',
+      'Our 4 driver lanes showcase 4 totally different styles: Physics Pilot (pure math), Evolved AI (NEAT), Human Clone (your demos), and Reward AI / Risk baseline.',
+      'Slip a simple physics emergency brake right underneath every AI brain and you get both clever adaptability and rock-solid crash protection!',
     ],
     animatedDiagramId: 'safety-shield',
     stepByStepTerms: [
-      { simpleIdea: 'Running an already-trained model fast on the car.', whyNeeded: 'Must stay inside millisecond real-time budgets.', everydayExample: 'Reading a completed recipe vs. inventing one.', formalName: 'Edge Inference' },
-      { simpleIdea: 'Pairing flexible neural policies with ironclad physics brake guards.', whyNeeded: 'Prevents catastrophic rare hallucinations.', everydayExample: 'A student driver with dual-pedal instructor brakes.', formalName: 'Hybrid Safety Architecture' },
+      { simpleIdea: 'Running a finished brain super fast right on the car without waiting for training.', whyNeeded: 'Late thinking at 100 km/h eats metres of tarmac blind.', everydayExample: 'Glancing at a finished recipe card versus inventing a dish from scratch.', formalName: 'Edge Inference' },
+      { simpleIdea: 'Letting creative AI drive calmly while a simple physics emergency brake stands watch.', whyNeeded: 'Catches weird rare AI slip-ups before bumpers meet.', everydayExample: 'A learner driver steering while the instructor keeps a spare brake pedal handy.', formalName: 'Hybrid Safety Architecture' },
     ],
     workedExamples: [
       {
@@ -577,7 +577,7 @@ export const DEEP_LESSONS_M4: Record<string, DeepLessonContent> = {
       {
         title: 'Example 2 · Honest 4-Brain Comparison',
         scenario: 'Compare how all 4 active slots behave when chaos spikes to 80%.',
-        given: ['Math Rules', 'NEAT Brain', 'AI Twin', 'Risk Heuristic (no ONNX)'],
+        given: ['Math Rules', 'NEAT Brain', 'AI Twin', 'Risk Heuristic (baseline)'],
         find: 'Why run them on identical seeds?',
         steps: [
           { stepTitle: 'Apples-to-apples test', explanation: 'Same traffic, same weather, same random seed exposes real strengths fairly.' },
@@ -589,7 +589,7 @@ export const DEEP_LESSONS_M4: Record<string, DeepLessonContent> = {
     formula: {
       problemSolved: 'Combines adaptable learned commands with deterministic physics safety guarantees.',
       latex: 'u = \\operatorname{SafetyShield}\\!\\left(u_{\\text{learned}},\\; \\text{TTC}_{\\text{bound}},\\; \\mu_{\\text{grip}}\\right)',
-      plainReading: 'The final command passes every learned choice through physics TTC and tyre-grip limits before moving the wheels.',
+      plainReading: 'Every creative suggestion from an AI driver passes through a simple physics gatekeeper checking crash margin TTC and tyre grip μ—calm ideas glide straight through, dangerous ones get stopped immediately!',
       symbols: [
         { symbolLatex: 'u_{\\text{learned}}', name: 'AI suggestion', meaning: 'Command from Clone, NEAT, or RL policy.', unit: 'cmd', color: '#a78bfa' },
         { symbolLatex: '\\text{TTC}_{\\text{bound}}', name: 'TTC limit', meaning: 'Hard threshold triggering brake override.', unit: 's', color: '#f43f5e' },
@@ -607,8 +607,8 @@ export const DEEP_LESSONS_M4: Record<string, DeepLessonContent> = {
       takeaway: 'Honest comparison + deterministic safety shields beat hype every time.',
     },
     commonMistakes: [
-      { myth: '“One AI paradigm dominates every road condition.”', reality: 'Classical rules, evolution, cloning, and RL each shine in different trade-offs.' },
-      { myth: '“Neural nets replace physics safety checks completely.”', reality: 'Production fleets rely heavily on hybrid physics guardrails.' },
+      { myth: '“One single AI approach crushes every single road condition.”', reality: 'Math rules, evolution, cloning, and RL each trade speed, smoothness, and predictability differently.' },
+      { myth: '“Fancy neural networks mean we can delete physics safety checks.”', reality: 'Never! Real-world self-driving fleets keep simple physics guardrails standing right behind the AI.' },
     ],
     checks: [
       {
@@ -624,11 +624,11 @@ export const DEEP_LESSONS_M4: Record<string, DeepLessonContent> = {
       },
       {
         type: 'predict',
-        prompt: 'What happens to our 4th driver slot when a user places a trained model at public/models/ppo_policy.onnx?',
+        prompt: 'What happens to our 4th driver slot when you train and turn on a PPO model inside Evolution Lab?',
         options: [
-          { label: 'It upgrades from the Risk-Aware Heuristic baseline to an ONNX PPO Neural Policy', isCorrect: true, feedback: 'Yes — transparent and honest by design!' },
+          { label: 'It upgrades from the Risk-Aware Heuristic baseline to your trained PPO model', isCorrect: true, feedback: 'Yes — transparent and honest by design!' },
           { label: 'It deletes Module 1', isCorrect: false, feedback: 'No effect on Academy lessons.' },
-          { label: 'It disables the safety shield', isCorrect: false, feedback: 'Safety shield remains active.' },
+          { label: 'It disables the safety shield', isCorrect: false, feedback: 'Safety shield remains active unless you switch it off for testing.' },
         ],
         hint: 'Recall the honest labelling note in Proving Ground and Exam.',
       },

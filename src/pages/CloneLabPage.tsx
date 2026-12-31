@@ -12,6 +12,7 @@ import {
   Gamepad2,
   BookOpen,
   SlidersHorizontal,
+  ChevronDown,
 } from 'lucide-react';
 import {
   Float32Mlp,
@@ -20,8 +21,11 @@ import {
   type SerializedMlp,
 } from '../ai/behavioralCloning.ts';
 import { MiniTestTrack } from '../components/MiniTestTrack.tsx';
+import { ProfessorDirectorBar } from '../components/ProfessorDirectorBar.tsx';
 import { TopBar } from '../components/TopBar.tsx';
 import { TermBadge } from '../components/TermRefresherModal.tsx';
+import { getDirectorMessage } from '../core/directorRules.ts';
+import { getCurrentJourneyStep } from '../core/journeySpine.ts';
 import { Mulberry32 } from '../core/prng.ts';
 import { useAppStore } from '../store/useAppStore.ts';
 import { useDocumentTitle } from '../hooks/useDocumentTitle.ts';
@@ -35,7 +39,7 @@ const CLONE_STEPS = [
   { id: 2, short: '3. Brain', title: 'See inside the neural network' },
   { id: 3, short: '4. Train', title: 'Adjust plain-English dials & train' },
   { id: 4, short: '5. Curve', title: 'Read Train vs. Validation error' },
-  { id: 5, short: '6. Track', title: 'Watch your AI Twin drive live' },
+  { id: 5, short: '6. Track', title: 'Watch your Human Clone drive live' },
   { id: 6, short: '7. Rescue', title: 'Fix drift with DAgger rescue' },
 ];
 
@@ -304,6 +308,7 @@ export function CloneLabPage() {
   const [epochs, setEpochs] = useState(40);
   const [lr, setLr] = useState(0.02);
   const [mirrorAugment, setMirrorAugment] = useState(true);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
 
   const [training, setTraining] = useState(false);
   const [workerError, setWorkerError] = useState('');
@@ -311,7 +316,7 @@ export function CloneLabPage() {
   const [splitInfo, setSplitInfo] = useState<{ train: number; val: number; effective: number } | null>(null);
   const [prevValLoss, setPrevValLoss] = useState<number | null>(null);
   const [lastValLoss, setLastValLoss] = useState<number | null>(null);
-  const [status, setStatus] = useState('Ready — uses a real 80/20 Train/Validation split inside a Web Worker.');
+  const [status, setStatus] = useState('Ready — uses a real 80/20 Train/Validation split running in the background so the page stays smooth.');
   const workerRef = useRef<Worker | null>(null);
   const dsFileRef = useRef<HTMLInputElement | null>(null);
 
@@ -388,7 +393,7 @@ export function CloneLabPage() {
   const runRealDaggerRollout = () => {
     const activeModel = cloneModel;
     if (!activeModel) {
-      setStatus('Train your AI Twin first (Step 4) before running a real DAgger rollout!');
+      setStatus('Train your Human Clone first (Step 4) before running a real DAgger rollout!');
       return;
     }
     audioEngine.unlock();
@@ -554,7 +559,7 @@ export function CloneLabPage() {
         setTraining(false);
         audioEngine.playGoalChime();
         setStatus(
-          `Saved AI Twin! Train MSE ${(msg.finalTrainLoss ?? 0).toFixed(4)} · Unseen Val MSE ${(msg.finalValLoss ?? 0).toFixed(4)}`
+          `Saved Human Clone! Train error ${(msg.finalTrainLoss ?? 0).toFixed(4)} · Unseen error ${(msg.finalValLoss ?? 0).toFixed(4)}`
         );
         w.terminate();
       }
@@ -578,7 +583,7 @@ export function CloneLabPage() {
   const endTrain = curve[curve.length - 1]?.trainLoss ?? 0;
   const dropPct = startLoss > 1e-5 ? Math.round(((startLoss - endLoss) / startLoss) * 100) : 0;
 
-  let diagnosis = 'Press "Train & Save AI Twin" to watch real Train and unseen Validation MSE curves.';
+  let diagnosis = 'Press "Train & Save Human Clone" to watch training and unseen road error drop.';
   if (curve.length > 2) {
     if (endLoss > endTrain * 1.45 && endLoss > 0.03) {
       diagnosis = `Validation error (${endLoss.toFixed(4)}) is noticeably higher than training error (${endTrain.toFixed(4)}) — the brain is memorizing flashcards instead of generalizing. More diverse rescue data beats more epochs!`;
@@ -593,66 +598,83 @@ export function CloneLabPage() {
   const isRescueSample = sampleIdx >= 64;
 
   const controlsPanel = (
-    <div className="reticle p-4 flex flex-col gap-4">
+    <div className="reticle p-4 flex flex-col gap-3.5">
       <div className="flex items-center justify-between gap-2 flex-wrap">
         <span className="font-mono-tab text-[10.5px] text-[#a78bfa] uppercase font-bold">
-          Training Controls · {samples.length} Base Flashcards
+          Step 1 · Train Human Clone ({samples.length} Flashcards)
         </span>
         <span className="font-mono-tab text-[10px] text-[#8e9cb2]">
           {splitInfo ? `${splitInfo.train} train / ${splitInfo.val} locked val` : '80% train / 20% locked val'}
         </span>
       </div>
 
-      <label className="block">
-        <div className="flex justify-between text-[13px] text-[#f2f4f8]">
-          <span>Hidden Neurons (Brain Size)</span>
-          <strong className="font-mono-tab">{hiddenSize}</strong>
-        </div>
-        <span className="block text-[12px] text-[#8e9cb2] mb-0.5">
-          More neurons learn trickier situations, but too many can memorize noise.
-        </span>
-        <input type="range" className="dnf-dial" min={6} max={24} step={2} value={hiddenSize} onChange={(e) => setHiddenSize(Number(e.target.value))} />
-      </label>
+      <button type="button" onClick={startTraining} disabled={training} className="dnf-btn dnf-btn-primary w-full !min-h-[46px] !text-[14px]">
+        <Play className="w-4 h-4 fill-current" />
+        {training ? 'Training in background...' : 'Train & Save Human Clone →'}
+      </button>
 
-      <label className="block">
-        <div className="flex justify-between text-[13px] text-[#f2f4f8]">
-          <span>Training Rounds (Epochs)</span>
-          <strong className="font-mono-tab">{epochs}</strong>
-        </div>
-        <span className="block text-[12px] text-[#8e9cb2] mb-0.5">
-          How many full passes the network makes through the training flashcards.
-        </span>
-        <input type="range" className="dnf-dial" min={15} max={120} step={5} value={epochs} onChange={(e) => setEpochs(Number(e.target.value))} />
-      </label>
-
-      <label className="block">
-        <div className="flex justify-between text-[13px] text-[#f2f4f8]">
-          <span>Step Size (Learning Rate η)</span>
-          <strong className="font-mono-tab">{lr.toFixed(3)}</strong>
-        </div>
-        <span className="block text-[12px] text-[#8e9cb2] mb-0.5">
-          Too small learns slowly; too large overshoots and bounces around.
-        </span>
-        <input type="range" className="dnf-dial" min={0.005} max={0.06} step={0.005} value={lr} onChange={(e) => setLr(Number(e.target.value))} />
-      </label>
-
-      <div>
+      <div className="bg-[#090d13] border border-[rgba(180,194,214,0.14)] rounded-[6px] overflow-hidden">
         <button
           type="button"
-          onClick={() => setMirrorAugment((m) => !m)}
-          className={`dnf-btn w-full ${mirrorAugment ? 'dnf-btn-emerald' : ''}`}
+          onClick={() => setAdvancedOpen((v) => !v)}
+          className="w-full flex items-center justify-between px-3 py-2.5 min-h-[40px] bg-transparent border-0 text-[12.5px] text-[#dbe6f5] font-medium cursor-pointer"
+          aria-expanded={advancedOpen}
         >
-          Left↔Right Mirroring (Training Split Only): {mirrorAugment ? 'ON' : 'OFF'}
+          <span>Advanced Tuning (Brain size, rounds, speed)</span>
+          <ChevronDown className={`w-4 h-4 text-[#8e9cb2] transition-transform duration-200 ${advancedOpen ? 'rotate-180' : ''}`} />
         </button>
-        <span className="block text-[11.5px] text-[#8e9cb2] mt-1">
-          Flips training examples horizontally so the AI handles left and right dodges fairly — never leaks validation copies into training!
-        </span>
-      </div>
+        <div className="dnf-accordion" data-open={advancedOpen ? 'true' : 'false'}>
+          <div>
+            <div className="px-3 pb-3.5 pt-1 flex flex-col gap-3.5 border-t border-[rgba(180,194,214,0.1)]">
+              <label className="block">
+                <div className="flex justify-between text-[13px] text-[#f2f4f8]">
+                  <span>Hidden Neurons (Brain Size)</span>
+                  <strong className="font-mono-tab">{hiddenSize}</strong>
+                </div>
+                <span className="block text-[12px] text-[#8e9cb2] mb-0.5">
+                  More neurons learn trickier situations, but too many can memorize noise.
+                </span>
+                <input type="range" className="dnf-dial" min={6} max={24} step={2} value={hiddenSize} onChange={(e) => setHiddenSize(Number(e.target.value))} />
+              </label>
 
-      <button type="button" onClick={startTraining} disabled={training} className="dnf-btn dnf-btn-primary">
-        <Play className="w-4 h-4 fill-current" />
-        {training ? 'Training in Web Worker...' : 'Train & Save AI Twin'}
-      </button>
+              <label className="block">
+                <div className="flex justify-between text-[13px] text-[#f2f4f8]">
+                  <span>Training Rounds (Epochs)</span>
+                  <strong className="font-mono-tab">{epochs}</strong>
+                </div>
+                <span className="block text-[12px] text-[#8e9cb2] mb-0.5">
+                  How many full passes the network makes through the training flashcards.
+                </span>
+                <input type="range" className="dnf-dial" min={15} max={120} step={5} value={epochs} onChange={(e) => setEpochs(Number(e.target.value))} />
+              </label>
+
+              <label className="block">
+                <div className="flex justify-between text-[13px] text-[#f2f4f8]">
+                  <span>Step Size (Learning Rate η)</span>
+                  <strong className="font-mono-tab">{lr.toFixed(3)}</strong>
+                </div>
+                <span className="block text-[12px] text-[#8e9cb2] mb-0.5">
+                  Too small learns slowly; too large overshoots and bounces around.
+                </span>
+                <input type="range" className="dnf-dial" min={0.005} max={0.06} step={0.005} value={lr} onChange={(e) => setLr(Number(e.target.value))} />
+              </label>
+
+              <div>
+                <button
+                  type="button"
+                  onClick={() => setMirrorAugment((m) => !m)}
+                  className={`dnf-btn w-full ${mirrorAugment ? 'dnf-btn-emerald' : ''}`}
+                >
+                  Left↔Right Mirroring (Training Split Only): {mirrorAugment ? 'ON' : 'OFF'}
+                </button>
+                <span className="block text-[11.5px] text-[#8e9cb2] mt-1">
+                  Flips training examples horizontally so the AI handles left and right dodges fairly — never leaks validation copies into training!
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
 
       {workerError && (
         <div className="bg-[#f43f5e]/12 border border-[#f43f5e]/45 text-[#fecdd3] text-[12.5px] p-3 rounded-[6px] flex items-start gap-2">
@@ -742,7 +764,7 @@ export function CloneLabPage() {
         <div className="bg-[#090d13] border border-[rgba(180,194,214,0.14)] p-2.5 rounded-[5px]">
           <div className="font-mono-tab text-[10px] text-[#8e9cb2] uppercase">Saved</div>
           <div className="font-mono-tab text-[13.5px] font-bold text-[#4ade80]">
-            {cloneModel ? 'IndexedDB' : 'Pending'}
+            {cloneModel ? 'Saved on device' : 'Pending'}
           </div>
         </div>
       </div>
@@ -760,10 +782,10 @@ export function CloneLabPage() {
               <Cpu className="w-3.5 h-3.5" /> Real Float32Array Neural Network <TermBadge termId="dagger" />
             </div>
             <h1 className="font-display text-[28px] sm:text-[34px] font-bold tracking-[-0.025em] m-0">
-              Train Your AI Twin (Clone Lab)
+              Train Your Human Clone (Clone Lab)
             </h1>
             <p className="prose-workshop max-w-[60ch] mt-1.5 mb-0">
-              Teach a real 2-layer neural network inside your browser using Backpropagation, Adam, an honest 80/20 Train/Validation split, and a live road test.
+              <strong>What you&apos;re building:</strong> a small brain that copies human driving examples. <strong>Try first:</strong> press <em>Train &amp; Save Human Clone</em> — lower error means it copies steering more accurately.
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -772,10 +794,30 @@ export function CloneLabPage() {
               {guidedMode ? 'Skip Guide / Expert View' : 'Open 7-Step Guide'}
             </button>
             <Link to="/play?mode=battle" className="dnf-btn dnf-btn-cyan">
-              Race AI Twin <ArrowRight className="w-3.5 h-3.5" />
+              Race Human Clone <ArrowRight className="w-3.5 h-3.5" />
             </Link>
           </div>
         </div>
+
+        {recordedSessions.length > 0 && (
+          <ProfessorDirectorBar
+            compact
+            message={getDirectorMessage({
+              route: '/clone',
+              currentStep: getCurrentJourneyStep({
+                completedUnits: [],
+                missionStars: {},
+                hasCloneModel: Boolean(cloneModel),
+                hasNeatChampion: false,
+                hasPpoModel: false,
+              }),
+              recordedSamplesCount: recordedSessions.reduce((a, s) => a + s.frames.length, 0),
+            })}
+            onAction={(msg) => {
+              if (msg.actionKind === 'train-clone') startTraining();
+            }}
+          />
+        )}
 
         {/* Guided 7-Step Flow */}
         {guidedMode ? (
@@ -898,14 +940,14 @@ export function CloneLabPage() {
               {step === 5 && (
                 <div className="flex flex-col gap-3">
                   <p className="prose-workshop m-0">
-                    Low MSE error on flashcards does not guarantee safe driving. Watch your saved AI Twin drive real traffic below — if it crashes, open the debrief or jump to Step 7 to teach recovery!
+                    Low MSE error on flashcards does not guarantee safe driving. Watch your saved Human Clone drive real traffic below — if it crashes, open the debrief or jump to Step 7 to teach recovery!
                   </p>
                   <MiniTestTrack
                     policyId="clone"
                     policyFn={activeClonePolicy}
                     corridorId="hyderabad-orr"
                     weather="dry"
-                    label={cloneModel ? `Your Trained AI Twin (${cloneModel.hiddenSize} hidden)` : 'Baseline Twin (Train in Step 4 First)'}
+                    label={cloneModel ? `Your Trained Human Clone (${cloneModel.hiddenSize} hidden)` : 'Baseline Clone (Train in Step 4 First)'}
                     accentColor="#f4f7fb"
                     resetKey={cloneModel?.samplesTrained ?? 0}
                   />
@@ -1096,7 +1138,7 @@ export function CloneLabPage() {
               policyFn={activeClonePolicy}
               corridorId="hyderabad-orr"
               weather="dry"
-              label="Live AI Twin Test Track"
+              label="Live Human Clone Test Track"
               accentColor="#f4f7fb"
               resetKey={cloneModel?.samplesTrained ?? 0}
             />
