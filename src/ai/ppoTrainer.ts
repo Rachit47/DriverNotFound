@@ -701,6 +701,15 @@ export class PpoTrainer {
   }
 }
 
+export function evaluatePpoCriticValue(
+  checkpoint: SerializedPpoCheckpoint | null,
+  features: ArrayLike<number>
+): number | null {
+  if (!checkpoint) return null;
+  const trainer = PpoTrainer.deserialize(checkpoint);
+  return trainer.forwardCritic(features).value;
+}
+
 /**
  * Wrap a trained PPO checkpoint into a HighwaySimulation PolicyDecisionFn.
  * Supports toggling the safety shield separately so learners can compare raw

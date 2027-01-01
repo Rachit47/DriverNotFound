@@ -2,7 +2,7 @@ import { classicalMathPolicy } from '../../ai/classicalController.ts';
 import { SHIPPED_NEAT_CHAMPION, SHIPPED_PPO_ARTIFACT, SHIPPED_PPO_CHECKPOINT } from '../../ai/shippedDrivers.ts';
 import { makeTrainedPpoPolicy } from '../../ai/ppoTrainer.ts';
 import { makeNeatPolicy } from '../../ai/starterChampion.ts';
-import { HighwaySimulation } from '../../core/simulation.ts';
+import { HighwaySimulation, type PolicyDecisionFn } from '../../core/simulation.ts';
 import { POLICY_META, type PolicyId } from '../../core/types.ts';
 import { drawClampedText, getBenchLayout, type BenchFrameArgs, type BenchTelemetry } from './drawHelpers.ts';
 import {
@@ -299,7 +299,7 @@ export function renderModule4Bench(args: BenchFrameArgs): BenchTelemetry {
       { k: 'Safety', v: 'Hybrid' },
     ];
   } else if (unitId === '4.7') {
-    // Real 3-Active Synchronized HighwaySimulation (Copy Driver is LOCKED until trained in Clone Lab — never random!)
+    // Real 3-Active Synchronized HighwaySimulation (Echo · Behaviour Cloning is LOCKED until trained in Clone Lab — never random!)
     const chaos = p.chaos ?? 40;
     const sh = (p.shield ?? 1) >= 0.5;
     const key = `${chaos}-${sh ? 1 : 0}`;
@@ -308,7 +308,7 @@ export function renderModule4Bench(args: BenchFrameArgs): BenchTelemetry {
       const rlPol = SHIPPED_PPO_CHECKPOINT
         ? makeTrainedPpoPolicy(SHIPPED_PPO_CHECKPOINT, { applyShield: sh })
         : null;
-      const wrap = (fn: typeof classicalMathPolicy): typeof classicalMathPolicy => (ego, f, a, c, ts) => {
+      const wrap = (fn: PolicyDecisionFn): PolicyDecisionFn => (ego, f, a, c, ts) => {
         const res = fn(ego, f, a, c, ts);
         if (!sh && res.shieldActive) return { ...res, throttle: 0.25, shieldActive: false };
         return res;
@@ -352,11 +352,11 @@ export function renderModule4Bench(args: BenchFrameArgs): BenchTelemetry {
     const activeCount = egos.length;
     const labelFor = (pId: PolicyId) =>
       pId === 'math'
-        ? 'Rule Driver'
+        ? 'Atlas'
         : pId === 'neat'
-          ? 'Evolved (Gen 11)'
+          ? 'Darwin (Gen 11)'
           : pId === 'rl'
-            ? `Reward (PPO ${SHIPPED_PPO_ARTIFACT.evalSummary.completionRatePct}%)`
+            ? `Nova (PPO ${SHIPPED_PPO_ARTIFACT.evalSummary.completionRatePct}%)`
             : pId;
     egos.forEach((e, i) => {
       const ly = 56 + i * 62;
@@ -371,14 +371,14 @@ export function renderModule4Bench(args: BenchFrameArgs): BenchTelemetry {
       ctx.textAlign = 'right';
       ctx.fillText(e.crashed ? 'CRASH' : `${Math.round(e.s)}m`, w - 18, ly + 4);
     });
-    // Honest locked Copy Driver lane (no heuristic/random fake AI stand-in)
+    // Honest locked Echo lane (no heuristic/random fake AI stand-in)
     const copyY = 56 + 3 * 62;
     ctx.strokeStyle = 'rgba(180,194,214,0.14)';
     ctx.beginPath(); ctx.moveTo(28, copyY); ctx.lineTo(w - 28, copyY); ctx.stroke();
     ctx.fillStyle = '#f59e0b';
     ctx.font = '600 10px ui-monospace, monospace';
     ctx.textAlign = 'left';
-    drawClampedText(ctx, 'COPY DRIVER: LOCKED — record & train in Clone Lab', 36, copyY + 4, w - 72);
+    drawClampedText(ctx, 'ECHO · BEHAVIOUR CLONING: LOCKED — record & train in Clone Lab', 36, copyY + 4, w - 72);
 
     if (!SHIPPED_PPO_ARTIFACT.shipped) {
       const rewY = 56 + 2 * 62;
@@ -387,7 +387,7 @@ export function renderModule4Bench(args: BenchFrameArgs): BenchTelemetry {
       ctx.fillStyle = '#f59e0b';
       ctx.font = '600 10px ui-monospace, monospace';
       ctx.textAlign = 'left';
-      drawClampedText(ctx, 'REWARD DRIVER: LOCKED — Train me', 36, rewY + 4, w - 72);
+      drawClampedText(ctx, 'NOVA · PPO: LOCKED — Train me', 36, rewY + 4, w - 72);
     }
 
     if (chaos >= 70) goalsHit.push('stress');
@@ -396,9 +396,9 @@ export function renderModule4Bench(args: BenchFrameArgs): BenchTelemetry {
     items = [
       { k: 'Alive (Ghost)', v: `${alive}/${activeCount} Active`, c: alive === activeCount ? '#34d399' : '#f59e0b' },
       { k: 'Measured Step', v: `${(ema[0] / 1000).toFixed(2)} ms`, c: '#38bdf8' },
-      { k: 'Copy Driver', v: 'LOCKED', c: '#f59e0b' },
+      { k: 'Echo · Cloning', v: 'LOCKED', c: '#f59e0b' },
       {
-        k: 'Reward Driver',
+        k: 'Nova · PPO',
         v: SHIPPED_PPO_ARTIFACT.shipped
           ? `PPO (${SHIPPED_PPO_ARTIFACT.evalSummary.completionRatePct}%)`
           : 'LOCKED',

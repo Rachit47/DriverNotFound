@@ -83,12 +83,29 @@ export function describeRuleDecision(args: {
   };
 }
 
-export const classicalMathPolicy: PolicyDecisionFn = (
+export interface ClassicalMathPolicyOptions {
+  /**
+   * When true (used ONLY inside Common Safety Supervisor Comparison),
+   * skips the internal hard TTC / stopping-distance emergency brake override
+   * so all 4 core policies pass through the exact same external SharedSafetySupervisor.
+   * Defaults to false so existing behaviour is 100% unchanged everywhere else.
+   */
+  bypassInternalEmergencyBrake?: boolean;
+}
+
+export function createClassicalMathPolicy(options?: ClassicalMathPolicyOptions): PolicyDecisionFn {
+  return (ego, features, actors, config) => classicalMathPolicy(ego, features, actors, config, 0, options);
+}
+
+export function classicalMathPolicy(
   ego: VehicleState,
   features: Float32Array,
   actors: readonly TrafficActor[],
-  config: SimConfig
-) => {
+  config: SimConfig,
+  _simTimeSec = 0,
+  options?: ClassicalMathPolicyOptions
+) {
+  const bypassInternalEmergencyBrake = options?.bypassInternalEmergencyBrake === true;
   const lanes = getLaneCenters(config.corridorId);
   const halfW = getRoadHalfWidth(config.corridorId);
   const targetV = config.targetSpeedKmh / 3.6;
@@ -222,7 +239,7 @@ export const classicalMathPolicy: PolicyDecisionFn = (
   if (Math.abs(chosenD - ego.d) > 1.2) {
     stateLabel = chosenD > ego.d ? 'OVERTAKE-R' : 'OVERTAKE-L';
   }
-  if (curTtc < 1.35 || (curLaneGap < stopDist.total * 0.85 && curClosing > 1.5)) {
+  if (!bypassInternalEmergencyBrake && (curTtc < 1.35 || (curLaneGap < stopDist.total * 0.85 && curClosing > 1.5))) {
     throttle = -1.0;
     shieldActive = true;
     stateLabel = 'SHIELD-BRK';
@@ -289,4 +306,4 @@ export const classicalMathPolicy: PolicyDecisionFn = (
     counterfactual,
     saliency,
   };
-};
+}

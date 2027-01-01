@@ -273,35 +273,35 @@ export interface PolicyMeta {
 export const POLICY_META: Record<PolicyId, PolicyMeta> = {
   math: {
     id: 'math',
-    label: 'Physics Pilot (Geometry & Equations)',
-    shortLabel: 'Physics Pilot',
+    label: 'Atlas — Rule-Based Driver',
+    shortLabel: 'Atlas',
     color: '#38bdf8',
-    description: 'Drives using geometry & physics equations — no AI training.',
+    description: 'Uses fixed physics equations, rules, and safety checks — no AI training.',
   },
   neat: {
     id: 'neat',
-    label: 'Evolved AI (NEAT DAG)',
-    shortLabel: 'Evolved AI',
+    label: 'Darwin — NEAT-Evolved Driver',
+    shortLabel: 'Darwin',
     color: '#a78bfa',
-    description: 'Grew its own neural brain across generations of trial & error.',
+    description: 'Grows and improves its own neural wiring across generations of trial and error.',
   },
   clone: {
     id: 'clone',
-    label: 'Human Clone (Behavioral Cloning)',
-    shortLabel: 'Human Clone',
+    label: 'Echo — Behaviour Cloning Driver',
+    shortLabel: 'Echo',
     color: '#f4f7fb',
-    description: 'A neural network trained by copying human driving examples.',
+    description: 'Learns by copying human driving examples and rescue corrections (DAgger).',
   },
   rl: {
     id: 'rl',
-    label: 'Reward Driver (PPO, Pure TS, No ONNX)',
-    shortLabel: 'Reward (PPO)',
+    label: 'Nova — PPO Reinforcement Learning Driver',
+    shortLabel: 'Nova',
     color: '#2dd4bf',
-    description: 'Neural policy trained with PPO in pure TypeScript (no ONNX runtime). Falls back to hand-coded risk rules only when no PPO checkpoint is loaded.',
+    description: 'Learns through repeated driving trials using rewards and penalties.',
   },
   manual: {
     id: 'manual',
-    label: 'Manual Driver (Unit 404)',
+    label: 'Manual Control (You)',
     shortLabel: 'Manual',
     color: '#f4f7fb',
     description: 'Direct human keyboard (WASD/Arrows) or mobile touch pedal control.',
@@ -334,18 +334,25 @@ export interface BenchmarkSeedResult {
   finished: boolean;
   timedOut?: boolean;
   slippingAtImpact?: boolean;
-  minTtc: number;
+  /** Minimum TTC across closing-vehicle conflicts, or null if no closing-vehicle conflict occurred (never faked as 8.0 s). */
+  minTtc: number | null;
   avgSpeedKmh: number;
   rmsJerk: number;
   slipTicks: number;
   durationSec: number;
   failureCause: BenchmarkFailureCause;
+  supervisorInterventions?: number;
+  totalFrames?: number;
 }
 
 export interface BreakdownStat {
   total: number;
   survived: number;
   survivalPct: number;
+  completed?: number;
+  completionPct?: number;
+  timedOut?: number;
+  timeoutPct?: number;
 }
 
 export interface WorstSeedEntry {
@@ -354,7 +361,8 @@ export interface WorstSeedEntry {
   weather: WeatherId;
   policy: PolicyId;
   crashed: boolean;
-  minTtc: number;
+  timedOut?: boolean;
+  minTtc: number | null;
   avgSpeedKmh: number;
   failureCause: BenchmarkSeedResult['failureCause'];
 }
@@ -371,13 +379,23 @@ export interface BenchmarkSummary {
   timeoutRatePct?: number;
   avgSpeedKmh: number;
   avgRmsJerk: number;
-  medianMinTtc: number;
+  /** Median minimum TTC across conflict runs only; null if zero runs had a closing-vehicle conflict. */
+  medianMinTtc: number | null;
+  noConflictRuns?: number;
+  nearCrashUnder10Pct?: number;
+  nearCrashUnder15Pct?: number;
+  nearCrashUnder20Pct?: number;
+  supervisorMode?: 'native' | 'common-supervisor';
+  supervisorInterventions?: number;
+  totalFrames?: number;
+  supervisorOverridePct?: number;
   elapsedMs: number;
   ttcCdf: { ttc: number; pct: number }[];
   failureBreakdown: Record<string, number>;
   /** Phase E statistical rigour & anti-gaming fields */
   survivalCi95?: { lowPct: number; highPct: number };
   completionCi95?: { lowPct: number; highPct: number };
+  timeoutCi95?: { lowPct: number; highPct: number };
   excessiveStopPct?: number;
   weatherBreakdown?: Record<string, BreakdownStat>;
   corridorBreakdown?: Record<string, BreakdownStat>;

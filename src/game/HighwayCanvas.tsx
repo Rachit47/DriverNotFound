@@ -314,12 +314,12 @@ export function HighwayCanvas({
           (ego.policy === 'manual'
             ? 'YOU'
             : ego.policy === 'math'
-              ? w < 420 ? 'RULES' : 'RULE DRIVER'
+              ? 'ATLAS'
               : ego.policy === 'clone'
-                ? 'COPY (LOCKED)'
+                ? 'ECHO (LOCKED)'
                 : ego.policy === 'neat'
-                  ? w < 420 ? 'STARTER' : 'HAND-TUNED'
-                  : w < 420 ? 'RISK' : 'RISK RULES');
+                  ? 'DARWIN'
+                  : w < 420 ? 'NOVA' : 'NOVA · PPO');
         const tagW = ctx.measureText(tag).width + 6;
         const tagHalfW = tagW * 0.5;
         const tagX = Math.max(tagHalfW, Math.min(w - tagHalfW, pt.x));

@@ -63,7 +63,7 @@ export const DEEP_LESSONS_M5: Record<string, DeepLessonContent> = {
     },
     commonMistakes: [
       { myth: '“Bright saliency bars prove the AI drove safely.”', reality: 'Not quite! Saliency only exposes what grabbed its attention—it can happily show the car staring at the sky instead of a truck!' },
-      { myth: '“Only deep neural nets need clear explanations.”', reality: 'Passengers deserve plain-English reasons whether the car uses math rules or AI.' },
+      { myth: '“Only deep neural nets need clear explanations.”', reality: 'Passengers deserve plain-English reasons whether the car uses Atlas (rules) or a learned AI.' },
     ],
     checks: [
       {
@@ -555,7 +555,7 @@ export const DEEP_LESSONS_M5: Record<string, DeepLessonContent> = {
         given: ['Stalled truck in monsoon rain'],
         find: 'Which module handles each task?',
         steps: [
-          { stepTitle: 'M2 → M3 → M1 → M4 → M5', explanation: 'Kalman filters rain noise (M2), Frenet + A* scores open lane (M3), Bicycle/Friction Circle steers smoothly (M1), AI Twin/NEAT generalizes (M4), XAI/ODD/TTC shield verifies safety (M5).' },
+          { stepTitle: 'M2 → M3 → M1 → M4 → M5', explanation: 'Kalman filters rain noise (M2), Frenet + A* scores open lane (M3), Bicycle/Friction Circle steers smoothly (M1), Echo/Darwin generalize (M4), XAI/ODD/TTC shield verifies safety (M5).' },
         ],
         result: 'Five distinct disciplines working seamlessly inside milliseconds.',
         sanityCheck: 'Every concept in this academy plays a real role in /play and /exam.',
@@ -575,7 +575,7 @@ export const DEEP_LESSONS_M5: Record<string, DeepLessonContent> = {
     },
     experimentGuide: {
       whatControlsDo: [{ controlId: 'stackCheck', effect: 'Runs the visual diagnostic sweep across all 5 layers.' }],
-      whatToWatch: 'Check your real saved Units, Stars, AI Twin, and NEAT Champion indicators.',
+      whatToWatch: 'Check your real saved Units, Stars, Echo, and Darwin indicators.',
       takeaway: 'You now understand every core building block of modern autonomous driving.',
     },
     commonMistakes: [

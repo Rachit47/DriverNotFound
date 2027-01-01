@@ -288,7 +288,7 @@ export function makeClonePolicy(mlp: Float32Mlp | null): PolicyDecisionFn {
         throttle: ego.frontTtc < 1.6 ? -0.9 : 0.35,
         stateLabel: 'LOCKED-RULES',
         saliency: computePerturbationSaliency(features, baseEval),
-        counterfactual: 'Copy Driver is LOCKED (not AI). Record a drive and train it in Clone Lab to unlock.',
+        counterfactual: 'Echo · Behaviour Cloning is LOCKED (not AI). Record a drive and train it in Clone Lab to unlock.',
       };
     }
     const { out } = mlp.forward(features);

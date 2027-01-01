@@ -490,7 +490,7 @@ export function GlossaryPassportDrawer({ open, onClose }: Props) {
                 {[
                   { k: 'Academy Units', v: `${store.completedUnits.length} / 35`, c: '#d98a4a' },
                   { k: 'Mission Stars', v: `${totalStars} / 30 ★`, c: '#f5b982' },
-                  { k: 'Saved Human Clone', v: store.cloneModel ? 'Ready' : 'Default', c: store.cloneModel ? '#34d399' : '#8e9cb2' },
+                  { k: 'Saved Echo · Cloning', v: store.cloneModel ? 'Ready' : 'Default', c: store.cloneModel ? '#34d399' : '#8e9cb2' },
                   { k: 'NEAT Champion', v: store.neatChampion ? `Gen ${store.neatChampion.generation}` : 'Starter', c: '#a78bfa' },
                   { k: 'Daily Best', v: store.dailyBestScore ? String(store.dailyBestScore) : '—', c: '#38bdf8' },
                   {

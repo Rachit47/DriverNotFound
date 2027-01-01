@@ -551,10 +551,10 @@ export const DEEP_LESSONS_M4: Record<string, DeepLessonContent> = {
     whyItMatters:
       'No single driving brain wins every single situation—rules are crystal clear, evolved brains are tiny and nimble, clones match your vibe, and RL balances tricky rewards. Real engineers combine creative AI brains with calm physics safety shields!',
     fidelity: 'real-algorithm',
-    fidelityNote: 'Real 3-active synchronized HighwaySimulation (Rule, Evolved Gen 11, Reward PPO 83.3%) with Copy Driver honestly LOCKED and live EMA timing.',
+    fidelityNote: 'Real 3-active synchronized HighwaySimulation (Atlas, Darwin Gen 11, Nova PPO 83.3%) with Echo honestly LOCKED and live EMA timing.',
     startFromWhatYouKnow: [
       'Training a brain can take sweat and patience once. Actually running it happens 60 times every single second on the road!',
-      'Our 4 driver lanes showcase 4 totally different styles: Physics Pilot (pure math), Evolved AI (NEAT), Human Clone (your demos), and Reward AI / Risk baseline.',
+      'Our 4 driver lanes showcase 4 totally different styles: Atlas · Rule-Based, Darwin · NEAT, Echo · Behaviour Cloning (your demos), and Nova · PPO.',
       'Slip a simple physics emergency brake right underneath every AI brain and you get both clever adaptability and rock-solid crash protection!',
     ],
     animatedDiagramId: 'safety-shield',
@@ -577,7 +577,7 @@ export const DEEP_LESSONS_M4: Record<string, DeepLessonContent> = {
       {
         title: 'Example 2 · Honest 4-Brain Comparison',
         scenario: 'Compare how all 4 active slots behave when chaos spikes to 80%.',
-        given: ['Math Rules', 'NEAT Brain', 'AI Twin', 'Risk Heuristic (baseline)'],
+        given: ['Atlas · Rule-Based', 'Darwin · NEAT', 'Echo · Cloning', 'Nova · PPO'],
         find: 'Why run them on identical seeds?',
         steps: [
           { stepTitle: 'Apples-to-apples test', explanation: 'Same traffic, same weather, same random seed exposes real strengths fairly.' },
@@ -607,7 +607,7 @@ export const DEEP_LESSONS_M4: Record<string, DeepLessonContent> = {
       takeaway: 'Honest comparison + deterministic safety shields beat hype every time.',
     },
     commonMistakes: [
-      { myth: '“One single AI approach crushes every single road condition.”', reality: 'Math rules, evolution, cloning, and RL each trade speed, smoothness, and predictability differently.' },
+      { myth: '“One single AI approach crushes every single road condition.”', reality: 'Atlas (rule-based), Darwin (NEAT), Echo (cloning), and Nova (PPO) each trade speed, smoothness, and predictability differently.' },
       { myth: '“Fancy neural networks mean we can delete physics safety checks.”', reality: 'Never! Real-world self-driving fleets keep simple physics guardrails standing right behind the AI.' },
     ],
     checks: [

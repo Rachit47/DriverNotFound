@@ -152,9 +152,9 @@ export const BENCH_LEGENDS: Record<string, BenchLegendItem[]> = {
     { color: '#34d399', label: 'Progressing Car', meaning: 'Balanced reward motivating safe forward movement.' },
   ],
   '4.7': [
-    { color: '#38bdf8', label: 'Physics Pilot Lane', meaning: 'Equation-based lane scoring and emergency braking track.' },
-    { color: '#a78bfa', label: 'Evolved AI Lane', meaning: 'Progress of the evolved loop-free neural graph.' },
-    { color: '#f4f7fb', label: 'Human Clone & Reward AI', meaning: 'Side-by-side live comparison with millisecond timing readouts.' },
+    { color: '#38bdf8', label: 'Atlas · Rule-Based Lane', meaning: 'Equation-based lane scoring and emergency braking track.' },
+    { color: '#a78bfa', label: 'Darwin · NEAT Lane', meaning: 'Progress of the evolved loop-free neural graph.' },
+    { color: '#f4f7fb', label: 'Echo & Nova Lanes', meaning: 'Side-by-side live comparison with millisecond timing readouts.' },
   ],
 
   // Module 5: Forensics, Safety & Certification

@@ -73,9 +73,14 @@ export const SHIPPED_PPO_ARTIFACT = shippedPpoJson as unknown as ShippedPpoArtif
 export const SHIPPED_PPO_CHECKPOINT: SerializedPpoCheckpoint | null =
   SHIPPED_PPO_ARTIFACT.shipped ? SHIPPED_PPO_ARTIFACT.checkpoint : null;
 
+import { DRIVER_REGISTRY } from '../core/driverRegistry.ts';
+
 export interface DriverDisplaySpec {
   id: Exclude<PolicyId, 'manual'>;
   name: string;
+  shortLabel: string;
+  pairedLabel: string;
+  fullLabel: string;
   order: number;
   color: string;
   shape: 'square' | 'diamond' | 'triangle' | 'circle';
@@ -92,65 +97,77 @@ export interface DriverDisplaySpec {
 export const DRIVER_DISPLAY: Record<Exclude<PolicyId, 'manual'>, DriverDisplaySpec> = {
   math: {
     id: 'math',
-    name: 'Rule Driver',
-    order: 1,
-    color: '#38bdf8',
-    shape: 'square',
-    shapeGlyph: '■',
-    whatIsIt: 'A driver built from clear if-then rules.',
+    name: DRIVER_REGISTRY.math.pairedLabel,
+    shortLabel: DRIVER_REGISTRY.math.shortLabel,
+    pairedLabel: DRIVER_REGISTRY.math.pairedLabel,
+    fullLabel: DRIVER_REGISTRY.math.fullLabel,
+    order: DRIVER_REGISTRY.math.order,
+    color: DRIVER_REGISTRY.math.color,
+    shape: DRIVER_REGISTRY.math.shape,
+    shapeGlyph: DRIVER_REGISTRY.math.shapeGlyph,
+    whatIsIt: DRIVER_REGISTRY.math.plainEnglishSummary,
     whyItExists: 'To act predictably and explain every brake with plain numbers.',
     howItDecides: 'Checks gap, speed, and grip with physics math.',
     goodAt: 'Known hazards like stopped trucks and cows ahead.',
     failsAt: 'Surprise chaos that no rule writer thought of yet.',
-    howMade: 'Hand-written in classicalController.ts (no AI training).',
-    isNeural: false,
+    howMade: 'Rule-based controller with fixed physics equations (no AI training).',
+    isNeural: DRIVER_REGISTRY.math.isNeural,
   },
   clone: {
     id: 'clone',
-    name: 'Copy Driver',
-    order: 2,
-    color: '#f4f7fb',
-    shape: 'diamond',
-    shapeGlyph: '◆',
-    whatIsIt: 'A small neural network trained to copy your own driving.',
+    name: DRIVER_REGISTRY.clone.pairedLabel,
+    shortLabel: DRIVER_REGISTRY.clone.shortLabel,
+    pairedLabel: DRIVER_REGISTRY.clone.pairedLabel,
+    fullLabel: DRIVER_REGISTRY.clone.fullLabel,
+    order: DRIVER_REGISTRY.clone.order,
+    color: DRIVER_REGISTRY.clone.color,
+    shape: DRIVER_REGISTRY.clone.shape,
+    shapeGlyph: DRIVER_REGISTRY.clone.shapeGlyph,
+    whatIsIt: DRIVER_REGISTRY.clone.plainEnglishSummary,
     whyItExists: 'To learn driving habits from human examples instead of hand-written rules.',
     howItDecides: 'Passes 9 road readings through learned weights; we can show which inputs changed its output most.',
     goodAt: 'Copying smooth, consistent habits you showed it often.',
     failsAt: 'New situations missing from your recorded drives (error piles up).',
     howMade: 'Trained from your recorded drives in Clone Lab (LOCKED until you train it).',
-    isNeural: true,
+    isNeural: DRIVER_REGISTRY.clone.isNeural,
   },
   neat: {
     id: 'neat',
-    name: 'Evolved Driver',
-    order: 3,
-    color: '#a78bfa',
-    shape: 'triangle',
-    shapeGlyph: '▲',
-    whatIsIt: 'A neural wiring diagram evolved across generations by trial and error.',
+    name: DRIVER_REGISTRY.neat.pairedLabel,
+    shortLabel: DRIVER_REGISTRY.neat.shortLabel,
+    pairedLabel: DRIVER_REGISTRY.neat.pairedLabel,
+    fullLabel: DRIVER_REGISTRY.neat.fullLabel,
+    order: DRIVER_REGISTRY.neat.order,
+    color: DRIVER_REGISTRY.neat.color,
+    shape: DRIVER_REGISTRY.neat.shape,
+    shapeGlyph: DRIVER_REGISTRY.neat.shapeGlyph,
+    whatIsIt: DRIVER_REGISTRY.neat.plainEnglishSummary,
     whyItExists: 'To discover steering wiring without human driving examples or calculus backprop.',
     howItDecides: 'Sends 9 road readings through its evolved DAG weights; we can show which inputs changed its output most.',
     goodAt: 'Adapting across multiple lanes when rewarded for safe progress.',
     failsAt: 'Unseen edge cases outside its training seeds; hard to explain step-by-step.',
-    howMade: `Offline NEAT evolution (seed ${SHIPPED_NEAT_ARTIFACT.seed}, ${SHIPPED_NEAT_ARTIFACT.generations} gens, ${SHIPPED_NEAT_ARTIFACT.evalSummary.completionRatePct}% unseen completion).`,
-    isNeural: true,
+    howMade: `Built-in NEAT sample (seed ${SHIPPED_NEAT_ARTIFACT.seed}, ${SHIPPED_NEAT_ARTIFACT.generations} gens, ${SHIPPED_NEAT_ARTIFACT.evalSummary.completionRatePct}% unseen completion).`,
+    isNeural: DRIVER_REGISTRY.neat.isNeural,
   },
   rl: {
     id: 'rl',
-    name: 'Reward Driver',
-    order: 4,
-    color: '#2dd4bf',
-    shape: 'circle',
-    shapeGlyph: '●',
-    whatIsIt: 'A neural policy trained by reinforcement learning (PPO) using rewards and crash penalties.',
+    name: DRIVER_REGISTRY.rl.pairedLabel,
+    shortLabel: DRIVER_REGISTRY.rl.shortLabel,
+    pairedLabel: DRIVER_REGISTRY.rl.pairedLabel,
+    fullLabel: DRIVER_REGISTRY.rl.fullLabel,
+    order: DRIVER_REGISTRY.rl.order,
+    color: DRIVER_REGISTRY.rl.color,
+    shape: DRIVER_REGISTRY.rl.shape,
+    shapeGlyph: DRIVER_REGISTRY.rl.shapeGlyph,
+    whatIsIt: DRIVER_REGISTRY.rl.plainEnglishSummary,
     whyItExists: 'To learn long-term trade-offs between speed, smoothness, and staying safe.',
     howItDecides: 'Reads 9 road signals and picks steering/throttle; we can show which inputs changed its output most.',
     goodAt: 'Balancing competing goals when given a well-designed reward.',
     failsAt: 'Reward hacking (parking to avoid crashes) or failing when under-trained.',
     howMade: SHIPPED_PPO_ARTIFACT.shipped
-      ? `Offline PPO (seed ${SHIPPED_PPO_ARTIFACT.seed}, ${SHIPPED_PPO_ARTIFACT.evalSummary.completionRatePct}% unseen completion).`
-      : `LOCKED — offline PPO (seed ${SHIPPED_PPO_ARTIFACT.seed}) hit ${SHIPPED_PPO_ARTIFACT.evalSummary.completionRatePct}% unseen completion without a safety shield. Train your own in Evolution Lab.`,
-    isNeural: true,
+      ? `Built-in PPO sample (seed ${SHIPPED_PPO_ARTIFACT.seed}, ${SHIPPED_PPO_ARTIFACT.evalSummary.completionRatePct}% unseen completion).`
+      : `LOCKED — built-in PPO sample (seed ${SHIPPED_PPO_ARTIFACT.seed}) hit ${SHIPPED_PPO_ARTIFACT.evalSummary.completionRatePct}% unseen completion without a safety shield. Train your own in Evolution Lab.`,
+    isNeural: DRIVER_REGISTRY.rl.isNeural,
   },
 };
 

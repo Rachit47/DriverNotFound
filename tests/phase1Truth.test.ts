@@ -220,7 +220,7 @@ describe('Phase 1 — Truth & Trust Verification', () => {
       onParamChange: () => {},
       drawCarTop: () => {},
     });
-    expect(res47.items.find((it) => it.k === 'Copy Driver')?.v).toBe('LOCKED');
+    expect(res47.items.find((it) => it.k === 'Echo · Cloning')?.v).toBe('LOCKED');
     expect(state47.fourSim?.egos.map((e) => e.policy)).not.toContain('clone');
   });
 

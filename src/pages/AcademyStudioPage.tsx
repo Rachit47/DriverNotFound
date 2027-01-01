@@ -29,6 +29,11 @@ import { FormulaBreakdown } from '../components/FormulaBreakdown.tsx';
 import { InteractiveTerm } from '../components/InteractiveTerm.tsx';
 import { MathTex } from '../components/MathTex.tsx';
 import { ProfessorDirectorBar } from '../components/ProfessorDirectorBar.tsx';
+import {
+  DEFAULT_ACADEMY_INSPECTOR_WIDTH,
+  ResizableInspectorHandle,
+  useResizableInspectorWidth,
+} from '../components/ResizableInspectorHandle.tsx';
 import { TopBar } from '../components/TopBar.tsx';
 import { getDirectorMessage } from '../core/directorRules.ts';
 import { getCurrentJourneyStep } from '../core/journeySpine.ts';
@@ -205,6 +210,15 @@ export function AcademyStudioPage() {
   const beatTopRef = useRef<HTMLDivElement | null>(null);
   const beatScrollRef = useRef<HTMLDivElement | null>(null);
   const userChangedBeatRef = useRef(false);
+  const studioWorkspaceRef = useRef<HTMLDivElement | null>(null);
+  const academyResize = useResizableInspectorWidth({
+    containerRef: studioWorkspaceRef,
+    defaultWidth: DEFAULT_ACADEMY_INSPECTOR_WIDTH,
+    minWidth: 340,
+    maxWidth: 680,
+    maxViewportRatio: 0.5,
+    storageKey: 'dnf_academy_inspector_w_v1',
+  });
 
   const DUAL_PANEL_UNITS = new Set(['1.1', '1.5', '2.2', '2.4', '3.5', '3.6', '4.1', '4.5', '5.1', '5.2']);
 
@@ -451,7 +465,18 @@ export function AcademyStudioPage() {
       </div>
 
       {/* Main Split Workspace */}
-      <div className="dnf-studio-workspace">
+      <div ref={studioWorkspaceRef} className="dnf-studio-workspace">
+        <ResizableInspectorHandle
+          containerRef={studioWorkspaceRef}
+          widthPx={academyResize.widthPx}
+          minWidth={academyResize.minWidth}
+          maxWidth={academyResize.maxWidth}
+          maxViewportRatio={academyResize.maxViewportRatio}
+          onPreview={academyResize.applyDomVar}
+          onCommit={academyResize.commitWidth}
+          onReset={academyResize.resetWidth}
+          ariaLabel="Resize Academy lesson panel"
+        />
         {/* Left Live Interactive Bench */}
         <section className="flex flex-col min-h-0 min-w-0 max-w-full bg-[#090d13] border-b lg:border-b-0 lg:border-r border-[rgba(180,194,214,0.12)] p-3 sm:p-4 gap-3 overflow-visible lg:overflow-y-auto">
           <div className="flex items-center justify-between gap-2 flex-wrap">

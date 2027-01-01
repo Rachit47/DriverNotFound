@@ -154,7 +154,7 @@ describe('Phase 4 — Honest Four Drivers, Train/Test Disjointness & Race Modes 
     expect(colEvt).toBeDefined();
     // Regression: shared-road ego contact must NOT falsely report "Collision with sedan"
     expect(colEvt!.title.toLowerCase()).not.toContain('sedan');
-    expect(colEvt!.title).toContain('Driver');
+    expect(colEvt!.title).toContain('Darwin · NEAT');
 
     // Regression: shared-road multi-ego spawn staggers longitudinally to prevent immediate side-swipes
     const gridSim = new HighwaySimulation({

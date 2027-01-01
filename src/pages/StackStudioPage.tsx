@@ -640,9 +640,9 @@ export function StackStudioPage() {
                     className="w-full px-2.5 py-2 bg-[#121822] border border-[#a78bfa]/55 rounded-[5px] text-[12px] text-[#f2f4f8]"
                     aria-label="Choose trained AI brain"
                   >
-                    <option value="neat">Evolved AI {neatChampion ? '(Saved)' : '(Starter)'}</option>
-                    <option value="clone">Human Clone {cloneModel ? '(Saved)' : '(Starter)'}</option>
-                    <option value="ppo">Reward AI (PPO) {ppoModel ? '(Saved)' : '(Starter)'}</option>
+                    <option value="neat">Darwin · NEAT {neatChampion ? '(Saved)' : '(Starter)'}</option>
+                    <option value="clone">Echo · Behaviour Cloning {cloneModel ? '(Saved)' : '(Starter)'}</option>
+                    <option value="ppo">Nova · PPO {ppoModel ? '(Saved)' : '(Starter)'}</option>
                   </select>
                 )}
               </div>

@@ -213,7 +213,7 @@ test.describe('DriverNotFound Sprint 4A Smoke Suite', () => {
 
     // Clone & Evolution Labs render cleanly with Advanced Tuning collapsed
     await page.goto('/clone');
-    await expect(page.getByText(/Train Your Human Clone/i)).toBeVisible();
+    await expect(page.getByText(/Train Echo/i)).toBeVisible();
     await page.goto('/evolve');
     await expect(page.getByText(/Evolve a Driving Brain/i)).toBeVisible();
 
@@ -527,11 +527,11 @@ test.describe('DriverNotFound Sprint 4A Smoke Suite', () => {
     await expect(page.locator('.dnf-chalk-panel')).toBeVisible();
     await expect(page.getByText(/of 7 in Ch\. 1/i).locator('visible=true')).toBeVisible();
 
-    // Unit 1.5 now also has the approved light chalk panel and Beat 5 shows Rule Driver Unlocked
+    // Unit 1.5 now also has the approved light chalk panel and Beat 5 shows Atlas · Rule-Based Unlocked
     await page.goto('/academy/module-1?unit=1.5');
     await expect(page.locator('.dnf-chalk-panel')).toBeVisible();
     await page.getByRole('button', { name: /5\. Check/i }).click();
-    await expect(page.getByText(/Rule Driver Unlocked/i)).toBeVisible();
+    await expect(page.getByText(/Atlas · Rule-Based Unlocked/i)).toBeVisible();
   });
 
   test('13. Phase 4 Drivers, Chalk Rollout, Thinking View & Shared Road toggle', async ({ page }) => {
@@ -546,7 +546,7 @@ test.describe('DriverNotFound Sprint 4A Smoke Suite', () => {
     // Exam shows all 4 honest driver cards: Rule, Evolved (66.7%), Reward (83.3% unlocked PPO), Copy LOCKED
     await page.goto('/exam');
     await expect(page.getByText(/The Four Drivers/i)).toBeVisible();
-    await expect(page.getByText(/Reward Driver: Unlocked/i)).toBeVisible();
+    await expect(page.getByText(/Nova · PPO: Ready/i)).toBeVisible();
     await expect(page.getByText(/83\.3% unseen completion/i)).toBeVisible();
     await expect(page.getByText(/66\.7% unseen completion/i)).toBeVisible();
 
@@ -568,9 +568,8 @@ test.describe('DriverNotFound Sprint 4A Smoke Suite', () => {
     await expect(page.getByText(/Shared road: sandbox only \(not scored\)/i)).toBeVisible();
 
     await page.getByRole('button', { name: /Thinking View/i }).click();
-    await expect(page.getByText(/1\. See/i)).toBeVisible();
-    await expect(page.getByText(/2\. Decide/i)).toBeVisible();
-    await expect(page.getByText(/3\. Act/i)).toBeVisible();
+    await expect(page.getByText(/Same Road, 4 Brains/i)).toBeVisible();
+    await expect(page.getByText(/One Shared Road Observation/i)).toBeVisible();
   });
 
   test('14. Phase 5 Step 5A Chapter 2: plain-question titles & real §14 telemetry', async ({ page }) => {
@@ -604,7 +603,7 @@ test.describe('DriverNotFound Sprint 4A Smoke Suite', () => {
       { uid: '3.4', title: /How does a car decide to merge or abort\?/i },
       { uid: '3.5', title: /How do you find the shortest safe path\?/i },
       { uid: '3.6', title: /How do you pick the smoothest curve around a truck\?/i },
-      { uid: '3.7', title: /How does the Rule Driver react in time\?/i },
+      { uid: '3.7', title: /How does Atlas · Rule-Based react in time\?/i },
     ];
     for (const c of checks) {
       await page.goto(`/academy/module-3?unit=${c.uid}`);
@@ -623,7 +622,7 @@ test.describe('DriverNotFound Sprint 4A Smoke Suite', () => {
       { uid: '4.1', title: /Why isn’t one neuron enough to steer\?/i },
       { uid: '4.2', title: /How does a network know which weight to fix\?/i },
       { uid: '4.3', title: /Why does memorizing practice roads fail in real life\?/i },
-      { uid: '4.4', title: /How does copying your drive create the Copy Driver\?/i },
+      { uid: '4.4', title: /How does copying your drive create Echo · Behaviour Cloning\?/i },
       { uid: '4.5', title: /How does evolution grow a driving brain\?/i },
       { uid: '4.6', title: /How does trial-and-error reward learning work\?/i },
       { uid: '4.7', title: /How do all four drivers compare fairly\?/i },
@@ -637,8 +636,8 @@ test.describe('DriverNotFound Sprint 4A Smoke Suite', () => {
       );
       expect(overflow, `Overflow on Unit ${c.uid} at 390x844`).toBeLessThanOrEqual(1);
     }
-    await expect(page.getByText(/Copy Driver/i).first()).toBeVisible();
-    await expect(page.getByText(/Reward Driver/i).first()).toBeVisible();
+    await expect(page.getByText(/Echo · Cloning/i).first()).toBeVisible();
+    await expect(page.getByText(/Nova · PPO/i).first()).toBeVisible();
   });
 
   test('17. Phase 5 Step 5D Chapter 5: plain-question titles, honest 5.3 Illustration & 5.7 0/35 Locked', async ({ page }) => {

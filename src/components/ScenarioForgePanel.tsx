@@ -397,11 +397,11 @@ export function ScenarioForgePanel({ onLaunchScenario }: Props) {
                 onChange={(e) => setDraft({ ...draft, policy: e.target.value as PolicyId })}
                 className="w-full px-2.5 py-1.5 bg-[#090d13] border border-[rgba(180,194,214,0.2)] rounded-[5px] text-[#f2f4f8]"
               >
-                <option value="math">Physics Pilot</option>
-                <option value="neat">Evolved AI (NEAT)</option>
-                <option value="clone">Human Clone</option>
-                <option value="rl">Reward AI (PPO)</option>
-                <option value="manual">Manual Driver</option>
+                <option value="math">Atlas · Rule-Based</option>
+                <option value="neat">Darwin · NEAT</option>
+                <option value="clone">Echo · Behaviour Cloning</option>
+                <option value="rl">Nova · PPO</option>
+                <option value="manual">Manual Control</option>
               </select>
             </label>
             <label className="block">

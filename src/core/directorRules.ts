@@ -97,8 +97,8 @@ export function getDirectorMessage(ctx: DirectorContext): DirectorMessage {
   if (ctx.recordedSamplesCount && ctx.recordedSamplesCount > 0 && ctx.route.startsWith('/clone')) {
     return {
       id: 'manual-drive-recorded',
-      text: `Great drive! You recorded ${ctx.recordedSamplesCount} examples. Now tap Train AI Twin to watch a neural network copy your style.`,
-      actionLabel: 'Train AI Twin',
+      text: `Great drive! You recorded ${ctx.recordedSamplesCount} examples. Now tap Train Echo to watch a neural network copy your style.`,
+      actionLabel: 'Train Echo',
       actionKind: 'train-clone',
       tone: 'emerald',
     };
@@ -106,7 +106,7 @@ export function getDirectorMessage(ctx: DirectorContext): DirectorMessage {
 
   // 6. 100-Road Exam completed
   if (typeof ctx.examSurvivalPct === 'number' && ctx.route.startsWith('/exam')) {
-    const subject = ctx.hasTrainedDriver ? 'Your trained driver' : 'The tested rule driver';
+    const subject = ctx.hasTrainedDriver ? 'Your trained driver' : 'Atlas · Rule-Based';
     return {
       id: 'exam-complete',
       text: `${subject} avoided crashes on ${ctx.examSurvivalPct.toFixed(0)}% of unseen roads. Tap any red tile to inspect the recorded failure.`,

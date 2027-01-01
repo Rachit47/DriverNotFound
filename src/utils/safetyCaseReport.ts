@@ -49,7 +49,7 @@ export function buildSafetyCaseReportHtml(input: SafetyCaseInput): string {
             <td>${s.avgSpeedKmh.toFixed(1)} km/h</td>
             <td>${s.avgRmsJerk.toFixed(2)} m/s³</td>
             <td>${(s.excessiveStopPct ?? 0).toFixed(1)}%</td>
-            <td>${s.medianMinTtc.toFixed(2)} s</td>
+            <td>${s.medianMinTtc !== null ? `${s.medianMinTtc.toFixed(2)} s` : 'No conflicts'}</td>
           </tr>`
         )
         .join('')

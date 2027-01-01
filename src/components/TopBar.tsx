@@ -135,6 +135,16 @@ export function TopBar({ subtitle }: { subtitle?: string }) {
 
           {acadOpen && (
             <div className="anim-modal absolute left-0 top-[calc(100%+8px)] w-[min(320px,calc(100vw-24px))] bg-[#121822] border border-[rgba(180,194,214,0.24)] rounded-[8px] shadow-2xl p-2 flex flex-col gap-1 z-[110]">
+              <Link
+                to="/brains"
+                className="flex items-center justify-between gap-2 px-3 py-2.5 rounded-[6px] no-underline border border-[#d98a4a]/45 bg-[#1d150e] hover:bg-[#2a1d12] transition-colors mb-1"
+              >
+                <div className="min-w-0">
+                  <div className="text-[13px] font-bold text-[#fde68a]">4 Brains Visual Studio</div>
+                  <div className="text-[11px] text-[#cbd5e1] truncate">Atlas, Echo, Darwin &amp; Nova side by side</div>
+                </div>
+                <span className="font-mono-tab text-[10px] text-[#f5b982] shrink-0">NEW →</span>
+              </Link>
               {LIGHT_MODULES.map((m) => {
                 const done = m.units.filter((u) => completedUnits.includes(u.id)).length;
                 const active = location.pathname === `/academy/${m.slug}`;
@@ -292,6 +302,13 @@ export function TopBar({ subtitle }: { subtitle?: string }) {
                 {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
               </button>
             </div>
+            <Link
+              to="/brains"
+              className="flex items-center justify-between px-3 py-2.5 min-h-[44px] rounded-[6px] bg-[#1d150e] border border-[#d98a4a]/45 no-underline text-[#fde68a]"
+            >
+              <span className="text-[13.5px] font-bold">4 Brains Visual Studio</span>
+              <span className="font-mono-tab text-[11px] text-[#f5b982]">Open →</span>
+            </Link>
             <div className="font-mono-tab text-[10px] uppercase tracking-[0.08em] text-[#d98a4a]">
               Academy Modules ({completedCount}/35)
             </div>

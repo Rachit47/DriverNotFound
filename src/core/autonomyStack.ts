@@ -301,7 +301,7 @@ export function inspectStackCompatibility(
   }
   if (stack.planner === 'learned') {
     if (stack.learnedBrain === 'clone' && !extras?.cloneModel) {
-      warnings.push('No saved Clone AI Twin found yet — using cautious starter twin until you train in Clone Lab.');
+      warnings.push('No saved Echo · Behaviour Cloning model found yet — using starter policy until you train in Clone Lab.');
     }
     if (stack.learnedBrain === 'ppo' && !extras?.ppoModel) {
       warnings.push('No trained PPO model saved yet — using built-in starter risk controller until you train in Evolution Lab.');

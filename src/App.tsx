@@ -31,6 +31,9 @@ const ExamPage = lazy(() =>
 const StackStudioPage = lazy(() =>
   import('./pages/StackStudioPage.tsx').then((m) => ({ default: m.StackStudioPage }))
 );
+const BrainsStudioPage = lazy(() =>
+  import('./pages/BrainsStudioPage.tsx').then((m) => ({ default: m.BrainsStudioPage }))
+);
 const SettingsPage = lazy(() =>
   import('./pages/SettingsPage.tsx').then((m) => ({ default: m.SettingsPage }))
 );
@@ -113,6 +116,14 @@ export function App() {
               element={
                 <AppErrorBoundary scopeLabel="Car Brain Builder">
                   <StackStudioPage />
+                </AppErrorBoundary>
+              }
+            />
+            <Route
+              path="/brains"
+              element={
+                <AppErrorBoundary scopeLabel="How the 4 Brains Work">
+                  <BrainsStudioPage />
                 </AppErrorBoundary>
               }
             />

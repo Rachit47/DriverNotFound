@@ -162,6 +162,13 @@ export function LearnerHomePage() {
             </div>
             <Layers className="w-4.5 h-4.5 text-[#f5b982] shrink-0" />
           </Link>
+          <Link to="/brains" className="bg-[#16110c] border border-[#d98a4a]/45 hover:border-[#f5b982] rounded-[7px] p-3.5 no-underline flex items-center justify-between gap-2 text-[#f2f4f8] sm:col-span-2 lg:col-span-4">
+            <div>
+              <div className="font-mono-tab text-[10px] uppercase text-[#f5b982]">Visual Studio</div>
+              <div className="text-[14.5px] font-semibold mt-0.5">Explore How the 4 Brains Work (Atlas, Echo, Darwin &amp; Nova)</div>
+            </div>
+            <ArrowRight className="w-4.5 h-4.5 text-[#f5b982] shrink-0" />
+          </Link>
         </section>
       </main>
     </div>

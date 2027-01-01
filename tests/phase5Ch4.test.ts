@@ -78,7 +78,7 @@ describe('Phase 5 Step 5C — Chapter 4 Plain-Question Titles & Honest Unit 4.7 
       drawCarTop: () => {},
     });
     expect(out.items.some((i) => i.v.includes('/3 Active'))).toBe(true);
-    expect(out.items.some((i) => i.k === 'Copy Driver' && i.v === 'LOCKED')).toBe(true);
-    expect(out.items.some((i) => i.k === 'Reward Driver' && i.v.startsWith('PPO ('))).toBe(true);
+    expect(out.items.some((i) => i.k === 'Echo · Cloning' && i.v === 'LOCKED')).toBe(true);
+    expect(out.items.some((i) => i.k === 'Nova · PPO' && i.v.startsWith('PPO ('))).toBe(true);
   });
 });

@@ -232,7 +232,7 @@ export function renderModule5Bench(args: BenchFrameArgs): BenchTelemetry {
 
     const subsystems = [
       { k: `M1–M3 · Core Stack (${mCount(1) + mCount(2) + mCount(3)}/21)`, ok: mCount(1) + mCount(2) + mCount(3) > 0, c: '#38bdf8' },
-      { k: `M4 · Copy & Evolved (${cap?.hasClone ? 'Copy ✓' : 'Copy Locked'} · ${cap?.hasNeat ? 'Yours ✓' : 'Gen 11'})`, ok: Boolean(cap?.hasClone || cap?.hasNeat), c: '#a78bfa' },
+      { k: `M4 · Echo & Darwin (${cap?.hasClone ? 'Echo ✓' : 'Echo Locked'} · ${cap?.hasNeat ? 'Yours ✓' : 'Gen 11'})`, ok: Boolean(cap?.hasClone || cap?.hasNeat), c: '#a78bfa' },
       { k: `M5 · Safety & Forensics (${mCount(5)}/7)`, ok: mCount(5) > 0, c: '#d98a4a' },
       { k: `Proving Ground Stars (${cap?.missionStars ?? 0}/30 ★)`, ok: (cap?.missionStars ?? 0) > 0, c: '#34d399' },
     ];
@@ -259,8 +259,8 @@ export function renderModule5Bench(args: BenchFrameArgs): BenchTelemetry {
     items = [
       { k: 'Units Complete', v: `${unitsDone}/35`, c: '#d98a4a' },
       { k: 'Mission Stars', v: `${cap?.missionStars ?? 0}/30`, c: '#f5b982' },
-      { k: 'Copy Driver', v: cap?.hasClone ? 'Saved' : 'Locked', c: cap?.hasClone ? '#34d399' : '#f59e0b' },
-      { k: 'Evolved Driver', v: cap?.hasNeat ? 'Saved' : 'Gen 11', c: cap?.hasNeat ? '#34d399' : '#a78bfa' },
+      { k: 'Echo · Cloning', v: cap?.hasClone ? 'Saved' : 'Locked', c: cap?.hasClone ? '#34d399' : '#f59e0b' },
+      { k: 'Darwin · NEAT', v: cap?.hasNeat ? 'Saved' : 'Gen 11', c: cap?.hasNeat ? '#34d399' : '#a78bfa' },
     ];
   }
 

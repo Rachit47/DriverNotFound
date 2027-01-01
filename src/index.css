@@ -670,11 +670,12 @@ html[data-text-size='large'] body {
 }
 .dnf-studio-workspace {
   display: grid;
-  grid-template-columns: minmax(0, 1.24fr) minmax(390px, 1fr);
+  grid-template-columns: minmax(0, 1fr) var(--inspector-w, 460px);
   min-height: 0;
   min-width: 0;
   max-width: 100%;
   overflow: hidden;
+  position: relative;
 }
 @media (max-width: 1023px) {
   .dnf-studio-shell {
@@ -692,10 +693,13 @@ html[data-text-size='large'] body {
 /* Proving Ground Cockpit Layout — aligned identically with Tailwind lg: (1024px) */
 .dnf-cockpit-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 364px;
+  grid-template-columns: minmax(0, 1fr) var(--inspector-w, 364px);
   min-height: 0;
   min-width: 0;
   flex: 1;
+}
+.dnf-cockpit-grid[data-drawer-open="false"] {
+  grid-template-columns: minmax(0, 1fr);
 }
 @media (max-width: 1023px) {
   .dnf-cockpit-grid {

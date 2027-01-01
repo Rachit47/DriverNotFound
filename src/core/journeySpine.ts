@@ -123,11 +123,11 @@ function buildSpineItems(): SpineItem[] {
     id: 'ch4-clone',
     chapterNumber: 4,
     chapterTitle: 'Teaching & Evolving AI',
-    stepTitle: 'Clone Lab: Train Your Human Clone',
+    stepTitle: 'Clone Lab: Train Echo · Behaviour Cloning',
     stepType: 'clone',
     route: '/clone',
     whyItMatters: 'Train a small neural network by showing driving flashcards.',
-    ctaLabel: 'Train Human Clone',
+    ctaLabel: 'Train Echo',
     isDone: (p) => p.hasCloneModel,
   });
   items.push({

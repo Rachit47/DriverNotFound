@@ -1,5 +1,8 @@
 import { AlertTriangle, CheckCircle2, Lock, ShieldCheck } from 'lucide-react';
 import { describeRuleDecision } from '../ai/classicalController.ts';
+import type { SerializedMlp } from '../ai/behavioralCloning.ts';
+import type { NeatGenome } from '../ai/neatEngine.ts';
+import type { SerializedPpoCheckpoint } from '../ai/ppoTrainer.ts';
 import {
   DRIVER_DISPLAY,
   SHIPPED_NEAT_ARTIFACT,
@@ -14,7 +17,12 @@ interface DriverInfoCardProps {
   locked?: boolean;
   lockMessage?: string;
   provenanceOverride?: string;
-  /** Optional live rule readout (shown for Rule Driver) */
+  /** Optional explicit active model provenance — when provided for custom models, shippedDrivers metadata is NEVER shown. */
+  activeSource?: 'builtin' | 'custom' | 'rules';
+  activeCloneModel?: SerializedMlp | null;
+  activeNeatModel?: NeatGenome | null;
+  activePpoModel?: SerializedPpoCheckpoint | null;
+  /** Optional live rule readout (shown for Atlas · Rule-Based) */
   gapM?: number;
   speedKmh?: number;
   mu?: number;
@@ -37,16 +45,139 @@ function ShapeBadge({ shape, color }: { shape: DriverDisplaySpec['shape']; color
   );
 }
 
+export interface ResolvedDriverProvenance {
+  sourceLabel: 'Rule-Based (No Training Needed)' | 'Built-in Sample' | 'Your Trained Model';
+  badgeLine: string;
+  howMadeText: string;
+}
+
 /**
- * Unified §5 Driver Info Card answering all 6 questions:
+ * Pure helper resolving honest active-model provenance.
+ * Guarantees custom-trained models NEVER leak shippedDrivers.ts metadata
+ * (shipped seed, generation, iteration count, or shipped eval score).
+ */
+export function resolveDriverProvenance(args: {
+  driverId: Exclude<PolicyId, 'manual'>;
+  locked?: boolean;
+  activeSource?: 'builtin' | 'custom' | 'rules';
+  activeCloneModel?: SerializedMlp | null;
+  activeNeatModel?: NeatGenome | null;
+  activePpoModel?: SerializedPpoCheckpoint | null;
+}): ResolvedDriverProvenance {
+  const { driverId, activeSource, activeCloneModel, activeNeatModel, activePpoModel } = args;
+
+  if (driverId === 'math') {
+    return {
+      sourceLabel: 'Rule-Based (No Training Needed)',
+      badgeLine: 'Source: Rule-Based (No Training Needed) · Fixed physics equations & safety checks',
+      howMadeText: 'Written rules and physics equations (no AI training needed).',
+    };
+  }
+
+  const isCustom =
+    activeSource === 'custom' ||
+    (driverId === 'clone' && Boolean(activeCloneModel)) ||
+    (driverId === 'neat' && Boolean(activeNeatModel)) ||
+    (driverId === 'rl' && Boolean(activePpoModel));
+
+  if (isCustom) {
+    if (driverId === 'clone') {
+      const samples =
+        typeof activeCloneModel?.samplesTrained === 'number' && activeCloneModel.samplesTrained > 0
+          ? `${activeCloneModel.samplesTrained} examples`
+          : 'Not recorded for this saved model';
+      const loss =
+        typeof activeCloneModel?.finalLoss === 'number'
+          ? `final loss ${activeCloneModel.finalLoss.toFixed(4)}`
+          : 'loss not recorded for this saved model';
+      return {
+        sourceLabel: 'Your Trained Model',
+        badgeLine: `Source: Your Trained Model · Samples: ${samples} · ${loss} · Seed: Not recorded for this saved model`,
+        howMadeText: `Trained by you in Clone Lab (${samples}, ${loss}). Seed: Not recorded for this saved model.`,
+      };
+    }
+
+    if (driverId === 'neat') {
+      const gen =
+        typeof activeNeatModel?.generation === 'number'
+          ? `Gen ${activeNeatModel.generation}`
+          : 'Not recorded for this saved model';
+      const fitness =
+        typeof activeNeatModel?.fitness === 'number'
+          ? `fitness ${activeNeatModel.fitness.toFixed(1)}`
+          : 'fitness not recorded for this saved model';
+      return {
+        sourceLabel: 'Your Trained Model',
+        badgeLine: `Source: Your Trained Model · ${gen} · ${fitness} · Seed: Not recorded for this saved model`,
+        howMadeText: `Evolved by you in Evolution Lab (${gen}, ${fitness}). Seed: Not recorded for this saved model.`,
+      };
+    }
+
+    // rl (custom PPO)
+    const rounds =
+      typeof activePpoModel?.iterationsTrained === 'number'
+        ? `${activePpoModel.iterationsTrained} rounds`
+        : 'Not recorded for this saved model';
+    const reward =
+      typeof activePpoModel?.lastAvgReward === 'number'
+        ? `avg reward ${activePpoModel.lastAvgReward.toFixed(1)}`
+        : 'reward not recorded for this saved model';
+    return {
+      sourceLabel: 'Your Trained Model',
+      badgeLine: `Source: Your Trained Model · Training rounds: ${rounds} · ${reward} · Seed: Not recorded for this saved model`,
+      howMadeText: `Trained by you in Evolution Lab (${rounds}, ${reward}). Seed: Not recorded for this saved model.`,
+    };
+  }
+
+  // Built-in Sample (only when NO custom model is active)
+  if (driverId === 'neat') {
+    return {
+      sourceLabel: 'Built-in Sample',
+      badgeLine: `Source: Built-in Sample · Seed ${SHIPPED_NEAT_ARTIFACT.seed} · ${SHIPPED_NEAT_ARTIFACT.generations} gens · Unseen roads: ${SHIPPED_NEAT_ARTIFACT.evalSummary.finished}/${SHIPPED_NEAT_ARTIFACT.evalSummary.episodes} finished (${SHIPPED_NEAT_ARTIFACT.evalSummary.completionRatePct}%)`,
+      howMadeText: DRIVER_DISPLAY.neat.howMade,
+    };
+  }
+
+  if (driverId === 'rl') {
+    if (SHIPPED_PPO_ARTIFACT.shipped) {
+      const finCount = Math.round(
+        (SHIPPED_PPO_ARTIFACT.evalSummary.completionRatePct / 100) * SHIPPED_PPO_ARTIFACT.evalSummary.episodes
+      );
+      return {
+        sourceLabel: 'Built-in Sample',
+        badgeLine: `Source: Built-in Sample · Seed ${SHIPPED_PPO_ARTIFACT.seed} · ${SHIPPED_PPO_ARTIFACT.rewardCurve.length} rounds · No shield · Unseen roads: ${finCount}/${SHIPPED_PPO_ARTIFACT.evalSummary.episodes} finished (${SHIPPED_PPO_ARTIFACT.evalSummary.completionRatePct}%)`,
+        howMadeText: DRIVER_DISPLAY.rl.howMade,
+      };
+    }
+    return {
+      sourceLabel: 'Built-in Sample',
+      badgeLine: `Source: Built-in Sample · Locked (${SHIPPED_PPO_ARTIFACT.evalSummary.completionRatePct}% unseen completion)`,
+      howMadeText: DRIVER_DISPLAY.rl.howMade,
+    };
+  }
+
+  // clone (locked / no custom model)
+  return {
+    sourceLabel: 'Your Trained Model',
+    badgeLine: 'Source: Your Trained Model · Not trained yet — train in Clone Lab',
+    howMadeText: DRIVER_DISPLAY.clone.howMade,
+  };
+}
+
+/**
+ * Unified Driver Info Card answering all 6 questions honestly:
  * What is it? Why does it exist? How does it decide? Good at? Fails at? How was it made?
- * For neural drivers, never claims reasons — only which inputs changed output most.
+ * For custom-trained models, NEVER shows built-in sample metadata.
  */
 export function DriverInfoCard({
   driverId,
   locked = false,
   lockMessage,
   provenanceOverride,
+  activeSource,
+  activeCloneModel,
+  activeNeatModel,
+  activePpoModel,
   gapM = 18,
   speedKmh = 54,
   mu = 0.85,
@@ -71,6 +202,17 @@ export function DriverInfoCard({
   const isBrake = rule?.action === 'BRAKE';
   const isCaution = rule?.action === 'YIELD' || rule?.action === 'SLOW';
 
+  const provenance = resolveDriverProvenance({
+    driverId,
+    locked,
+    activeSource,
+    activeCloneModel,
+    activeNeatModel,
+    activePpoModel,
+  });
+
+  const isCustomActive = provenance.sourceLabel === 'Your Trained Model' && !locked;
+
   return (
     <div
       className="dnf-rule-card rounded-[10px] border-2 bg-[#101822] text-[#f2f4f8] p-4 flex flex-col gap-3"
@@ -80,7 +222,7 @@ export function DriverInfoCard({
         <div className="flex items-center gap-2">
           <ShapeBadge shape={spec.shape} color={spec.color} />
           <span className="font-display font-bold text-[17px]">
-            {isRule ? 'Rule Driver Unlocked' : spec.name}
+            {isRule ? `${spec.pairedLabel} Unlocked` : spec.pairedLabel}
           </span>
         </div>
         <span
@@ -91,17 +233,17 @@ export function DriverInfoCard({
           }`}
         >
           {locked ? <Lock className="w-3 h-3" /> : <CheckCircle2 className="w-3 h-3" />}
-          {locked ? 'LOCKED · Train me' : `${spec.order} of 4 drivers · ${spec.isNeural ? 'Neural net' : 'Written rules'}`}
+          {locked ? 'LOCKED · Train me' : provenance.sourceLabel}
         </span>
       </div>
 
-      {/* Live rule readout for Rule Driver; honest lock banner when locked */}
+      {/* Live rule readout for Atlas; honest lock banner when locked; real active-model provenance strip */}
       {locked ? (
         <div className="rounded-[6px] border border-[#f59e0b] bg-[#2b1f08] text-[#fef3c7] p-3 text-[13.5px] flex items-start gap-2">
           <Lock className="w-4 h-4 text-[#f59e0b] shrink-0 mt-0.5" />
           <div>
             <div className="font-mono-tab text-[12px] font-bold uppercase mb-0.5">LOCKED — Not trained yet</div>
-            <div>{lockMessage ?? spec.howMade}</div>
+            <div>{lockMessage ?? provenance.howMadeText}</div>
           </div>
         </div>
       ) : isRule && rule ? (
@@ -126,17 +268,16 @@ export function DriverInfoCard({
             <div>{rule.label}</div>
           </div>
         </div>
-      ) : driverId === 'neat' ? (
-        <div className="rounded-[6px] border border-[#a78bfa]/55 bg-[#17122b] text-[#ede9fe] p-2.5 text-[12.5px] font-mono-tab">
-          Seed {SHIPPED_NEAT_ARTIFACT.seed} · {SHIPPED_NEAT_ARTIFACT.generations} gens · Unseen roads:{' '}
-          {SHIPPED_NEAT_ARTIFACT.evalSummary.finished}/{SHIPPED_NEAT_ARTIFACT.evalSummary.episodes} finished (
-          {SHIPPED_NEAT_ARTIFACT.evalSummary.completionRatePct}%)
-        </div>
-      ) : driverId === 'rl' && SHIPPED_PPO_ARTIFACT.shipped ? (
-        <div className="rounded-[6px] border border-[#2dd4bf]/55 bg-[#0a2324] text-[#ccfbf1] p-2.5 text-[12.5px] font-mono-tab">
-          Seed {SHIPPED_PPO_ARTIFACT.seed} · 160 iters · No shield · Unseen roads:{' '}
-          {Math.round((SHIPPED_PPO_ARTIFACT.evalSummary.completionRatePct / 100) * SHIPPED_PPO_ARTIFACT.evalSummary.episodes)}/
-          {SHIPPED_PPO_ARTIFACT.evalSummary.episodes} finished ({SHIPPED_PPO_ARTIFACT.evalSummary.completionRatePct}%)
+      ) : driverId === 'neat' || driverId === 'rl' || driverId === 'clone' ? (
+        <div
+          className="rounded-[6px] border p-2.5 text-[12px] font-mono-tab"
+          style={{
+            borderColor: isCustomActive ? 'rgba(52,211,153,0.55)' : `${spec.color}88`,
+            background: isCustomActive ? '#09241a' : '#121822',
+            color: isCustomActive ? '#d1fae5' : '#dbe6f5',
+          }}
+        >
+          {provenance.badgeLine}
         </div>
       ) : null}
 
@@ -148,13 +289,13 @@ export function DriverInfoCard({
         <div><strong className="text-[#f2f4f8]">Fails at?</strong> {spec.failsAt}</div>
         <div className="flex items-start gap-1.5">
           <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5" style={{ color: spec.color }} />
-          <span><strong className="text-[#f2f4f8]">How was it made?</strong> {provenanceOverride ?? spec.howMade}</span>
+          <span><strong className="text-[#f2f4f8]">How was it made?</strong> {provenanceOverride ?? provenance.howMadeText}</span>
         </div>
       </div>
 
-      {driverId === 'rl' && !SHIPPED_PPO_ARTIFACT.shipped && locked && (
+      {driverId === 'rl' && !isCustomActive && !SHIPPED_PPO_ARTIFACT.shipped && locked && (
         <div className="text-[12px] text-[#cbd5e1] border-t border-white/10 pt-2">
-          Offline check: {SHIPPED_PPO_ARTIFACT.rewardCurve.length} PPO rounds improved reward from{' '}
+          Built-in check: {SHIPPED_PPO_ARTIFACT.rewardCurve.length} PPO rounds improved reward from{' '}
           {SHIPPED_PPO_ARTIFACT.rewardCurve[0]?.avgReward} to{' '}
           {SHIPPED_PPO_ARTIFACT.rewardCurve[SHIPPED_PPO_ARTIFACT.rewardCurve.length - 1]?.avgReward},
           but raw unseen completion was {SHIPPED_PPO_ARTIFACT.evalSummary.completionRatePct}% (bar:{' '}

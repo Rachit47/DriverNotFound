@@ -127,7 +127,7 @@ describe('Phase 5 Step 5D — Chapter 5 & Complete 35/35 Plain-Question Audit', 
       drawCarTop: () => {},
     });
     expect(r57.items.find((i) => i.k === 'Units Complete')?.v).toBe('0/35');
-    expect(r57.items.find((i) => i.k === 'Copy Driver')?.v).toBe('Locked');
-    expect(r57.items.find((i) => i.k === 'Evolved Driver')?.v).toBe('Gen 11');
+    expect(r57.items.find((i) => i.k === 'Echo · Cloning')?.v).toBe('Locked');
+    expect(r57.items.find((i) => i.k === 'Darwin · NEAT')?.v).toBe('Gen 11');
   });
 });

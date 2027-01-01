@@ -39,7 +39,7 @@ const CLONE_STEPS = [
   { id: 2, short: '3. Brain', title: 'See inside the neural network' },
   { id: 3, short: '4. Train', title: 'Adjust plain-English dials & train' },
   { id: 4, short: '5. Curve', title: 'Read Train vs. Validation error' },
-  { id: 5, short: '6. Track', title: 'Watch your Human Clone drive live' },
+  { id: 5, short: '6. Track', title: 'Watch Echo · Behaviour Cloning drive live' },
   { id: 6, short: '7. Rescue', title: 'Fix drift with DAgger rescue' },
 ];
 
@@ -393,7 +393,7 @@ export function CloneLabPage() {
   const runRealDaggerRollout = () => {
     const activeModel = cloneModel;
     if (!activeModel) {
-      setStatus('Train your Human Clone first (Step 4) before running a real DAgger rollout!');
+      setStatus('Train Echo · Behaviour Cloning first (Step 4) before running a real DAgger rollout!');
       return;
     }
     audioEngine.unlock();
@@ -559,7 +559,7 @@ export function CloneLabPage() {
         setTraining(false);
         audioEngine.playGoalChime();
         setStatus(
-          `Saved Human Clone! Train error ${(msg.finalTrainLoss ?? 0).toFixed(4)} · Unseen error ${(msg.finalValLoss ?? 0).toFixed(4)}`
+          `Saved Echo! Train error ${(msg.finalTrainLoss ?? 0).toFixed(4)} · Unseen error ${(msg.finalValLoss ?? 0).toFixed(4)}`
         );
         w.terminate();
       }
@@ -583,7 +583,7 @@ export function CloneLabPage() {
   const endTrain = curve[curve.length - 1]?.trainLoss ?? 0;
   const dropPct = startLoss > 1e-5 ? Math.round(((startLoss - endLoss) / startLoss) * 100) : 0;
 
-  let diagnosis = 'Press "Train & Save Human Clone" to watch training and unseen road error drop.';
+  let diagnosis = 'Press "Train & Save Echo" to watch training and unseen road error drop.';
   if (curve.length > 2) {
     if (endLoss > endTrain * 1.45 && endLoss > 0.03) {
       diagnosis = `Validation error (${endLoss.toFixed(4)}) is noticeably higher than training error (${endTrain.toFixed(4)}) — the brain is memorizing flashcards instead of generalizing. More diverse rescue data beats more epochs!`;
@@ -601,7 +601,7 @@ export function CloneLabPage() {
     <div className="reticle p-4 flex flex-col gap-3.5">
       <div className="flex items-center justify-between gap-2 flex-wrap">
         <span className="font-mono-tab text-[10.5px] text-[#a78bfa] uppercase font-bold">
-          Step 1 · Train Human Clone ({samples.length} Flashcards)
+          Step 1 · Train Echo ({samples.length} Flashcards)
         </span>
         <span className="font-mono-tab text-[10px] text-[#8e9cb2]">
           {splitInfo ? `${splitInfo.train} train / ${splitInfo.val} locked val` : '80% train / 20% locked val'}
@@ -610,7 +610,7 @@ export function CloneLabPage() {
 
       <button type="button" onClick={startTraining} disabled={training} className="dnf-btn dnf-signal-go w-full !min-h-[48px] !text-[14px]">
         <Play className="w-4 h-4 fill-current" />
-        {training ? 'Training in background...' : 'Train & Save Human Clone →'}
+        {training ? 'Training in background...' : 'Train & Save Echo →'}
       </button>
 
       <div className="bg-[#090d13] border border-[rgba(180,194,214,0.14)] rounded-[6px] overflow-hidden">
@@ -782,10 +782,10 @@ export function CloneLabPage() {
               <Cpu className="w-3.5 h-3.5" /> Real Float32Array Neural Network <TermBadge termId="dagger" />
             </div>
             <h1 className="font-display text-[28px] sm:text-[34px] font-bold tracking-[-0.025em] m-0">
-              Train Your Human Clone (Clone Lab)
+              Train Echo · Behaviour Cloning (Clone Lab)
             </h1>
             <p className="prose-workshop max-w-[60ch] mt-1.5 mb-0">
-              <strong>What you&apos;re building:</strong> a small brain that copies human driving examples. <strong>Try first:</strong> press <em>Train &amp; Save Human Clone</em> — lower error means it copies steering more accurately.
+              <strong>What you&apos;re building:</strong> a small brain that copies human driving examples. <strong>Try first:</strong> press <em>Train &amp; Save Echo</em> — lower error means it copies steering more accurately.
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -794,7 +794,7 @@ export function CloneLabPage() {
               {guidedMode ? 'Skip Guide / Expert View' : 'Open 7-Step Guide'}
             </button>
             <Link to="/play?mode=battle" className="dnf-btn dnf-btn-cyan">
-              Race Human Clone <ArrowRight className="w-3.5 h-3.5" />
+              Race Echo <ArrowRight className="w-3.5 h-3.5" />
             </Link>
           </div>
         </div>
@@ -940,14 +940,14 @@ export function CloneLabPage() {
               {step === 5 && (
                 <div className="flex flex-col gap-3">
                   <p className="prose-workshop m-0">
-                    Low MSE error on flashcards does not guarantee safe driving. Watch your saved Human Clone drive real traffic below — if it crashes, open the debrief or jump to Step 7 to teach recovery!
+                    Low MSE error on flashcards does not guarantee safe driving. Watch your saved Echo drive real traffic below — if it crashes, open the debrief or jump to Step 7 to teach recovery!
                   </p>
                   <MiniTestTrack
                     policyId="clone"
                     policyFn={activeClonePolicy}
                     corridorId="hyderabad-orr"
                     weather="dry"
-                    label={cloneModel ? `Your Trained Human Clone (${cloneModel.hiddenSize} hidden)` : 'Baseline Clone (Train in Step 4 First)'}
+                    label={cloneModel ? `Your Trained Echo (${cloneModel.hiddenSize} hidden)` : 'Echo (Train in Step 4 First)'}
                     accentColor="#f4f7fb"
                     resetKey={cloneModel?.samplesTrained ?? 0}
                   />
@@ -1138,7 +1138,7 @@ export function CloneLabPage() {
               policyFn={activeClonePolicy}
               corridorId="hyderabad-orr"
               weather="dry"
-              label="Live Human Clone Test Track"
+              label="Live Echo Test Track"
               accentColor="#f4f7fb"
               resetKey={cloneModel?.samplesTrained ?? 0}
             />

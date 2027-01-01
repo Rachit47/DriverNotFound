@@ -33,6 +33,11 @@ import { makeTrainedPpoPolicy } from '../ai/ppoTrainer.ts';
 import { makeNeatPolicy } from '../ai/starterChampion.ts';
 import { SHIPPED_NEAT_CHAMPION, SHIPPED_PPO_ARTIFACT, SHIPPED_PPO_CHECKPOINT } from '../ai/shippedDrivers.ts';
 import { ThinkingView } from '../components/ThinkingView.tsx';
+import {
+  DEFAULT_PLAY_INSPECTOR_WIDTH,
+  ResizableInspectorHandle,
+  useResizableInspectorWidth,
+} from '../components/ResizableInspectorHandle.tsx';
 import { audioEngine } from '../audio/audioEngine.ts';
 import type { RecordedDriveFrame } from '../storage/localVault.ts';
 import { DecisionRecorderPanel } from '../components/DecisionRecorderPanel.tsx';
@@ -197,6 +202,15 @@ export function ProvingGroundPage() {
   const [drawerOpen, setDrawerOpen] = useState(
     typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
   );
+  const cockpitGridRef = useRef<HTMLDivElement | null>(null);
+  const inspectorResize = useResizableInspectorWidth({
+    containerRef: cockpitGridRef,
+    defaultWidth: DEFAULT_PLAY_INSPECTOR_WIDTH,
+    minWidth: 280,
+    maxWidth: 560,
+    maxViewportRatio: 0.45,
+    storageKey: 'dnf_play_inspector_w_v1',
+  });
   const [stageExpanded, setStageExpanded] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(false);
   const [legendOpen, setLegendOpen] = useState(false);
@@ -1140,12 +1154,27 @@ export function ProvingGroundPage() {
 
       {/* Main Split Grid */}
       <div
+        ref={cockpitGridRef}
+        data-drawer-open={drawerOpen ? 'true' : 'false'}
         className={
           tab === 'forge' || tab === 'experiments'
             ? 'dnf-cockpit-grid flex-1 min-h-[500px] relative'
             : 'dnf-cockpit-grid flex-1 min-h-0 relative overflow-hidden'
         }
       >
+        {drawerOpen && (
+          <ResizableInspectorHandle
+            containerRef={cockpitGridRef}
+            widthPx={inspectorResize.widthPx}
+            minWidth={inspectorResize.minWidth}
+            maxWidth={inspectorResize.maxWidth}
+            maxViewportRatio={inspectorResize.maxViewportRatio}
+            onPreview={inspectorResize.applyDomVar}
+            onCommit={inspectorResize.commitWidth}
+            onReset={inspectorResize.resetWidth}
+            ariaLabel="Resize Proving Ground inspector panel"
+          />
+        )}
         {/* Highway Stage */}
         <section
           className={
@@ -1240,14 +1269,14 @@ export function ProvingGroundPage() {
               showTouchPedals={showTouchPedals}
               policyLabels={{
                 manual: 'YOU',
-                math: 'RULE DRIVER',
-                clone: cloneModel ? 'COPY DRIVER' : 'COPY (LOCKED)',
-                neat: neatChampion ? 'EVOLVED DRIVER' : 'EVOLVED (GEN 11)',
+                math: 'ATLAS',
+                clone: cloneModel ? 'ECHO' : 'ECHO (LOCKED)',
+                neat: neatChampion ? 'DARWIN' : 'DARWIN (GEN 11)',
                 rl: useTrainedPpo && ppoModel
-                  ? 'REWARD DRIVER'
+                  ? 'NOVA'
                   : SHIPPED_PPO_ARTIFACT.shipped
-                    ? 'REWARD (PPO)'
-                    : 'REWARD (LOCKED)',
+                    ? 'NOVA · PPO'
+                    : 'NOVA (LOCKED)',
               }}
               beliefCurtainPct={beliefCurtainOn ? beliefCurtainPct : null}
               onBeliefCurtainChange={setBeliefCurtainPct}
@@ -1505,29 +1534,29 @@ export function ProvingGroundPage() {
                 if (activePolicies.has('math')) {
                   entries.push({
                     swatch: '#38bdf8',
-                    label: 'Blue Car (Physics Pilot)',
-                    desc: 'Drives using geometry & physics equations — no AI training.',
+                    label: 'Blue Car (Atlas · Rule-Based)',
+                    desc: 'Uses fixed physics equations, rules, and safety checks — no AI training.',
                   });
                 }
                 if (activePolicies.has('clone')) {
                   entries.push({
                     swatch: '#f4f7fb',
-                    label: 'White Car (Human Clone)',
-                    desc: 'A neural network trained by copying human driving examples.',
+                    label: 'White Car (Echo · Behaviour Cloning)',
+                    desc: 'Learns by copying human driving examples and rescue corrections (DAgger).',
                   });
                 }
                 if (activePolicies.has('neat')) {
                   entries.push({
                     swatch: '#a78bfa',
-                    label: 'Purple Car (Evolved AI)',
-                    desc: 'Grew its own neural brain across generations of trial & error.',
+                    label: 'Purple Car (Darwin · NEAT)',
+                    desc: 'Grows and improves its own neural wiring across generations of trial and error.',
                   });
                 }
                 if (activePolicies.has('rl')) {
                   entries.push({
                     swatch: '#2dd4bf',
-                    label: 'Teal Car (Reward AI)',
-                    desc: 'Learned by earning points for safe, smooth, steady driving.',
+                    label: 'Teal Car (Nova · PPO)',
+                    desc: 'Learns through repeated driving trials using rewards and penalties.',
                   });
                 }
                 return (
@@ -2117,10 +2146,10 @@ export function ProvingGroundPage() {
                 <div className="dnf-accordion mb-2" data-open={compareInfoOpen ? 'true' : 'false'}>
                   <div>
                     <div className="bg-[#090d13] border border-[#d98a4a]/35 rounded-[5px] p-2.5 text-[11.5px] text-[#b6c2d4] flex flex-col gap-1.5">
-                      <div><strong className="text-[#38bdf8]">Rule Driver:</strong> Drives using written rules &amp; geometry — no AI training.</div>
-                      <div><strong className="text-[#a78bfa]">Evolved Driver:</strong> {neatChampion ? `Your evolved neural network (gen ${neatChampion.generation}).` : 'Offline NEAT evolved genome (seed 4042026, gen 11, 66.7% unseen completion).'}</div>
-                      <div><strong className="text-[#f4f7fb]">Copy Driver:</strong> {cloneModel ? 'Copies your driving examples from Clone Lab.' : 'LOCKED until you record a drive and train in Clone Lab.'}</div>
-                      <div><strong className="text-[#2dd4bf]">Reward Driver:</strong> {useTrainedPpo && ppoModel ? 'Your trained PPO model from Evolution Lab.' : SHIPPED_PPO_ARTIFACT.shipped ? `Offline PPO (seed ${SHIPPED_PPO_ARTIFACT.seed}, ${SHIPPED_PPO_ARTIFACT.evalSummary.completionRatePct}% unseen completion, zero safety shield).` : 'LOCKED — train your own in Evolution Lab.'}</div>
+                      <div><strong className="text-[#38bdf8]">Atlas · Rule-Based:</strong> Uses fixed physics equations, rules, and safety checks — no AI training.</div>
+                      <div><strong className="text-[#a78bfa]">Darwin · NEAT:</strong> {neatChampion ? `Your evolved neural network (gen ${neatChampion.generation}).` : 'Built-in NEAT sample (seed 4042026, gen 11, 66.7% unseen completion).'}</div>
+                      <div><strong className="text-[#f4f7fb]">Echo · Behaviour Cloning:</strong> {cloneModel ? 'Copies your driving examples from Clone Lab.' : 'LOCKED until you record a drive and train in Clone Lab.'}</div>
+                      <div><strong className="text-[#2dd4bf]">Nova · PPO:</strong> {useTrainedPpo && ppoModel ? 'Your trained PPO model from Evolution Lab.' : SHIPPED_PPO_ARTIFACT.shipped ? `Built-in PPO sample (seed ${SHIPPED_PPO_ARTIFACT.seed}, ${SHIPPED_PPO_ARTIFACT.evalSummary.completionRatePct}% unseen completion, zero safety shield).` : 'LOCKED — train your own in Evolution Lab.'}</div>
                     </div>
                   </div>
                 </div>
@@ -2141,13 +2170,13 @@ export function ProvingGroundPage() {
                         <div className="flex items-center gap-1.5 font-mono-tab text-[11px] font-bold" style={{ color: pm.color }}>
                           <span className="w-2 h-2 rounded-[2px]" style={{ background: pm.color }} />
                           {e.policy === 'neat'
-                            ? neatChampion ? 'Evolved (Yours)' : 'Evolved (Gen 11)'
+                            ? neatChampion ? 'Darwin (Yours)' : 'Darwin (Gen 11)'
                             : e.policy === 'math'
-                              ? 'Rule Driver'
+                              ? 'Atlas'
                               : e.policy === 'clone'
-                                ? 'Copy Driver'
+                                ? 'Echo'
                                 : e.policy === 'rl'
-                                  ? 'Reward Driver'
+                                  ? 'Nova'
                                   : pm.shortLabel}
                         </div>
                         <div className="font-mono-tab text-[10px] text-[#b6c2d4] mt-0.5">
@@ -2203,6 +2232,9 @@ export function ProvingGroundPage() {
                       onToggleSlowMo={() => setSlowMoPlayback((v) => !v)}
                       hasCloneModel={Boolean(cloneModel)}
                       hasPpoModel={Boolean(ppoModel)}
+                      cloneModel={cloneModel}
+                      neatChampion={neatChampion}
+                      ppoModel={ppoModel}
                     />
                   )}
                 </div>

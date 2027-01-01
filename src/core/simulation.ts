@@ -4,6 +4,7 @@ import {
   buildOffRoadEvent,
   type SimulationEvent,
 } from './events.ts';
+import { getDriverLabel } from './driverRegistry.ts';
 import {
   FIXED_DT,
   clamp,
@@ -835,13 +836,7 @@ export class HighwaySimulation {
             other.counterfactual = `Shared road contact with ${ego.policy} driver at ${(other.v * 3.6).toFixed(0)} km/h.`;
             const otherLabel = other.policy === 'manual'
               ? 'you (manual car)'
-              : other.policy === 'math'
-                ? 'Rule Driver'
-                : other.policy === 'neat'
-                  ? 'Evolved Driver'
-                  : other.policy === 'rl'
-                    ? 'Reward Driver'
-                    : 'Copy Driver';
+              : getDriverLabel(other.policy, 'paired');
             const sharedEvt = buildCollisionEvent({
               id: `evt-${++this.eventSeq}`,
               tick: this.tick,
