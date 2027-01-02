@@ -42,7 +42,8 @@ import { trackAnalyticsEvent } from '../utils/analytics.ts';
 import { trackLocalEvent } from '../utils/localAnalytics.ts';
 import { useDocumentTitle } from '../hooks/useDocumentTitle.ts';
 import { audioEngine } from '../audio/audioEngine.ts';
-import { getChapter1Flow } from '../academy/chapter1Flows.ts';
+import { getGuidedFlowForUnit } from '../academy/guidedFlows.ts';
+import { DEEP_LESSONS_BY_UNIT } from '../academy/deepLessonLookup.ts';
 import { GuidedLessonCard } from '../components/GuidedLessonCard.tsx';
 import { RuleDriverCard } from '../components/RuleDriverCard.tsx';
 import { computeChaiJerk, computeClosingSpeed } from '../core/physics.ts';
@@ -51,14 +52,6 @@ import { decodePassport, encodePassport } from '../storage/localVault.ts';
 import { buildContextualCoachTip, buildRevisionQueue, computeSkillMastery } from '../storage/masteryTracker.ts';
 import { downloadLicencePng } from '../utils/licenceCard.ts';
 import { downloadSafetyCaseReport } from '../utils/safetyCaseReport.ts';
-
-const BEATS = [
-  { full: '1. Story', short: 'Story' },
-  { full: '2. Examples', short: 'Ex.' },
-  { full: '3. Bench', short: 'Bench' },
-  { full: '4. Formula', short: 'Math' },
-  { full: '5. Check', short: 'Check' },
-];
 
 const LESSON_BEATS_LS_KEY = 'dnf_lesson_beats_v1';
 
@@ -226,9 +219,10 @@ export function AcademyStudioPage() {
   const DUAL_PANEL_UNITS = new Set(['1.1', '1.5', '2.2', '2.4', '3.5', '3.6', '4.1', '4.5', '5.1', '5.2']);
 
   const unit = mod.units[Math.min(mod.units.length - 1, Math.max(0, unitIdx))];
-  const ch1Flow = getChapter1Flow(unit.id);
-  const isGuidedCh1 = Boolean(ch1Flow);
-  const deep = unit.deepLesson;
+  const isCompactCh1 = mod.num === 1;
+  const deep = DEEP_LESSONS_BY_UNIT[unit.id] ?? unit.deepLesson;
+  const guidedFlow = useMemo(() => getGuidedFlowForUnit(unit, deep), [unit, deep]);
+  const isGuidedCh1 = true;
   useDocumentTitle(`Unit ${unit.id}: ${unit.shortTitle} — DriverNotFound`);
 
   // Auto-center active unit pill inside horizontal strip
@@ -499,10 +493,10 @@ export function AcademyStudioPage() {
               >
                 UNIT {unit.id}
               </span>
-              <span className="font-display font-semibold text-[15px] sm:text-[16px] leading-snug break-words">{unit.title}</span>
+              <h2 className="font-display font-semibold text-[15px] sm:text-[16px] leading-snug break-words m-0">{unit.title}</h2>
             </div>
 
-            <div className={isGuidedCh1 ? 'hidden sm:flex items-center gap-1.5 flex-wrap' : 'flex items-center gap-1.5 flex-wrap'}>
+            <div className={isCompactCh1 ? 'hidden sm:flex items-center gap-1.5 flex-wrap' : 'flex items-center gap-1.5 flex-wrap'}>
               <button
                 type="button"
                 onClick={() => setBenchLegendOpen((v) => !v)}
@@ -691,7 +685,7 @@ export function AcademyStudioPage() {
               <div className="min-w-[200px] flex-1">
                 <div className="font-mono-tab text-[10.5px] text-[#34d399] uppercase flex items-center gap-1.5">
                   <ShieldCheck className="w-3.5 h-3.5" />
-                  On-Device Licence Certificate
+                  On-Device Licence Certificate · {completedUnits.length}/35 {completedUnits.length === 35 ? 'Unlocked' : 'Locked'}
                 </div>
                 <input
                   type="text"
@@ -760,45 +754,21 @@ export function AcademyStudioPage() {
 
         {/* Right Progressive Disclosure Studio (approved light chalk reading panel paired with dark road) */}
         <aside className="flex flex-col min-h-0 min-w-0 max-w-full pb-20 lg:pb-0 dnf-chalk-panel">
-          {/* Animated Beat Navigation Bar (replaced by crisp 6-step GuidedLessonCard across Chapter 1 units 1.1–1.7) */}
-          {!isGuidedCh1 && (
-          <div ref={beatTopRef} className="p-2 border-b scroll-mt-14 dnf-chalk-bar">
-            <div className="relative grid grid-cols-5 gap-1">
-              {BEATS.map((b, idx) => (
-                  <button
-                    key={b.full}
-                    type="button"
-                    onClick={() => selectBeat(idx)}
-                    aria-label={b.full}
-                    className={`py-2 px-1 min-h-[40px] sm:min-h-[36px] rounded-[5px] border font-ui text-[12px] cursor-pointer text-center truncate transition-all ${
-                      beat === idx
-                        ? 'font-semibold text-[#ffffff] bg-[#0c6b45] border-[#084d32]'
-                        : 'text-[#31404e] border-transparent hover:bg-black/[0.05]'
-                    }`}
-                  >
-                  <span className="hidden sm:inline">{b.full}</span>
-                  <span className="sm:hidden">{idx + 1}. {b.short}</span>
-                </button>
-              ))}
-            </div>
-            {/* Beat progress track */}
-            <div className="h-[2px] bg-white/[0.06] rounded-full mt-2 overflow-hidden">
-              <div
-                className="h-full progress-fill rounded-full"
-                style={{ width: `${((beat + 1) / BEATS.length) * 100}%`, background: mod.accent }}
-              />
-            </div>
-          </div>
-          )}
-
-          <div ref={beatScrollRef} className={`flex-1 overflow-y-auto ${isGuidedCh1 ? 'p-2.5 sm:p-5' : 'p-3.5 sm:p-5'} flex flex-col gap-3.5`}>
-            {isGuidedCh1 && ch1Flow && !showPassport ? (
+          {/* Unified 6-step GuidedLessonCard across ALL 5 modules (Units 1.1–5.7) */}
+          <div
+            ref={beatScrollRef}
+            className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden p-2.5 sm:p-5 space-y-3.5"
+          >
+            {!showPassport ? (
               <GuidedLessonCard
                 key={unit.id}
                 unitId={unit.id}
-                flow={ch1Flow}
+                flow={guidedFlow}
                 params={params}
                 onParamChange={handleParamChange}
+                telemetry={telemetry}
+                goals={unit.goals}
+                discoveredIds={discoveredIds}
                 unitDone={completedUnits.includes(unit.id)}
                 onCompleteUnit={() => {
                   if (unit.id === '1.1' && !completedUnits.includes('1.1')) {
@@ -1196,7 +1166,7 @@ export function AcademyStudioPage() {
                         />
 
                         {/* Smooth Expandable Common Mistakes Accordion */}
-                        <div className="workshop-card overflow-hidden">
+                        <div className="workshop-card shrink-0 overflow-hidden">
                           <button
                             type="button"
                             onClick={() => setMistakesOpen((v) => !v)}

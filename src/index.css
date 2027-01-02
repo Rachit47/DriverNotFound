@@ -101,20 +101,20 @@ body,
   font-family: var(--font-display);
 }
 
-/* Custom hairline scrollbars */
+/* Custom visible dark-workshop scrollbars */
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 8px;
+  height: 8px;
 }
 ::-webkit-scrollbar-track {
   background: var(--bg-void);
 }
 ::-webkit-scrollbar-thumb {
-  background: #232d3f;
-  border-radius: 3px;
+  background: #3b4b63;
+  border-radius: 4px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #334158;
+  background: #4d6280;
 }
 
 /* Subtle Automotive Workshop Drafting Grid */

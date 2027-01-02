@@ -1,17 +1,49 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, CheckCircle2, ChevronDown, ChevronUp, Compass, Play } from 'lucide-react';
+import { CheckCircle2, ChevronDown, ChevronUp, Compass, Play, ArrowLeft, ArrowRight, Check } from 'lucide-react';
 import { CHAPTER1_FLOWS, type Chapter1UnitId, type UnitGuidedFlow } from '../academy/chapter1Flows.ts';
+import { MODULE_END_BRIDGES } from '../academy/guidedFlows.ts';
 import { DEEP_LESSONS_BY_UNIT } from '../academy/deepLessonLookup.ts';
+import { ConceptDiagram } from '../academy/ConceptDiagrams.tsx';
+import type { BenchTelemetry } from '../academy/BenchCanvas.tsx';
+import type { DiscoveryGoal } from '../academy/module12.ts';
 import { audioEngine } from '../audio/audioEngine.ts';
 import { MathTex } from './MathTex.tsx';
 import { RuleDriverCard } from './RuleDriverCard.tsx';
+
+const LESSON_STEP_LS_KEY = 'dnf_lesson_steps_v2';
+
+function readSavedStep(unitId: string): number {
+  try {
+    const raw = localStorage.getItem(LESSON_STEP_LS_KEY);
+    if (!raw) return 0;
+    const map = JSON.parse(raw) as Record<string, unknown>;
+    const v = map[unitId];
+    return typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 5 ? v : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function saveStep(unitId: string, step: number): void {
+  try {
+    const raw = localStorage.getItem(LESSON_STEP_LS_KEY);
+    const map = raw ? (JSON.parse(raw) as Record<string, number>) : {};
+    map[unitId] = step;
+    localStorage.setItem(LESSON_STEP_LS_KEY, JSON.stringify(map));
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 export interface GuidedLessonCardProps {
   unitId: string;
   flow?: UnitGuidedFlow;
   params: Record<string, number>;
   onParamChange: (id: string, value: number) => void;
+  telemetry?: BenchTelemetry;
+  goals?: DiscoveryGoal[];
+  discoveredIds?: Set<string>;
   unitDone: boolean;
   onCompleteUnit: () => void;
   onOpenTerm?: (termId: string) => void;
@@ -36,21 +68,25 @@ export function GuidedLessonCard({
   flow: flowProp,
   params,
   onParamChange,
+  telemetry,
+  goals,
+  discoveredIds,
   unitDone,
   onCompleteUnit,
   onNextUnit,
 }: GuidedLessonCardProps) {
   const flow = flowProp ?? CHAPTER1_FLOWS[unitId as Chapter1UnitId];
   const deep = DEEP_LESSONS_BY_UNIT[unitId];
+  const isChapter1 = unitId in CHAPTER1_FLOWS;
 
-  const [stepIdx, setStepIdx] = useState(0);
+  const [stepIdx, setStepIdx] = useState(() => readSavedStep(unitId));
   const [guessId, setGuessId] = useState<string | null>(null);
   const [quizId, setQuizId] = useState<string | null>(null);
   const [goDeeperOpen, setGoDeeperOpen] = useState(false);
 
-  // Reset card state when switching units
+  // Reset per-unit selections & resume last visited step when switching units
   useEffect(() => {
-    setStepIdx(0);
+    setStepIdx(readSavedStep(unitId));
     setGuessId(null);
     setQuizId(null);
     setGoDeeperOpen(false);
@@ -64,15 +100,18 @@ export function GuidedLessonCard({
   const seeWhyCards = flow.getSeeWhyCards(params);
   const selectedGuess = flow.guessOptions.find((o) => o.id === guessId) ?? null;
   const selectedQuiz = flow.quizOptions.find((o) => o.id === quizId) ?? null;
+  const endBridge = MODULE_END_BRIDGES[unitId] ?? MODULE_END_BRIDGES['1.7'];
 
   const goTo = (next: number) => {
+    const clamped = Math.max(0, Math.min(steps.length - 1, next));
     audioEngine.unlock();
     audioEngine.playUiTap();
-    setStepIdx(Math.max(0, Math.min(steps.length - 1, next)));
+    saveStep(unitId, clamped);
+    setStepIdx(clamped);
   };
 
   return (
-    <div className="flex flex-col gap-3 rounded-[10px] bg-[#131a23] p-3 sm:p-4 text-[#edf2f7] min-w-0 max-w-full overflow-hidden">
+    <div className="shrink-0 flex flex-col gap-3 rounded-[10px] bg-[#131a23] p-3 sm:p-4 text-[#edf2f7] min-w-0 max-w-full overflow-x-clip">
       {/* Crisp 6-step bar: Situation → Guess → Try → See why → Name it → Check */}
       <div className="grid grid-cols-6 gap-0.5 sm:gap-1 min-w-0" role="tablist" aria-label={`Lesson ${unitId} steps`}>
         {steps.map((s, idx) => (
@@ -235,15 +274,45 @@ export function GuidedLessonCard({
           </div>
         )}
 
-        {/* Step 4: See why — live numbers synced with the bench */}
+        {/* Step 4: See why — live numbers synced with the bench + discovery goals for M2–M5 */}
         {cur.id === 'see-why' && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[13px]">
-            {seeWhyCards.map((card) => (
-              <div key={card.title} className={`rounded-[7px] border p-2.5 ${TONE_BOX[card.tone]}`}>
-                <div className="font-bold">{card.title}</div>
-                <div className="font-mono-tab text-[12.5px] mt-0.5 break-words">{card.detail}</div>
+          <div className="flex flex-col gap-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[13px]">
+              {!isChapter1 && telemetry && telemetry.items.length > 0
+                ? telemetry.items.slice(0, 4).map((it) => (
+                    <div key={it.k} className="rounded-[7px] bg-[#161f29] border border-[rgba(238,242,245,0.14)] p-2.5">
+                      <div className="font-mono-tab text-[10.5px] uppercase text-[#9fb0c4]">{it.k}</div>
+                      <div className="font-mono-tab text-[14px] font-bold mt-0.5 break-words" style={{ color: it.c ?? '#f4f7f8' }}>
+                        {it.v}
+                      </div>
+                    </div>
+                  ))
+                : seeWhyCards.map((card) => (
+                    <div key={card.title} className={`rounded-[7px] border p-2.5 ${TONE_BOX[card.tone]}`}>
+                      <div className="font-bold">{card.title}</div>
+                      <div className="font-mono-tab text-[12.5px] mt-0.5 break-words">{card.detail}</div>
+                    </div>
+                  ))}
+            </div>
+            {!isChapter1 && goals && goals.length > 0 && (
+              <div className="rounded-[7px] bg-[#0c1117] p-2.5 flex flex-col gap-1.5">
+                <div className="font-mono-tab text-[10.5px] font-bold uppercase text-[#f5b982]">
+                  Discovery Goals ({goals.filter((g) => discoveredIds?.has(g.id)).length}/{goals.length})
+                </div>
+                {goals.map((g) => {
+                  const hit = Boolean(discoveredIds?.has(g.id));
+                  return (
+                    <div
+                      key={g.id}
+                      className={`text-[12.5px] flex items-start gap-1.5 ${hit ? 'text-[#6ee7b7]' : 'text-[#c9d6e5]'}`}
+                    >
+                      <Check className={`w-3.5 h-3.5 shrink-0 mt-0.5 ${hit ? 'opacity-100 text-[#34d399]' : 'opacity-30'}`} />
+                      <span>{g.text}</span>
+                    </div>
+                  );
+                })}
               </div>
-            ))}
+            )}
           </div>
         )}
 
@@ -269,7 +338,7 @@ export function GuidedLessonCard({
             </div>
 
             {deep && (
-              <div className="rounded-[7px] bg-[#0c1117] overflow-hidden">
+              <div className="shrink-0 rounded-[7px] bg-[#0c1117] overflow-hidden">
                 <button
                   type="button"
                   aria-expanded={goDeeperOpen}
@@ -291,6 +360,11 @@ export function GuidedLessonCard({
                 {goDeeperOpen && (
                   <div className="p-3 flex flex-col gap-3 text-[12.5px] text-[#d3dde8] border-t border-[rgba(238,242,245,0.12)]">
                     <p className="m-0 leading-relaxed">{deep.whyItMatters}</p>
+                    {deep.animatedDiagramId && (
+                      <div className="rounded-[6px] bg-[#07090d] p-2 overflow-x-auto">
+                        <ConceptDiagram diagramId={deep.animatedDiagramId} params={params} />
+                      </div>
+                    )}
                     {deep.workedExamples.map((ex) => (
                       <div
                         key={ex.title}
@@ -388,20 +462,20 @@ export function GuidedLessonCard({
             {unitDone && !flow.nextUnitId && (
               <div className="rounded-[7px] bg-[#0c261d] border border-[#34d399]/40 p-3 flex flex-col gap-2 mt-1">
                 <div className="flex items-center gap-1.5 font-bold text-[13.5px] text-[#d1fae5]">
-                  <CheckCircle2 className="w-4 h-4 shrink-0 text-[#34d399]" /> Chapter 1 Complete! Unit 404 can move &amp; steer.
+                  <CheckCircle2 className="w-4 h-4 shrink-0 text-[#34d399]" /> {endBridge.title}
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <Link
-                    to="/play?preset=hyderabad-orr"
+                    to={endBridge.primaryTo}
                     className="dnf-btn dnf-signal-go !min-h-[42px] justify-center no-underline"
                   >
-                    <Play className="w-4 h-4 shrink-0" /> Proving Ground →
+                    <Play className="w-4 h-4 shrink-0" /> {endBridge.primaryLabel}
                   </Link>
                   <Link
-                    to="/academy/module-2?unit=2.1"
+                    to={endBridge.secondaryTo}
                     className="inline-flex items-center justify-center gap-1.5 min-h-[42px] px-3 rounded-[6px] border border-[#34d399]/50 bg-[#0c1117] text-[#6ee7b7] text-[13px] font-semibold no-underline"
                   >
-                    <Compass className="w-4 h-4 shrink-0" /> Chapter 2: Sensors →
+                    <Compass className="w-4 h-4 shrink-0" /> {endBridge.secondaryLabel}
                   </Link>
                 </div>
               </div>
