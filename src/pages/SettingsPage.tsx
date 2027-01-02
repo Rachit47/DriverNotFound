@@ -1,43 +1,92 @@
-import { useEffect, useRef, useState } from 'react';
-import { Download, Upload, Trash2, ShieldCheck, Volume2, VolumeX, HardDrive, Sliders } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Download, Upload, Trash2, ShieldCheck, Volume2, VolumeX, HardDrive, Sliders, RefreshCw } from 'lucide-react';
 import { TopBar } from '../components/TopBar.tsx';
 import {
   buildBackupPayload,
-  estimateStorageHealth,
-  parseAndValidateBackup,
-  serializeBackup,
+  parseAndValidateBackupAsync,
+  serializeBackupAsync,
 } from '../storage/backupCodec.ts';
+import {
+  clearOfflineAppFiles,
+  estimateVaultBreakdown,
+  MAX_RECORDED_SESSIONS,
+  type StorageBreakdown,
+} from '../storage/localVault.ts';
 import { useAppStore } from '../store/useAppStore.ts';
 import { useDocumentTitle } from '../hooks/useDocumentTitle.ts';
 import {
   readLocalAnalytics,
   resetLocalAnalytics,
-  setLocalAnalyticsEnabled,
   type LocalAnalyticsState,
 } from '../utils/localAnalytics.ts';
+import { setAnalyticsEnabled } from '../utils/analytics.ts';
 
 import { applyUiPrefs, loadUiPrefs, UI_PREFS_KEY as PREFS_KEY, type UiPrefs } from '../utils/uiPrefs.ts';
 export { applyUiPrefs, loadUiPrefs };
+
+function formatApproxSize(bytes: number | null): string {
+  if (bytes === null) return 'Not available';
+  if (bytes === 0) return '0 KB';
+  if (bytes < 1024) return `${bytes} B`;
+  const kb = bytes / 1024;
+  if (kb < 1024) return `${kb.toFixed(kb < 10 ? 1 : 0)} KB`;
+  return `${(kb / 1024).toFixed(2)} MB`;
+}
 
 export function SettingsPage() {
   useDocumentTitle('Settings & Privacy — DriverNotFound');
   const store = useAppStore();
   const [prefs, setPrefs] = useState<UiPrefs>(loadUiPrefs);
   const [analytics, setAnalytics] = useState<LocalAnalyticsState>(readLocalAnalytics);
-  const [storage, setStorage] = useState<{ label: string; usedKb: number | null; quotaMb: number | null }>({
-    label: 'Saved on this device',
-    usedKb: null,
-    quotaMb: null,
+  const [breakdown, setBreakdown] = useState<StorageBreakdown>({
+    drivesBytes: 0,
+    modelsAndProgressBytes: 0,
+    offlineAppFilesBytes: null,
+    quotaBytes: null,
+    storageLabel: 'Saved on this device',
   });
   const [status, setStatus] = useState('');
+  const [confirmDeleteDrives, setConfirmDeleteDrives] = useState(false);
+  const [confirmClearOffline, setConfirmClearOffline] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
   const fileRef = useRef<HTMLInputElement | null>(null);
 
+  const refreshBreakdown = useCallback(() => {
+    void estimateVaultBreakdown({
+      completedUnits: store.completedUnits,
+      missionStars: store.missionStars,
+      learnerName: store.learnerName,
+      cloneModel: store.cloneModel,
+      neatChampion: store.neatChampion,
+      ppoModel: store.ppoModel,
+      recordedSessions: store.recordedSessions,
+      customScenarios: store.customScenarios,
+      notebookEntries: store.notebookEntries,
+      dailyBestScore: store.dailyBestScore,
+      dailyBestDate: store.dailyBestDate,
+      lens: store.lens,
+      muted: store.muted,
+      updatedAt: new Date().toISOString(),
+    }).then(setBreakdown);
+  }, [
+    store.completedUnits,
+    store.missionStars,
+    store.learnerName,
+    store.cloneModel,
+    store.neatChampion,
+    store.ppoModel,
+    store.recordedSessions,
+    store.customScenarios,
+    store.notebookEntries,
+    store.dailyBestScore,
+    store.dailyBestDate,
+    store.lens,
+    store.muted,
+  ]);
+
   useEffect(() => {
-    void estimateStorageHealth().then((info) => {
-      setStorage({ label: info.label, usedKb: info.usedKb, quotaMb: info.quotaMb });
-    });
-  }, [store.lastSavedAt]);
+    refreshBreakdown();
+  }, [refreshBreakdown, store.lastSavedAt]);
 
   const updatePrefs = (next: UiPrefs) => {
     setPrefs(next);
@@ -49,7 +98,7 @@ export function SettingsPage() {
     }
   };
 
-  const downloadBackup = () => {
+  const downloadBackup = async () => {
     const payload = buildBackupPayload({
       completedUnits: store.completedUnits,
       missionStars: store.missionStars,
@@ -66,15 +115,17 @@ export function SettingsPage() {
       muted: store.muted,
       updatedAt: new Date().toISOString(),
     });
-    const text = serializeBackup(payload);
-    const blob = new Blob([text], { type: 'application/json;charset=utf-8' });
+    const out = await serializeBackupAsync(payload);
+    const blob = new Blob([out.text], { type: 'application/json;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
     a.download = `DriverNotFound-backup-${new Date().toISOString().slice(0, 10)}.dnf`;
     a.click();
     URL.revokeObjectURL(url);
-    setStatus('Downloaded full .dnf backup safely.');
+    setStatus(
+      `Downloaded full .dnf backup (${formatApproxSize(out.byteLength)}${out.compressed ? ', compressed' : ''}).`
+    );
   };
 
   const handleRestore = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -82,7 +133,7 @@ export function SettingsPage() {
     e.target.value = '';
     if (!f) return;
     const text = await f.text();
-    const res = parseAndValidateBackup(text);
+    const res = await parseAndValidateBackupAsync(text);
     if (!res.valid) {
       setStatus(res.error);
       return;
@@ -98,6 +149,19 @@ export function SettingsPage() {
       'merge'
     );
     setStatus('Backup merged safely with your current progress!');
+  };
+
+  const handleClearOffline = async () => {
+    const res = await clearOfflineAppFiles();
+    setConfirmClearOffline(false);
+    refreshBreakdown();
+    if (res.ok) {
+      setStatus(
+        'Offline app files cleared. Your lessons, stars, trained models, saved drives, and notes were kept safe.'
+      );
+    } else {
+      setStatus('Offline app files are not available to clear in this browser window.');
+    }
   };
 
   const savedDate = store.lastSavedAt ? new Date(store.lastSavedAt).toLocaleString() : 'Not saved yet';
@@ -209,8 +273,10 @@ export function SettingsPage() {
               <div className="text-[16px] font-bold">{store.completedUnits.length}/35</div>
             </div>
             <div className="bg-[#090d13] rounded-[6px] p-3">
-              <div className="text-[10px] text-[#8e9cb2] uppercase">Drives</div>
-              <div className="text-[16px] font-bold">{store.recordedSessions.length}</div>
+              <div className="text-[10px] text-[#8e9cb2] uppercase">Saved Drives</div>
+              <div className="text-[16px] font-bold">
+                {store.recordedSessions.length}/{MAX_RECORDED_SESSIONS}
+              </div>
             </div>
             <div className="bg-[#090d13] rounded-[6px] p-3">
               <div className="text-[10px] text-[#8e9cb2] uppercase">Scenarios</div>
@@ -222,14 +288,44 @@ export function SettingsPage() {
             </div>
           </div>
 
+          <div className="flex flex-col gap-2">
+            <div className="text-[12px] font-semibold text-[#d5deeb]">
+              Approximate Device Space Used
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <div className="bg-[#090d13] border border-[rgba(180,194,214,0.12)] rounded-[6px] p-3">
+                <div className="text-[11px] text-[#8e9cb2]">Saved Drives</div>
+                <div className="font-mono-tab text-[15px] font-bold text-[#f2f4f8] mt-0.5">
+                  {formatApproxSize(breakdown.drivesBytes)}
+                </div>
+                <div className="text-[11px] text-[#8e9cb2] mt-0.5">
+                  {store.recordedSessions.length} recorded drive{store.recordedSessions.length === 1 ? '' : 's'}
+                </div>
+              </div>
+              <div className="bg-[#090d13] border border-[rgba(180,194,214,0.12)] rounded-[6px] p-3">
+                <div className="text-[11px] text-[#8e9cb2]">Trained Models &amp; Progress</div>
+                <div className="font-mono-tab text-[15px] font-bold text-[#f2f4f8] mt-0.5">
+                  {formatApproxSize(breakdown.modelsAndProgressBytes)}
+                </div>
+                <div className="text-[11px] text-[#8e9cb2] mt-0.5">Lessons, stars, models &amp; notes</div>
+              </div>
+              <div className="bg-[#090d13] border border-[rgba(180,194,214,0.12)] rounded-[6px] p-3">
+                <div className="text-[11px] text-[#8e9cb2]">Offline App Files</div>
+                <div className="font-mono-tab text-[15px] font-bold text-[#f2f4f8] mt-0.5">
+                  {formatApproxSize(breakdown.offlineAppFilesBytes)}
+                </div>
+                <div className="text-[11px] text-[#8e9cb2] mt-0.5">Helps the app open without internet</div>
+              </div>
+            </div>
+          </div>
+
           <div className="text-[12px] text-[#b6c2d4]">
-            <strong>Status:</strong> {storage.label}
-            {storage.usedKb !== null ? ` · ${storage.usedKb} KB used` : ''}
-            {storage.quotaMb !== null ? ` of ${storage.quotaMb} MB available` : ''} · Last saved: {savedDate}
+            <strong>Status:</strong> {breakdown.storageLabel}
+            {breakdown.quotaBytes !== null ? ` · about ${Math.round(breakdown.quotaBytes / (1024 * 1024))} MB available on this device` : ''} · Last saved: {savedDate}
           </div>
 
           <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={downloadBackup} className="dnf-btn dnf-signal-go !min-h-[44px]">
+            <button type="button" onClick={() => void downloadBackup()} className="dnf-btn dnf-signal-go !min-h-[44px]">
               <Download className="w-4 h-4" /> Download Full Backup (.dnf)
             </button>
             <button type="button" onClick={() => fileRef.current?.click()} className="dnf-btn dnf-signal-help !min-h-[44px]">
@@ -239,6 +335,75 @@ export function SettingsPage() {
           </div>
 
           {status && <div className="font-mono-tab text-[11.5px] text-[#4ade80]">{status}</div>}
+
+          <div className="pt-3 border-t border-[rgba(180,194,214,0.1)] flex flex-col gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div className="text-[13.5px] font-semibold text-[#f2f4f8]">Delete Saved Drives</div>
+                <div className="text-[12px] text-[#8e9cb2]">
+                  Frees space by removing only your recorded drives. Keeps lessons, stars, trained models, and notes.
+                </div>
+              </div>
+              {!confirmDeleteDrives ? (
+                <button
+                  type="button"
+                  disabled={store.recordedSessions.length === 0}
+                  onClick={() => setConfirmDeleteDrives(true)}
+                  className="dnf-btn !min-h-[42px] disabled:opacity-45"
+                >
+                  <Trash2 className="w-4 h-4" /> Delete Saved Drives
+                </button>
+              ) : (
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      store.clearRecordedSessions();
+                      setConfirmDeleteDrives(false);
+                      setStatus('Deleted all saved drives. Lessons, models, and notes were kept safe.');
+                    }}
+                    className="dnf-btn dnf-btn-danger !min-h-[40px]"
+                  >
+                    Yes, Delete Drives
+                  </button>
+                  <button type="button" onClick={() => setConfirmDeleteDrives(false)} className="dnf-btn !min-h-[40px]">
+                    Cancel
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-[rgba(180,194,214,0.08)]">
+              <div>
+                <div className="text-[13.5px] font-semibold text-[#f2f4f8]">Clear Offline App Files</div>
+                <div className="text-[12px] text-[#8e9cb2]">
+                  Removes temporary offline app files so fresh files download next time. This <strong className="text-[#d5deeb]">never</strong> deletes your learning progress, trained models, saved drives, or notes.
+                </div>
+              </div>
+              {!confirmClearOffline ? (
+                <button
+                  type="button"
+                  onClick={() => setConfirmClearOffline(true)}
+                  className="dnf-btn !min-h-[42px]"
+                >
+                  <RefreshCw className="w-4 h-4" /> Clear Offline App Files
+                </button>
+              ) : (
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void handleClearOffline()}
+                    className="dnf-btn dnf-btn-amber !min-h-[40px]"
+                  >
+                    Yes, Clear Offline Files
+                  </button>
+                  <button type="button" onClick={() => setConfirmClearOffline(false)} className="dnf-btn !min-h-[40px]">
+                    Cancel
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
 
           <div className="pt-3 border-t border-[rgba(180,194,214,0.1)] flex flex-wrap items-center justify-between gap-2">
             {!confirmReset ? (
@@ -277,27 +442,33 @@ export function SettingsPage() {
             <ShieldCheck className="w-4 h-4" /> Your Privacy (Plain English)
           </div>
           <p className="prose-workshop m-0 text-[14px]">
-            Everything inside DriverNotFound runs directly on your device. There is no account, no login, and nothing you do—lessons, saved drives, trained models, or notes—is ever sent to a remote server.
+            Everything you build and save stays right on this device. There is no account, no login, no cookies, and we never collect your name, ID, or anything you type.
           </p>
           <p className="prose-workshop m-0 text-[13.5px] text-[#b6c2d4]">
-            Want to move your progress to another phone or laptop? Download a <strong>.dnf backup file</strong> above and restore it on the new device anytime.
+            When anonymous usage counts are ON, the live site sends tiny, cookieless anonymous visit counts (only which lessons or runs finish and whether a visitor returned). It works 100% offline or if blocked, and you can turn counts off anytime below.
           </p>
 
-          {/* §9 Privacy-friendly on-device event counts */}
+          {/* Privacy-friendly anonymous counts & opt-out switch */}
           <div className="pt-3 border-t border-[rgba(180,194,214,0.14)] flex flex-col gap-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <div className="text-[14px] font-semibold text-[#f2f4f8]">On-Device Event Counts (No Personal Data)</div>
+                <div className="text-[14px] font-semibold text-[#f2f4f8]">Anonymous usage counts</div>
                 <div className="text-[12.5px] text-[#b6c2d4]">
-                  Counts only 4 simple milestones right in this browser — zero cookies, zero tracking servers.
+                  No cookies, no personal info, saved on this device. Flip OFF to stop all counts immediately.
                 </div>
               </div>
               <button
                 type="button"
-                onClick={() => setAnalytics(setLocalAnalyticsEnabled(!analytics.enabled))}
-                className={`dnf-btn !min-h-[40px] ${analytics.enabled ? 'dnf-btn-emerald' : ''}`}
+                role="switch"
+                aria-checked={analytics.enabled}
+                onClick={() => {
+                  const nextEnabled = !analytics.enabled;
+                  setAnalyticsEnabled(nextEnabled);
+                  setAnalytics(readLocalAnalytics());
+                }}
+                className={`dnf-btn !min-h-[44px] ${analytics.enabled ? 'dnf-btn-emerald' : ''}`}
               >
-                {analytics.enabled ? 'Counting ON' : 'Counting OFF'}
+                {analytics.enabled ? 'Anonymous usage counts: ON' : 'Anonymous usage counts: OFF'}
               </button>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono-tab text-[12px]">

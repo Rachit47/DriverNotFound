@@ -34,6 +34,7 @@ import {
 } from '../core/driverRegistry.ts';
 import { useDocumentTitle } from '../hooks/useDocumentTitle.ts';
 import { useAppStore } from '../store/useAppStore.ts';
+import { audioEngine, type BrainAudioPersona } from '../audio/audioEngine.ts';
 
 export type BrainsStudioTabId = AutonomousDriverId | 'compare';
 export type BrainsDepthLevel = 'simple' | 'interactive' | 'technical';
@@ -364,7 +365,19 @@ export function BrainsStudioPage() {
                 type="button"
                 role="tab"
                 aria-selected={active}
-                onClick={() => setActiveTab(t.id)}
+                onClick={() => {
+                  audioEngine.unlock();
+                  const personaMap: Partial<Record<BrainsStudioTabId, BrainAudioPersona>> = {
+                    math: 'atlas',
+                    clone: 'echo',
+                    neat: 'darwin',
+                    rl: 'nova',
+                  };
+                  const p = personaMap[t.id];
+                  if (p) audioEngine.playBrainSignature(p);
+                  else audioEngine.playUiTap();
+                  setActiveTab(t.id);
+                }}
                 className="shrink-0 px-3.5 py-2.5 min-h-[42px] rounded-[7px] border font-mono-tab text-[12px] font-bold cursor-pointer transition-colors whitespace-nowrap"
                 style={{
                   borderColor: active ? t.color : 'rgba(180,194,214,0.2)',

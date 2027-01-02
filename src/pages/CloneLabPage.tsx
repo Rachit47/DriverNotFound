@@ -23,6 +23,8 @@ import {
 import { MiniTestTrack } from '../components/MiniTestTrack.tsx';
 import { ProfessorDirectorBar } from '../components/ProfessorDirectorBar.tsx';
 import { TopBar } from '../components/TopBar.tsx';
+import { DriveLimitModal } from '../components/DriveLimitModal.tsx';
+import { MAX_RECORDED_SESSIONS, type RecordedDriveSession } from '../storage/localVault.ts';
 import { TermBadge } from '../components/TermRefresherModal.tsx';
 import { getDirectorMessage } from '../core/directorRules.ts';
 import { getCurrentJourneyStep } from '../core/journeySpine.ts';
@@ -283,6 +285,7 @@ export function CloneLabPage() {
   const recordedSessions = useAppStore((s) => s.recordedSessions);
   const addRecordedSession = useAppStore((s) => s.addRecordedSession);
   const deleteRecordedSession = useAppStore((s) => s.deleteRecordedSession);
+  const [pendingImportDrive, setPendingImportDrive] = useState<RecordedDriveSession | null>(null);
 
   const [guidedMode, setGuidedMode] = useState<boolean>(readGuidePref);
   const [step, setStep] = useState(0);
@@ -494,7 +497,7 @@ export function CloneLabPage() {
         return;
       }
       const id = `imp-${Date.now()}`;
-      addRecordedSession({
+      const newSession: RecordedDriveSession = {
         id,
         label: `Imported · ${frames.length}f`,
         corridorId: 'hyderabad-orr',
@@ -502,9 +505,15 @@ export function CloneLabPage() {
         seed: 0,
         createdAt: new Date().toISOString(),
         frames,
-      });
-      setSelectedSessionIds((prev) => [...prev, id]);
-      setStatus(`Imported ${frames.length} validated frames into Dataset Manager!`);
+      };
+      if (recordedSessions.length >= MAX_RECORDED_SESSIONS) {
+        setPendingImportDrive(newSession);
+        setStatus('All 20 drive slots are full. Choose which drive to replace or cancel.');
+      } else {
+        addRecordedSession(newSession);
+        setSelectedSessionIds((prev) => [...prev, id]);
+        setStatus(`Imported ${frames.length} validated frames into Dataset Manager!`);
+      }
     } catch {
       setStatus('Failed to parse dataset JSON.');
     }
@@ -1145,6 +1154,36 @@ export function CloneLabPage() {
           </div>
         )}
       </main>
+
+      <DriveLimitModal
+        open={pendingImportDrive !== null}
+        sessions={recordedSessions}
+        pendingLabel={pendingImportDrive?.label ?? 'Imported Drive'}
+        onReplaceOldest={(oldestId) => {
+          if (pendingImportDrive) {
+            addRecordedSession(pendingImportDrive, oldestId);
+            setSelectedSessionIds((prev) => [...prev.filter((x) => x !== oldestId), pendingImportDrive.id]);
+            setStatus(`Replaced oldest drive and imported ${pendingImportDrive.frames.length} validated frames!`);
+          }
+          setPendingImportDrive(null);
+        }}
+        onDeleteSession={(id) => {
+          deleteRecordedSession(id);
+          setSelectedSessionIds((prev) => prev.filter((x) => x !== id));
+        }}
+        onSaveNow={() => {
+          if (pendingImportDrive) {
+            addRecordedSession(pendingImportDrive);
+            setSelectedSessionIds((prev) => [...prev, pendingImportDrive.id]);
+            setStatus(`Imported ${pendingImportDrive.frames.length} validated frames into Dataset Manager!`);
+          }
+          setPendingImportDrive(null);
+        }}
+        onCancel={() => {
+          setPendingImportDrive(null);
+          setStatus('Import canceled. All existing drives were kept.');
+        }}
+      />
     </div>
   );
 }

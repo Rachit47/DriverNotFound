@@ -1,4 +1,4 @@
-import { clamp, computeStoppingDistance, computeTtc, wrapAngle } from '../core/physics.ts';
+import { clamp, computePathTtcDetail, computeStoppingDistance, computeTtc, wrapAngle } from '../core/physics.ts';
 import { getLaneCenters, getRoadHalfWidth, sampleRoad } from '../core/roadSpline.ts';
 import type { PolicyDecisionFn } from '../core/simulation.ts';
 import { computeIdmAccel } from '../core/trafficIdmMobil.ts';
@@ -13,6 +13,11 @@ import { computePerturbationSaliency } from './saliency.ts';
  *   4. Hard TTC + Friction Circle Safety Shield
  *   5. Live perturbation-based saliency & plain-English counterfactual explanation
  */
+export const ATLAS_TTC_BRAKE_THRESHOLD_S = 1.35;
+export const ATLAS_TTC_YIELD_THRESHOLD_S = 2.5;
+export const ATLAS_STOP_DIST_FACTOR = 0.85;
+export const ATLAS_CLOSING_SPEED_MIN_MS = 1.5;
+
 export function describeRuleDecision(args: {
   gapM: number;
   stopDistM: number;
@@ -25,61 +30,109 @@ export function describeRuleDecision(args: {
 }): FiredRuleInfo {
   const g = Math.max(0, args.gapM);
   const s = Math.max(0, args.stopDistM);
-  const ttc = Number.isFinite(args.ttcSec) ? args.ttcSec : 99;
-  if (ttc < 1.35 || (g < s * 0.85 && args.closingMs > 1.5)) {
+  const hasFiniteTtc = Number.isFinite(args.ttcSec) && args.ttcSec < 90;
+  const ttc = hasFiniteTtc ? args.ttcSec : 99;
+  const ttcSeconds = hasFiniteTtc ? args.ttcSec : null;
+  const stopTrigger = g < s * ATLAS_STOP_DIST_FACTOR && args.closingMs > ATLAS_CLOSING_SPEED_MIN_MS;
+  const ttcBrakeTrigger = hasFiniteTtc && ttc < ATLAS_TTC_BRAKE_THRESHOLD_S;
+
+  if (ttcBrakeTrigger || stopTrigger) {
+    const label = stopTrigger
+      ? `Gap ${g.toFixed(0)} m < stopping limit ${(s * ATLAS_STOP_DIST_FACTOR).toFixed(0)} m (stop ${s.toFixed(0)} m), so brake.`
+      : `Time to hit ${ttc.toFixed(2)} s < ${ATLAS_TTC_BRAKE_THRESHOLD_S.toFixed(2)} s, so brake.`;
     return {
       action: 'BRAKE',
-      label:
-        g < s * 0.85
-          ? `Gap ${g.toFixed(0)} m < stopping distance ${s.toFixed(0)} m, so brake.`
-          : `Time to hit ${ttc.toFixed(1)} s < 1.4 s, so brake.`,
+      label,
       gapM: g,
       stopDistM: s,
       ttcSec: ttc,
+      activeRuleId: 'BRAKE',
+      activeRuleLabel: 'Emergency Brake',
+      conditionText: stopTrigger
+        ? `Gap < ${(s * ATLAS_STOP_DIST_FACTOR).toFixed(0)} m`
+        : `TTC < ${ATLAS_TTC_BRAKE_THRESHOLD_S.toFixed(2)} s`,
+      explanationText: label,
+      ttcSeconds,
+      brakingDistanceM: s,
     };
   }
-  if (ttc < 2.5) {
+  if (hasFiniteTtc && ttc < ATLAS_TTC_YIELD_THRESHOLD_S) {
+    const label = `Time to hit ${ttc.toFixed(2)} s < ${ATLAS_TTC_YIELD_THRESHOLD_S.toFixed(2)} s, so slow down.`;
     return {
       action: 'YIELD',
-      label: `Time to hit ${ttc.toFixed(1)} s < 2.5 s, so slow down.`,
+      label,
       gapM: g,
       stopDistM: s,
       ttcSec: ttc,
+      activeRuleId: 'YIELD',
+      activeRuleLabel: 'Safe Follow',
+      conditionText: `TTC < ${ATLAS_TTC_YIELD_THRESHOLD_S.toFixed(2)} s`,
+      explanationText: label,
+      ttcSeconds,
+      brakingDistanceM: s,
     };
   }
   if (args.laneShift) {
+    const label = `Lane ${args.chosenLane + 1} has more room, so change lane.`;
     return {
       action: 'OVERTAKE',
-      label: `Lane ${args.chosenLane + 1} has more room, so change lane.`,
+      label,
       gapM: g,
       stopDistM: s,
       ttcSec: ttc,
+      activeRuleId: 'OVERTAKE',
+      activeRuleLabel: 'Lane Overtake',
+      conditionText: 'Side lane open',
+      explanationText: label,
+      ttcSeconds,
+      brakingDistanceM: s,
     };
   }
   if (args.lowGrip) {
+    const label = 'Road is wet and slippery, so slow down and steer gently.';
     return {
       action: 'SLOW',
-      label: `Road is wet and slippery, so slow down and steer gently.`,
+      label,
       gapM: g,
       stopDistM: s,
       ttcSec: ttc,
+      activeRuleId: 'SLOW',
+      activeRuleLabel: 'Grip Caution',
+      conditionText: 'Low grip (μ <= 0.42)',
+      explanationText: label,
+      ttcSeconds,
+      brakingDistanceM: s,
     };
   }
   if (args.hasOcclusion) {
+    const label = 'Tall vehicle blocks view ahead, so cap speed.';
     return {
       action: 'SLOW',
-      label: `Tall vehicle blocks view ahead, so cap speed.`,
+      label,
       gapM: g,
       stopDistM: s,
       ttcSec: ttc,
+      activeRuleId: 'SLOW',
+      activeRuleLabel: 'Blind-Spot Caution',
+      conditionText: 'View blocked ahead',
+      explanationText: label,
+      ttcSeconds,
+      brakingDistanceM: s,
     };
   }
+  const label = `Gap ${g > 90 ? '90+' : g.toFixed(0)} m >= stopping distance ${s.toFixed(0)} m, so cruise.`;
   return {
     action: 'CRUISE',
-    label: `Gap ${g > 90 ? '90+' : g.toFixed(0)} m >= stopping distance ${s.toFixed(0)} m, so cruise.`,
+    label,
     gapM: g,
     stopDistM: s,
     ttcSec: ttc,
+    activeRuleId: 'CRUISE',
+    activeRuleLabel: 'Clear Cruise',
+    conditionText: 'Road clear',
+    explanationText: label,
+    ttcSeconds,
+    brakingDistanceM: s,
   };
 }
 
@@ -203,15 +256,24 @@ export function classicalMathPolicy(
     }
     if (!a.solid) continue;
     const ds = a.s - ego.s;
-    if (ds > 0 && ds < 95 && Math.abs(a.d - ego.d) < 2.25) {
-      const gap = ds - (ego.length + a.length) * 0.52;
-      const closing = ego.v - a.v * Math.cos(a.yaw - ego.yaw);
-      const ttc = computeTtc(Math.max(0.1, gap), closing);
-      if (gap < curLaneGap) {
-        curLaneGap = gap;
-        curClosing = closing;
-        curTtc = ttc;
-        curThreat = a.kind.replace('-', ' ');
+    if (ds > -ego.length && ds < 95) {
+      const detail = computePathTtcDetail(ego, a, 0.35);
+      if (detail) {
+        if (detail.gapM < curLaneGap) {
+          curLaneGap = detail.gapM;
+          curClosing = detail.closingMs;
+          curThreat = a.kind.replace('-', ' ');
+        }
+        if (detail.ttc < curTtc) {
+          curTtc = detail.ttc;
+        }
+      } else if (ds > 0 && Math.abs(a.d - ego.d) < 2.25) {
+        const gap = Math.max(0, ds - (ego.length + a.length) * 0.5);
+        if (gap < curLaneGap) {
+          curLaneGap = gap;
+          curClosing = ego.v - a.v * Math.cos(a.yaw - ego.yaw);
+          curThreat = a.kind.replace('-', ' ');
+        }
       }
     }
   }
@@ -239,11 +301,11 @@ export function classicalMathPolicy(
   if (Math.abs(chosenD - ego.d) > 1.2) {
     stateLabel = chosenD > ego.d ? 'OVERTAKE-R' : 'OVERTAKE-L';
   }
-  if (!bypassInternalEmergencyBrake && (curTtc < 1.35 || (curLaneGap < stopDist.total * 0.85 && curClosing > 1.5))) {
+  if (!bypassInternalEmergencyBrake && (curTtc < ATLAS_TTC_BRAKE_THRESHOLD_S || (curLaneGap < stopDist.total * ATLAS_STOP_DIST_FACTOR && curClosing > ATLAS_CLOSING_SPEED_MIN_MS))) {
     throttle = -1.0;
     shieldActive = true;
     stateLabel = 'SHIELD-BRK';
-  } else if (curTtc < 2.5 || bestTtcInChosen < 2.5) {
+  } else if (curTtc < ATLAS_TTC_YIELD_THRESHOLD_S || bestTtcInChosen < ATLAS_TTC_YIELD_THRESHOLD_S) {
     throttle = Math.min(throttle, -0.35);
     stateLabel = 'YIELD';
   } else if (hasOcclusion && ego.v > 14.5) {

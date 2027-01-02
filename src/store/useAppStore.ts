@@ -4,15 +4,21 @@ import type { SerializedMlp } from '../ai/behavioralCloning.ts';
 import type { SerializedPpoCheckpoint } from '../ai/ppoTrainer.ts';
 import { audioEngine } from '../audio/audioEngine.ts';
 import {
+  clearAllRecordedDrives,
+  deleteRecordedDrive,
+  findOldestRecordedSession,
   loadVault,
   MAX_CUSTOM_SCENARIOS,
   MAX_NOTEBOOK_ENTRIES,
   MAX_RECORDED_SESSIONS,
+  replaceRecordedDrives,
   requestPersistentStorage,
-  saveVault,
+  saveRecordedDrive,
+  saveVaultMeta,
   type NotebookEntry,
   type RecordedDriveSession,
   type VaultProgress,
+  type VaultSaveResult,
   type VaultSaveStatus,
 } from '../storage/localVault.ts';
 import type { CustomScenario } from '../core/scenarioForge.ts';
@@ -55,8 +61,9 @@ interface AppState {
   setCloneModel: (model: SerializedMlp | null) => void;
   setNeatChampion: (genome: NeatGenome | null) => void;
   setPpoModel: (checkpoint: SerializedPpoCheckpoint | null) => void;
-  addRecordedSession: (session: RecordedDriveSession) => void;
+  addRecordedSession: (session: RecordedDriveSession, evictSessionId?: string) => void;
   deleteRecordedSession: (sessionId: string) => void;
+  clearRecordedSessions: () => void;
   saveCustomScenario: (scenario: CustomScenario) => void;
   deleteCustomScenario: (scenarioId: string) => void;
   addNotebookEntry: (entry: NotebookEntry) => void;
@@ -74,9 +81,18 @@ interface AppState {
   resetProgress: () => void;
 }
 
+function applySaveResult(res: VaultSaveResult, setState: (partial: Partial<AppState>) => void): void {
+  setState({
+    saveStatus: res.status,
+    lastSavedAt: res.savedAt ?? null,
+    saveError: res.errorMessage ?? null,
+    usedFallbackStorage: Boolean(res.usedFallback),
+  });
+}
+
 function persist(s: AppState, setState: (partial: Partial<AppState>) => void): void {
   setState({ saveStatus: 'saving', saveError: null });
-  void saveVault({
+  void saveVaultMeta({
     completedUnits: s.completedUnits,
     missionStars: s.missionStars,
     learnerName: s.learnerName,
@@ -91,14 +107,7 @@ function persist(s: AppState, setState: (partial: Partial<AppState>) => void): v
     lens: s.lens,
     muted: s.muted,
     updatedAt: new Date().toISOString(),
-  }).then((res) => {
-    setState({
-      saveStatus: res.status,
-      lastSavedAt: res.savedAt ?? null,
-      saveError: res.errorMessage ?? null,
-      usedFallbackStorage: Boolean(res.usedFallback),
-    });
-  });
+  }).then((res) => applySaveResult(res, setState));
 }
 
 export const useAppStore = create<AppState>((set, get) => ({
@@ -153,7 +162,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     set((s) => {
       if (s.completedUnits.includes(unitId)) return s;
       const next = { ...s, completedUnits: [...s.completedUnits, unitId] };
-      audioEngine.playGoalChime();
+      audioEngine.playGoalTick();
       persist(next, set);
       return { completedUnits: next.completedUnits };
     });
@@ -202,22 +211,42 @@ export const useAppStore = create<AppState>((set, get) => ({
     });
   },
 
-  addRecordedSession: (session) => {
+  addRecordedSession: (session, evictSessionId) => {
     set((s) => {
-      const nextSessions = [session, ...s.recordedSessions].slice(0, MAX_RECORDED_SESSIONS);
-      const next = { ...s, recordedSessions: nextSessions };
-      persist(next, set);
-      return { recordedSessions: nextSessions };
+      let base = s.recordedSessions;
+      let evictedId: string | null = null;
+      if (evictSessionId) {
+        base = base.filter((x) => x.id !== evictSessionId);
+        evictedId = evictSessionId;
+      } else if (base.length >= MAX_RECORDED_SESSIONS) {
+        const oldest = findOldestRecordedSession(base);
+        if (oldest) {
+          base = base.filter((x) => x.id !== oldest.id);
+          evictedId = oldest.id;
+        }
+      }
+      const nextSessions = [session, ...base].slice(0, MAX_RECORDED_SESSIONS);
+      const tasks: Promise<VaultSaveResult>[] = [saveRecordedDrive(session)];
+      if (evictedId) tasks.push(deleteRecordedDrive(evictedId));
+      void Promise.all(tasks).then((results) => {
+        const failed = results.find((r) => !r.ok);
+        applySaveResult(failed ?? results[0], set);
+      });
+      return { recordedSessions: nextSessions, saveStatus: 'saving', saveError: null };
     });
   },
 
   deleteRecordedSession: (sessionId) => {
     set((s) => {
       const nextSessions = s.recordedSessions.filter((x) => x.id !== sessionId);
-      const next = { ...s, recordedSessions: nextSessions };
-      persist(next, set);
-      return { recordedSessions: nextSessions };
+      void deleteRecordedDrive(sessionId).then((res) => applySaveResult(res, set));
+      return { recordedSessions: nextSessions, saveStatus: 'saving', saveError: null };
     });
+  },
+
+  clearRecordedSessions: () => {
+    set({ recordedSessions: [], saveStatus: 'saving', saveError: null });
+    void clearAllRecordedDrives().then((res) => applySaveResult(res, set));
   },
 
   saveCustomScenario: (scenario) => {
@@ -274,6 +303,8 @@ export const useAppStore = create<AppState>((set, get) => ({
     audioEngine.playClick();
     set((s) => {
       const lens: LensMode = s.lens === 'plain' ? 'engineer' : 'plain';
+      if (lens === 'engineer') audioEngine.playToggleOn();
+      else audioEngine.playToggleOff();
       const next = { ...s, lens };
       persist(next, set);
       return { lens };
@@ -300,7 +331,7 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   openTerm: (termId) => {
     audioEngine.unlock();
-    audioEngine.playClick();
+    audioEngine.playTermReveal();
     set({ activeTermId: termId });
   },
 
@@ -338,6 +369,9 @@ export const useAppStore = create<AppState>((set, get) => ({
         };
         audioEngine.setMuted(next.muted);
         persist(next, set);
+        if (partial.recordedSessions !== undefined) {
+          void replaceRecordedDrives(next.recordedSessions);
+        }
         return {
           learnerName: next.learnerName,
           completedUnits: next.completedUnits,
@@ -369,6 +403,11 @@ export const useAppStore = create<AppState>((set, get) => ({
           mergedStars[k] = Math.max(mergedStars[k] ?? 0, Number(v) || 0);
         }
       }
+      const nextSessions = mergeById(s.recordedSessions, partial.recordedSessions, MAX_RECORDED_SESSIONS);
+      const existingIds = new Set(s.recordedSessions.map((x) => x.id));
+      const addedSessions = nextSessions.filter((x) => !existingIds.has(x.id));
+      const keptIds = new Set(nextSessions.map((x) => x.id));
+      const removedSessions = s.recordedSessions.filter((x) => !keptIds.has(x.id));
       const next = {
         ...s,
         learnerName: partial.learnerName ?? s.learnerName,
@@ -377,13 +416,19 @@ export const useAppStore = create<AppState>((set, get) => ({
         cloneModel: partial.cloneModel ?? s.cloneModel,
         neatChampion: partial.neatChampion ?? s.neatChampion,
         ppoModel: partial.ppoModel ?? s.ppoModel,
-        recordedSessions: mergeById(s.recordedSessions, partial.recordedSessions, MAX_RECORDED_SESSIONS),
+        recordedSessions: nextSessions,
         customScenarios: mergeById(s.customScenarios, partial.customScenarios, MAX_CUSTOM_SCENARIOS),
         notebookEntries: mergeById(s.notebookEntries, partial.notebookEntries, MAX_NOTEBOOK_ENTRIES),
         dailyBestDate: partial.dailyBestDate || s.dailyBestDate,
         dailyBestScore: Math.max(s.dailyBestScore, partial.dailyBestScore ?? 0),
       };
       persist(next, set);
+      if (addedSessions.length > 0 || removedSessions.length > 0) {
+        void Promise.all([
+          ...addedSessions.map((sess) => saveRecordedDrive(sess)),
+          ...removedSessions.map((sess) => deleteRecordedDrive(sess.id)),
+        ]);
+      }
       return {
         learnerName: next.learnerName,
         completedUnits: next.completedUnits,
@@ -416,6 +461,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     };
     set((s) => {
       persist({ ...s, ...empty }, set);
+      void clearAllRecordedDrives();
       return empty;
     });
   },

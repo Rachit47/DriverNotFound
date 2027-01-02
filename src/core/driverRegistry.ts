@@ -101,3 +101,8 @@ export function getDriverLabel(
   if (variant === 'full') return entry.fullLabel;
   return entry.pairedLabel;
 }
+
+/** Honest count of autonomous drivers currently ready to drive without training Echo first. */
+export function getReadyDriversLabel(hasCloneModel: boolean): string {
+  return hasCloneModel ? '4 ready' : '3 ready — train Echo to add the 4th';
+}

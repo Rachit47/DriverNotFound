@@ -2,6 +2,7 @@ node_modules/
 dist/
 test-results/
 playwright-report/
+.tmp-phase3-review/
 .env
 .env.*
 *.log

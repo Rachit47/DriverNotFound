@@ -535,6 +535,13 @@ export function MiniRoadStage({
   );
 }
 
+export const ATLAS_CIRCUIT_STEPS = [
+  { num: 1, label: '1. Observe' },
+  { num: 2, label: '2. Physics' },
+  { num: 3, label: '3. Rule Check' },
+  { num: 4, label: '4. Output' },
+] as const;
+
 /** 1. Atlas · Rule-Based — Glowing Logic Circuit */
 export function AtlasLogicCircuit({
   evalResult,
@@ -547,30 +554,38 @@ export function AtlasLogicCircuit({
 }) {
   const isStudio = size === 'studio';
   const { scenario, atlas } = evalResult;
-  const activeAction = atlas.rule.action;
+  const activeRule = atlas.rule;
+  const activeAction = activeRule.activeRuleId;
+  const ttcDisplay =
+    activeRule.ttcSeconds !== null && Number.isFinite(activeRule.ttcSeconds)
+      ? `${activeRule.ttcSeconds.toFixed(2)} s`
+      : 'Clear';
   const rules = [
     { key: 'BRAKE', label: 'Emergency Brake', cond: 'TTC < 1.35 s', glow: '#f43f5e' },
-    { key: 'YIELD', label: 'Safe Follow', cond: 'TTC < 2.5 s', glow: '#f59e0b' },
+    { key: 'YIELD', label: 'Safe Follow', cond: 'TTC < 2.50 s', glow: '#f59e0b' },
     { key: 'OVERTAKE', label: 'Lane Overtake', cond: 'Side lane open', glow: '#38bdf8' },
     { key: 'CRUISE', label: 'Clear Cruise', cond: 'Road clear', glow: '#34d399' },
   ];
   return (
     <div className={`flex flex-col ${isStudio ? 'gap-3 text-[13px]' : 'gap-2 text-[11px]'}`}>
-      <div className="grid grid-cols-3 gap-1 text-center font-mono-tab">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-1 text-center font-mono-tab">
         <div className="rounded-[5px] bg-[#0d1724] border border-[#38bdf8]/40 p-1.5">
-          <div className="text-[9px] text-[#7dd3fc] uppercase">1. Observe</div>
+          <div className="text-[9px] text-[#7dd3fc] uppercase">{ATLAS_CIRCUIT_STEPS[0].label}</div>
           <div className="text-[#f2f4f8] font-bold">{scenario.speedKmh} km/h</div>
           <div className="text-[9px] text-[#94a3b8]">Gap {scenario.gapM} m</div>
         </div>
         <div className="rounded-[5px] bg-[#0d1724] border border-[#38bdf8]/40 p-1.5">
-          <div className="text-[9px] text-[#7dd3fc] uppercase">2. Physics</div>
-          <div className="text-[#f2f4f8] font-bold">
-            {Number.isFinite(scenario.frontTtc) && scenario.frontTtc < 90 ? `${scenario.frontTtc.toFixed(1)} s` : 'Clear'}
-          </div>
-          <div className="text-[9px] text-[#94a3b8]">Stop {scenario.stopDistM.toFixed(0)} m</div>
+          <div className="text-[9px] text-[#7dd3fc] uppercase">{ATLAS_CIRCUIT_STEPS[1].label}</div>
+          <div className="text-[#f2f4f8] font-bold">{ttcDisplay}</div>
+          <div className="text-[9px] text-[#94a3b8]">Stop {activeRule.brakingDistanceM.toFixed(0)} m</div>
+        </div>
+        <div className="rounded-[5px] bg-[#0d1724] border border-[#f59e0b]/40 p-1.5">
+          <div className="text-[9px] text-[#fcd34d] uppercase">{ATLAS_CIRCUIT_STEPS[2].label}</div>
+          <div className="text-[#f2f4f8] font-bold truncate">{activeRule.activeRuleLabel}</div>
+          <div className="text-[9px] text-[#94a3b8] truncate">{activeRule.conditionText}</div>
         </div>
         <div className="rounded-[5px] bg-[#0d1724] border border-[#34d399]/40 p-1.5">
-          <div className="text-[9px] text-[#6ee7b7] uppercase">4. Output</div>
+          <div className="text-[9px] text-[#6ee7b7] uppercase">{ATLAS_CIRCUIT_STEPS[3].label}</div>
           <div className="text-[#f2f4f8] font-bold">{(atlas.steer * 57.3).toFixed(0)}°</div>
           <div className="text-[9px] text-[#94a3b8]">
             {atlas.throttle >= 0 ? `+${Math.round(atlas.throttle * 100)}%` : `${Math.round(atlas.throttle * 100)}%`}
@@ -593,16 +608,17 @@ export function AtlasLogicCircuit({
             >
               <div className="font-mono-tab font-bold text-[10.5px]" style={{ color: lit ? '#f8fafc' : '#8e9cb2' }}>
                 {lit ? '● ' : '○ '}
-                {r.label}
+                {lit ? activeRule.activeRuleLabel : r.label}
               </div>
-              <div className="text-[9.5px] text-[#94a3b8]">{r.cond}</div>
+              <div className="text-[9.5px] text-[#94a3b8]">{lit ? activeRule.conditionText : r.cond}</div>
             </div>
           );
         })}
       </div>
 
       <div className="rounded-[5px] bg-[#0a1420] border border-[#38bdf8]/30 px-2 py-1.5 text-[#dbe6f5] leading-snug">
-        <strong className="text-[#7dd3fc]">Fired Rule:</strong> {atlas.rule.label}
+        <strong className="text-[#7dd3fc]">Fired Rule ({activeRule.conditionText}):</strong>{' '}
+        {activeRule.explanationText}
         {technical && (
           <div className="font-mono-tab text-[9.5px] text-[#94a3b8] mt-0.5">
             Stop = v·t_r + v²/(2μg), μ={scenario.mu.toFixed(2)}, t_r=0.14s

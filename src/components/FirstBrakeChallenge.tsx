@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { AlertTriangle, CheckCircle2, CloudRain, Play, RotateCcw, ShieldAlert } from 'lucide-react';
 import { FIXED_DT, computeStoppingDistance, stepBicycleVehicle } from '../core/physics.ts';
 import { DEMO_REACTION_DELAY_SEC, DEMO_ROAD_GRIP } from '../core/scenarios.ts';
+import { drawEgoVehicle } from '../game/vehicleRenderer.ts';
 import { trackLocalEvent } from '../utils/localAnalytics.ts';
 import type { VehicleState } from '../core/types.ts';
 
@@ -407,82 +408,152 @@ export function FirstBrakeChallenge() {
         }
       }
 
-      // Distinct Cow silhouette on LHT left lane
+      // Distinct, tasteful top-down Indian highway cow silhouette (warm desi coat, horns, ears, tail, calm warning halo)
       const cowY = yForS(COW_S);
       ctx.save();
       ctx.translate(laneX, cowY);
-      ctx.strokeStyle = curOut?.crashed ? '#f43f5e' : '#f59e0b';
-      ctx.lineWidth = 2;
+
+      // Subtle caution/impact halo
+      ctx.fillStyle = curOut?.crashed ? 'rgba(244,63,94,0.12)' : 'rgba(245,158,11,0.09)';
+      ctx.strokeStyle = curOut?.crashed ? '#f43f5e' : 'rgba(245,158,11,0.75)';
+      ctx.lineWidth = 1.6;
       ctx.setLineDash([5, 4]);
       ctx.beginPath();
-      ctx.ellipse(0, 0, 32, 18, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, 0, 34, 21, 0, 0, Math.PI * 2);
+      ctx.fill();
       ctx.stroke();
       ctx.setLineDash([]);
+
+      // Ground contact shadow
+      ctx.fillStyle = 'rgba(0,0,0,0.36)';
+      ctx.beginPath();
+      ctx.ellipse(2, 3, 21, 10.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Swishing tail (left/rear side)
+      const tailSway = isReducedMotion() ? 0 : Math.sin(tick * 0.08) * 3;
+      ctx.strokeStyle = '#9c7d63';
+      ctx.lineWidth = 2;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-20, 0);
+      ctx.quadraticCurveTo(-27, -1 + tailSway, -29, 3 + tailSway);
+      ctx.stroke();
+
+      // Small tucked shoulders/haunches (4 subtle hooves peeking underneath)
+      ctx.fillStyle = '#4a3526';
+      ctx.beginPath();
+      ctx.ellipse(-11, -9, 3.5, 2.6, 0.2, 0, Math.PI * 2);
+      ctx.ellipse(-11, 9, 3.5, 2.6, -0.2, 0, Math.PI * 2);
+      ctx.ellipse(10, -8.5, 3.5, 2.6, -0.2, 0, Math.PI * 2);
+      ctx.ellipse(10, 8.5, 3.5, 2.6, 0.2, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Rounded back torso (warm ivory cream)
       ctx.fillStyle = '#f3ece0';
+      ctx.strokeStyle = '#cbbba4';
+      ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.ellipse(0, 0, 22, 11, 0, 0, Math.PI * 2);
+      ctx.moveTo(-20, 0);
+      ctx.bezierCurveTo(-20, -10, -7, -12, 4, -11);
+      ctx.bezierCurveTo(13, -10.5, 19, -7, 19, 0);
+      ctx.bezierCurveTo(19, 7, 13, 10.5, 4, 11);
+      ctx.bezierCurveTo(-7, 12, -20, 10, -20, 0);
+      ctx.closePath();
       ctx.fill();
-      ctx.fillStyle = '#5c402c';
+      ctx.stroke();
+
+      // Organic desi brown coat patches + subtle spine ridge
+      ctx.fillStyle = '#734f35';
       ctx.beginPath();
-      ctx.ellipse(-6, -3, 6, 4.5, 0.3, 0, Math.PI * 2);
+      ctx.ellipse(-7, -3.5, 7, 4.8, 0.25, 0, Math.PI * 2);
       ctx.fill();
       ctx.beginPath();
-      ctx.ellipse(7, 3, 5, 3.8, -0.2, 0, Math.PI * 2);
+      ctx.ellipse(7, 4, 5.5, 3.8, -0.35, 0, Math.PI * 2);
       ctx.fill();
+      ctx.fillStyle = 'rgba(255,250,242,0.55)';
+      ctx.beginPath();
+      ctx.ellipse(2, -1.5, 9, 3.2, -0.05, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Neck & ears
       ctx.fillStyle = '#e7dfd1';
       ctx.beginPath();
-      ctx.ellipse(24, 1, 8, 5.5, 0, 0, Math.PI * 2);
+      ctx.ellipse(20, 0, 5.5, 6, 0, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = '#d4c6ab';
-      ctx.lineWidth = 2.2;
+      ctx.fillStyle = '#734f35';
       ctx.beginPath();
-      ctx.moveTo(22, -4);
-      ctx.lineTo(18, -9);
-      ctx.moveTo(22, 5);
-      ctx.lineTo(18, 10);
+      ctx.ellipse(21, -8, 4.2, 2.2, -0.65, 0, Math.PI * 2);
+      ctx.ellipse(21, 8, 4.2, 2.2, 0.65, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Head & muzzle
+      ctx.fillStyle = '#f3ece0';
+      ctx.strokeStyle = '#cbbba4';
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.ellipse(26, 0, 7.2, 4.8, 0, 0, Math.PI * 2);
+      ctx.fill();
       ctx.stroke();
-      ctx.fillStyle = '#ffffff';
-      ctx.font = '700 12px ui-monospace, monospace';
+      ctx.fillStyle = '#d4b8a8';
+      ctx.beginPath();
+      ctx.ellipse(31.5, 0, 2.4, 3.1, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Curved horns
+      ctx.strokeStyle = '#c4a982';
+      ctx.lineWidth = 2.1;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(23.5, -3.5);
+      ctx.quadraticCurveTo(21.5, -8.5, 17.5, -9.5);
+      ctx.moveTo(23.5, 3.5);
+      ctx.quadraticCurveTo(21.5, 8.5, 17.5, 9.5);
+      ctx.stroke();
+
+      // Clean readable badge above halo
+      ctx.fillStyle = curOut?.crashed ? '#fecdd3' : '#fef3c7';
+      ctx.font = '700 10.5px ui-monospace, monospace';
       ctx.textAlign = 'center';
-      ctx.fillText('COW', 0, -24);
+      ctx.fillText('COW', 0, -25);
       ctx.restore();
 
-      // Unit 404 (Driver identity cyan #38bdf8) with nose-dive weight shift & brake lights (§17)
+      // Unit 404 — reuse Pass 2's sleek top-down EV silhouette with headlights, brake flare & nose dive
       const carY = yForS(carSRef.current);
-      ctx.save();
-      ctx.translate(laneX, carY);
       const isBrk = Boolean(curFrame?.braking || brakingRef.current);
-      if (isBrk && curFrame && !curFrame.crashed && !isReducedMotion()) {
-        ctx.scale(1.02, 0.95);
+      drawEgoVehicle({
+        ctx,
+        x: laneX,
+        y: carY,
+        yaw: 0,
+        widthPx: 36,
+        lengthPx: 62,
+        accentColor: '#38bdf8',
+        policy: 'math',
+        isFocus: true,
+        crashed: Boolean(curOut?.crashed),
+        aLong: isBrk ? -7.5 : 0,
+        deltaRad: 0,
+        weather: isRain ? 'monsoon' : 'dry',
+        timeSec: tick / 60,
+        reducedMotion: isReducedMotion(),
+      });
+      // Extra dynamic brake-light flare strip when actively braking
+      if (isBrk) {
+        ctx.save();
+        ctx.fillStyle = 'rgba(244,63,94,0.28)';
+        ctx.beginPath();
+        ctx.ellipse(laneX, carY + 33, 18, 6, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ff2a55';
+        ctx.fillRect(laneX - 13, carY + 29, 9, 3.5);
+        ctx.fillRect(laneX + 4, carY + 29, 9, 3.5);
+        ctx.restore();
       }
-      ctx.fillStyle = 'rgba(0,0,0,0.42)';
-      ctx.beginPath();
-      ctx.roundRect(-18, -28, 38, 60, 9);
-      ctx.fill();
-      ctx.fillStyle = '#12202c';
-      ctx.strokeStyle = curOut?.crashed ? '#f43f5e' : '#38bdf8';
-      ctx.lineWidth = 2.8;
-      ctx.beginPath();
-      ctx.roundRect(-19, -30, 38, 60, 9);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = 'rgba(56,189,248,0.28)';
-      ctx.beginPath();
-      ctx.roundRect(-13, -15, 26, 13, 3);
-      ctx.fill();
-      ctx.fillStyle = '#0e1720';
-      ctx.beginPath();
-      ctx.roundRect(-12, -1, 24, 17, 3);
-      ctx.fill();
-      // Brake lights glow bright red when braking
-      ctx.fillStyle = isBrk ? '#ff2a55' : '#7f1d2e';
-      ctx.fillRect(-15, 26, 9, 4);
-      ctx.fillRect(6, 26, 9, 4);
       ctx.fillStyle = '#e0f2fe';
-      ctx.font = '700 12px ui-monospace, monospace';
+      ctx.font = '700 10.5px ui-monospace, monospace';
       ctx.textAlign = 'center';
-      ctx.fillText('YOU', 0, 44);
-      ctx.restore();
+      ctx.fillText('YOU', laneX, carY + 46);
     };
 
     raf = requestAnimationFrame(draw);
@@ -518,7 +589,7 @@ export function FirstBrakeChallenge() {
 
         {/* NH Signboard Prompt + Single Big Control */}
         <div className="dnf-firstbrake-panel flex flex-col justify-between gap-3 sm:gap-4 p-3.5 sm:p-5 bg-[#121a21] border-t-2 lg:border-t-0 lg:border-l-2 border-[#f4f7f5]/20">
-          <div className="dnf-firstbrake-sign rounded-[10px] bg-[#0c6b45] border-2 border-[#f4f7f5] p-3.5 sm:p-4">
+            <div className="dnf-firstbrake-sign rounded-[10px] bg-[#0c6b45] border border-[#f4f7f5]/70 p-3.5 sm:p-4">
             <div className="font-mono-tab text-[12px] font-bold uppercase tracking-[0.04em] text-[#e6f5ee] mb-1">
               Chapter 1 · Stop in time · First Drive
             </div>
@@ -530,70 +601,109 @@ export function FirstBrakeChallenge() {
             </p>
           </div>
 
-          {/* Live Readout (every state has word + icon, never kerb yellow) */}
+          {/* Live Readout (tonal stepping, zero nested card borders) */}
           <div className="grid grid-cols-3 gap-2 font-mono-tab text-[12px]">
-            <div className="rounded-[6px] bg-[#0b1116] border border-[#f4f7f5]/20 p-2.5">
-              <div className="text-[#b6c2d4]">Speed</div>
+            <div className="rounded-[7px] bg-[#0b1116] p-2.5">
+              <div className="text-[#9fb0c4]">Speed</div>
               <div className="text-[15px] font-bold text-[#f4f7f8] mt-0.5">{START_SPEED_KMH} km/h</div>
             </div>
-            <div className="rounded-[6px] bg-[#0b1116] border border-[#f4f7f5]/20 p-2.5">
-              <div className="text-[#b6c2d4]">Had</div>
+            <div className="rounded-[7px] bg-[#0b1116] p-2.5">
+              <div className="text-[#9fb0c4]">Had</div>
               <div className="text-[15px] font-bold text-[#f4f7f8] mt-0.5">
                 {outcome ? `${outcome.gapAtBrakeM.toFixed(1)} m` : `${liveGapM} m`}
               </div>
             </div>
-            <div className="rounded-[6px] bg-[#0b1116] border border-[#f4f7f5]/20 p-2.5">
-              <div className="text-[#b6c2d4]">Needed</div>
+            <div className="rounded-[7px] bg-[#0b1116] p-2.5">
+              <div className="text-[#9fb0c4]">Needed</div>
               <div className="text-[15px] font-bold text-[#f4f7f8] mt-0.5">
                 {outcome ? `${outcome.neededM.toFixed(1)} m` : '? m'}
               </div>
             </div>
           </div>
 
-          {/* Outcome Card (after BRAKE replay) */}
-          {outcome && phase === 'done' && (
-            <div
-              className={`rounded-[8px] border-2 p-3.5 text-[14px] leading-snug ${
-                outcome.stopped
-                  ? 'bg-[#09241a] border-[#34d399] text-[#d1fae5]'
-                  : 'dnf-signal-warn'
-              }`}
-              role="status"
-            >
-              <div className="font-bold flex items-center gap-1.5 mb-1">
-                {outcome.stopped ? (
-                  <>
-                    <CheckCircle2 className="w-4 h-4 text-[#34d399] shrink-0" />
-                    <span>SAFE — Stopped in time</span>
-                  </>
-                ) : (
-                  <>
-                    <ShieldAlert className="w-4 h-4 text-[#f43f5e] shrink-0" />
-                    <span>DANGER — Hit the cow</span>
-                  </>
-                )}
+          {/* Outcome Card (after BRAKE replay) — Crisp Verdict + Visual Stopping-Distance Ruler */}
+          {outcome && phase === 'done' && (() => {
+            const maxScaleM = Math.max(outcome.gapAtBrakeM, outcome.neededM, 36) * 1.06;
+            const reactPct = Math.min(100, (outcome.reactionM / maxScaleM) * 100);
+            const brakePct = Math.min(100 - reactPct, (outcome.brakingM / maxScaleM) * 100);
+            const cowPct = Math.min(98, (outcome.gapAtBrakeM / maxScaleM) * 100);
+            return (
+              <div
+                className={`rounded-[10px] border p-3.5 text-[13.5px] leading-snug flex flex-col gap-2.5 ${
+                  outcome.stopped
+                    ? 'bg-[#09241a] border-[#34d399]/70 text-[#d1fae5]'
+                    : 'dnf-signal-warn'
+                }`}
+                role="status"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="font-bold flex items-center gap-1.5 text-[14.5px]">
+                    {outcome.stopped ? (
+                      <>
+                        <CheckCircle2 className="w-4 h-4 text-[#34d399] shrink-0" />
+                        <span>SAFE — Stopped in time</span>
+                      </>
+                    ) : (
+                      <>
+                        <ShieldAlert className="w-4 h-4 text-[#f43f5e] shrink-0" />
+                        <span>DANGER — Hit the cow</span>
+                      </>
+                    )}
+                  </div>
+                  <span className="font-mono-tab text-[12px] font-bold opacity-95 whitespace-nowrap">
+                    {outcome.stopped
+                      ? `+${Math.abs(outcome.marginM).toFixed(1)} m spare`
+                      : `−${Math.abs(outcome.marginM).toFixed(1)} m short`}
+                  </span>
+                </div>
+
+                {/* Visual stopping-distance ruler: Thinking + Braking vs. Cow line */}
+                <div className="flex flex-col gap-1">
+                  <div className="relative h-5 rounded-[5px] bg-[#0b1116]/90 overflow-hidden">
+                    <div
+                      className="absolute top-0 bottom-0 left-0 bg-[#d98a4a]"
+                      style={{ width: `${reactPct}%` }}
+                      title={`Thinking: ${outcome.reactionM.toFixed(1)} m`}
+                    />
+                    <div
+                      className={`absolute top-0 bottom-0 ${outcome.stopped ? 'bg-[#38bdf8]' : 'bg-[#f43f5e]'}`}
+                      style={{ left: `${reactPct}%`, width: `${brakePct}%` }}
+                      title={`Braking: ${outcome.brakingM.toFixed(1)} m`}
+                    />
+                    <div
+                      className="absolute top-0 bottom-0 w-[2.5px] bg-[#f4f7f8]"
+                      style={{ left: `${cowPct}%` }}
+                      title={`Cow position: ${outcome.gapAtBrakeM.toFixed(1)} m`}
+                    />
+                  </div>
+                  <div className="flex items-center justify-between font-mono-tab text-[11px] opacity-90">
+                    <span>Think {outcome.reactionM.toFixed(1)} m + Brake {outcome.brakingM.toFixed(1)} m</span>
+                    <span>Cow {outcome.gapAtBrakeM.toFixed(1)} m</span>
+                  </div>
+                </div>
+
+                <div className="text-[12.5px] opacity-95">
+                  You needed <strong>{outcome.neededM.toFixed(1)} m</strong> ({outcome.reactionM.toFixed(1)} m thinking +{' '}
+                  {outcome.brakingM.toFixed(1)} m braking). You had <strong>{outcome.gapAtBrakeM.toFixed(1)} m</strong>.
+                </div>
+                <div className="text-[12px] opacity-90 flex items-center gap-1">
+                  {outcome.stopped ? (
+                    <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                  ) : (
+                    <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                  )}
+                  <span>
+                    {outcome.surface === 'rain'
+                      ? 'Wet monsoon tarmac slashes tyre grip — braking stretches much longer.'
+                      : 'Every blink of delay rolls forward at full speed before the brakes even bite.'}
+                  </span>
+                </div>
               </div>
-              <div>
-                You needed <strong>{outcome.neededM.toFixed(1)} m</strong> ({outcome.reactionM.toFixed(1)} m thinking +{' '}
-                {outcome.brakingM.toFixed(1)} m braking). You had <strong>{outcome.gapAtBrakeM.toFixed(1)} m</strong>.
-              </div>
-              <div className="text-[12px] mt-1 opacity-90 flex items-center gap-1">
-                {outcome.stopped ? (
-                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                ) : (
-                  <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                )}
-                <span>
-                  {outcome.stopped
-                    ? `${Math.abs(outcome.marginM).toFixed(1)} m to spare.`
-                    : `${Math.abs(outcome.marginM).toFixed(1)} m short.`}
-                </span>
-              </div>
-            </div>
-          )}
+            );
+          })()}
 
           {/* Explicit Reaction Time Control (transparent real physics, no hidden timer trap) */}
-          <div className="rounded-[8px] bg-[#0b1116] border border-[#f4f7f5]/20 p-2.5 flex flex-col gap-1.5">
+          <div className="rounded-[8px] bg-[#0b1116] p-3 flex flex-col gap-1.5">
             <div className="flex items-center justify-between font-mono-tab text-[12px]">
               <label htmlFor="first-brake-reaction" className="text-[#c9d6e5]">Human reaction delay</label>
               <span className="font-bold text-[#f4f7f8]">{reactionSec.toFixed(2)} s</span>

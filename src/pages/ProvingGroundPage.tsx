@@ -31,7 +31,7 @@ import { classicalMathPolicy } from '../ai/classicalController.ts';
 import { ppoActorPolicy } from '../ai/ppoPolicy.ts';
 import { makeTrainedPpoPolicy } from '../ai/ppoTrainer.ts';
 import { makeNeatPolicy } from '../ai/starterChampion.ts';
-import { SHIPPED_NEAT_CHAMPION, SHIPPED_PPO_ARTIFACT, SHIPPED_PPO_CHECKPOINT } from '../ai/shippedDrivers.ts';
+import { SHIPPED_EVAL_200, SHIPPED_NEAT_CHAMPION, SHIPPED_PPO_ARTIFACT, SHIPPED_PPO_CHECKPOINT } from '../ai/shippedDrivers.ts';
 import { ThinkingView } from '../components/ThinkingView.tsx';
 import {
   DEFAULT_PLAY_INSPECTOR_WIDTH,
@@ -39,7 +39,9 @@ import {
   useResizableInspectorWidth,
 } from '../components/ResizableInspectorHandle.tsx';
 import { audioEngine } from '../audio/audioEngine.ts';
-import type { RecordedDriveFrame } from '../storage/localVault.ts';
+import { getReadyDriversLabel } from '../core/driverRegistry.ts';
+import { MAX_RECORDED_SESSIONS, type RecordedDriveFrame, type RecordedDriveSession } from '../storage/localVault.ts';
+import { DriveLimitModal } from '../components/DriveLimitModal.tsx';
 import { DecisionRecorderPanel } from '../components/DecisionRecorderPanel.tsx';
 import { ExperimentWorkbenchPanel } from '../components/ExperimentWorkbenchPanel.tsx';
 import { ProfessorDirectorBar } from '../components/ProfessorDirectorBar.tsx';
@@ -83,8 +85,9 @@ import { HighwayCanvas } from '../game/HighwayCanvas.tsx';
 import { useAppStore } from '../store/useAppStore.ts';
 import { useDocumentTitle } from '../hooks/useDocumentTitle.ts';
 import { serializeTelemetryCsv, type TelemetryRow } from '../utils/csvCodec.ts';
+import { FIRST_DRIVE_FIRED_KEY, trackAnalyticsEvent } from '../utils/analytics.ts';
 import { trackLocalEvent } from '../utils/localAnalytics.ts';
-import { formatBeatMyRoadUrl, formatDailyShareText } from '../utils/shareText.ts';
+import { formatBeatMyRoadUrl, formatDailyShareText, formatMissionShareText } from '../utils/shareText.ts';
 import { decodeReplayParams, encodeReplayParams } from '../utils/urlCodec.ts';
 
 type PlayTab = 'missions' | 'battle' | 'daily' | 'forge' | 'experiments';
@@ -164,7 +167,10 @@ export function ProvingGroundPage() {
   const cloneModel = useAppStore((s) => s.cloneModel);
   const neatChampion = useAppStore((s) => s.neatChampion);
   const ppoModel = useAppStore((s) => s.ppoModel);
+  const recordedSessions = useAppStore((s) => s.recordedSessions);
   const addRecordedSession = useAppStore((s) => s.addRecordedSession);
+  const deleteRecordedSession = useAppStore((s) => s.deleteRecordedSession);
+  const [pendingDrive, setPendingDrive] = useState<RecordedDriveSession | null>(null);
   const openNotebook = useAppStore((s) => s.openNotebook);
   const [useTrainedPpo, setUseTrainedPpo] = useState(false);
   const [recState, setRecState] = useState<'idle' | 'recording' | 'paused'>('idle');
@@ -195,8 +201,10 @@ export function ProvingGroundPage() {
   const [endlessMode, setEndlessMode] = useState(false);
   const [activeSeed, setActiveSeed] = useState<number>(urlParsed.seed ?? CAMPAIGN_MISSIONS[0].seed);
 
-  const [showWelcome, setShowWelcome] = useState<boolean>(() => !hasUrlSeed && !urlForgeToken && !readWelcomed());
-  const [playing, setPlaying] = useState<boolean>(() => hasUrlSeed || Boolean(urlForgeToken) || readWelcomed());
+  // Zero blocking welcome popup on first visit — start right on 1 road, 1 car, 1 calm inline hint.
+  const [showWelcome, setShowWelcome] = useState<boolean>(false);
+  const [playing, setPlaying] = useState<boolean>(true);
+  const [moreModesOpen, setMoreModesOpen] = useState<boolean>(false);
   const [slowMoPlayback, setSlowMoPlayback] = useState(false);
 
   const [drawerOpen, setDrawerOpen] = useState(
@@ -580,6 +588,11 @@ export function ProvingGroundPage() {
               setDebriefStars(undefined);
               setDebriefEvent(ev);
               audioEngine.silenceDriveFoley();
+              if (ev.kind === 'collision') {
+                audioEngine.playCollisionImpact();
+              } else {
+                audioEngine.playSafetyShieldFire();
+              }
               break;
             } else if (ev.kind === 'skid-warning' || ev.kind === 'safe-avoidance') {
               setInlineToast(ev);
@@ -612,6 +625,14 @@ export function ProvingGroundPage() {
             }
             if (!debriefShownRef.current) {
               debriefShownRef.current = true;
+              try {
+                if (typeof localStorage !== 'undefined' && localStorage.getItem(FIRST_DRIVE_FIRED_KEY) !== '1') {
+                  localStorage.setItem(FIRST_DRIVE_FIRED_KEY, '1');
+                  trackAnalyticsEvent('first_drive');
+                }
+              } catch {
+                // Ignore storage errors
+              }
               setDebriefStars(stars);
               setDebriefEvent(
                 buildMissionPassedEvent({
@@ -645,8 +666,10 @@ export function ProvingGroundPage() {
         const f = latest?.egos.find((e) => e.policy === focusPolicy) ?? latest?.egos[0];
         if (f) {
           audioEngine.updateDriveFoley(f.v, f.slipping, latest?.weather === 'wet' || latest?.weather === 'monsoon');
-          if (f.frontTtc < 1.2) {
-            audioEngine.playSonar(0, f.frontTtc);
+          if (f.shieldActive) {
+            audioEngine.playSafetyShieldFire();
+          } else if (f.frontTtc < 1.6) {
+            audioEngine.playTtcCaution();
           }
         }
       }
@@ -750,6 +773,8 @@ export function ProvingGroundPage() {
     const startIdx = Math.max(0, sz - 300);
     setBufferSize(sz);
     setScrubIdx(startIdx);
+    audioEngine.unlock();
+    audioEngine.playRewindSweep();
     const frame = ringRef.current.get(startIdx);
     if (frame) setSnapshot(frame);
     setSlowMoPlayback(true);
@@ -795,7 +820,8 @@ export function ProvingGroundPage() {
 
   const handleChaos = (kind: ChaosKind, targetS?: number, targetLane?: number) => {
     audioEngine.unlock();
-    audioEngine.playClick();
+    if (kind === 'puddle') audioEngine.playPuddleSplash();
+    else audioEngine.playHazardDrop();
     if (!simRef.current) return;
     simRef.current.injectChaos(kind, targetS, targetLane);
     setStatusMsg(`Added ${CHAOS_LABELS[kind]} ahead`);
@@ -812,10 +838,13 @@ export function ProvingGroundPage() {
   };
   void dismissCoach;
 
+  const [shareMsg, setShareMsg] = useState('');
+
   const handleShare = async () => {
     const sim = simRef.current;
     if (!sim) return;
     trackLocalEvent('share_clicked');
+    trackAnalyticsEvent('share');
     const url = formatBeatMyRoadUrl(window.location.origin, {
       seed: sim.config.seed,
       mode: manualMode ? 'manual' : tab === 'missions' || tab === 'forge' || tab === 'experiments' ? 'campaign' : tab,
@@ -835,11 +864,40 @@ export function ProvingGroundPage() {
           ? 'finished clean'
           : `${Math.round(ego?.s ?? 0)} m driven`;
       text = formatDailyShareText({ dayNum, outcomeLine, stars: debriefStars ?? (ego?.finished ? 2 : 0), url });
+    } else if (debriefEvent?.kind === 'mission-passed') {
+      const driverName =
+        manualMode
+          ? 'Manual Driving'
+          : focusPolicy === 'math'
+            ? 'Atlas'
+            : focusPolicy === 'neat'
+              ? 'Darwin'
+              : focusPolicy === 'rl'
+                ? 'Nova'
+                : 'Echo';
+      text = formatMissionShareText({
+        missionName: activeMission.title,
+        stars: debriefStars ?? 1,
+        driverName,
+        url: 'https://drivernotfound.vercel.app/',
+      });
+    }
+    try {
+      if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+        await navigator.share({ title: 'DriverNotFound Result', text });
+        setShareMsg('Shared!');
+        setStatusMsg('Shared your result!');
+        return;
+      }
+    } catch {
+      // User dismissed or share unavailable — fall through to clipboard
     }
     try {
       await navigator.clipboard.writeText(text);
-      setStatusMsg(tab === 'daily' ? `Copied Daily share: ${text.slice(0, 48)}…` : `Copied "Beat my road" link (Seed #${sim.config.seed})`);
+      setShareMsg('Copied to share!');
+      setStatusMsg(tab === 'daily' ? `Copied Daily share: ${text.slice(0, 48)}…` : 'Copied to share!');
     } catch {
+      setShareMsg('Copy ready');
       setStatusMsg(`Share: ${text}`);
     }
   };
@@ -866,7 +924,14 @@ export function ProvingGroundPage() {
 
   // Calm 1-line plain-English action caption so beginners understand WHY cars move
   const liveCaption = (() => {
-    if (!focusEgo) return 'Loading highway sensor view…';
+    if (!focusEgo) return 'Loading highway view…';
+    if (manualMode) {
+      if (focusEgo.crashed) return 'Impact occurred — tap Restart or slow down earlier.';
+      return 'You are driving — steer with arrows/WASD or touch pedals.';
+    }
+    if (tab === 'battle') {
+      return `Comparing drivers (${getReadyDriversLabel(Boolean(cloneModel))}) · watching ${focusPolicy === 'math' ? 'Atlas' : focusPolicy === 'neat' ? 'Darwin' : focusPolicy === 'rl' ? 'Nova' : 'Echo'}.`;
+    }
     if (focusEgo.crashed) return 'Impact occurred — tap Replay or try a lower speed.';
     if (focusEgo.mrmActive) return 'Unsafe conditions — pulling calmly toward the shoulder.';
     if (focusEgo.shieldActive) return 'Safety brake stepped in! Gap ahead closed too fast.';
@@ -900,56 +965,115 @@ export function ProvingGroundPage() {
     >
       <TopBar subtitle={`Proving Ground · ${corridorMeta.name}`} />
 
-      {/* Top Mode & Variety Controls Bar */}
+      {/* Top Mode & Variety Controls Bar — clean default with secondary modes tucked behind "More" */}
       <div className="dnf-play-toolbar bg-[#0c1017] border-b border-[rgba(180,194,214,0.14)] px-2.5 sm:px-3 py-2 flex flex-wrap items-center justify-between gap-2 relative z-40">
-        <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden max-w-full">
+        <div className="flex items-center gap-1.5 sm:gap-2 max-w-full">
           <div className="dnf-seg shrink-0">
             <button
               type="button"
-              onClick={() => setTab('missions')}
+              onClick={() => {
+                audioEngine.unlock();
+                audioEngine.playUiTap();
+                setTab('missions');
+                setMoreModesOpen(false);
+              }}
               className={`dnf-seg-btn ${tab === 'missions' ? 'active' : ''}`}
             >
               10 Missions
-            </button>
-            <button
-              type="button"
-              onClick={() => setTab('battle')}
-              className={`dnf-seg-btn ${tab === 'battle' ? 'active' : ''}`}
-            >
-              4-Brain Chaos
-            </button>
-            <button
-              type="button"
-              onClick={() => setTab('daily')}
-              className={`dnf-seg-btn ${tab === 'daily' ? 'active' : ''}`}
-            >
-              Daily Seed
-            </button>
-            <button
-              type="button"
-              onClick={() => setTab('forge')}
-              className={`dnf-seg-btn ${tab === 'forge' ? 'active' : ''}`}
-            >
-              Scenarios
-            </button>
-            <button
-              type="button"
-              onClick={() => setTab('experiments')}
-              className={`dnf-seg-btn ${tab === 'experiments' ? 'active' : ''}`}
-            >
-              Experiments
             </button>
           </div>
 
           <button
             type="button"
-            onClick={() => setManualMode((m) => !m)}
+            onClick={() => {
+              audioEngine.unlock();
+              setManualMode((m) => {
+                const next = !m;
+                if (next) audioEngine.playToggleOn();
+                else audioEngine.playToggleOff();
+                return next;
+              });
+            }}
             className={`dnf-btn !min-h-[44px] sm:!min-h-[34px] !py-1 !px-2.5 !text-[12px] shrink-0 ${
               manualMode ? 'dnf-btn-warm' : ''
             }`}
           >
             {manualMode ? 'Manual: ON' : 'Auto AI'}
           </button>
+
+          {/* Secondary modes tucked behind a calm "More" menu */}
+          <div className="relative shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                audioEngine.unlock();
+                audioEngine.playUiTap();
+                setMoreModesOpen((v) => !v);
+              }}
+              aria-expanded={moreModesOpen}
+              className={`dnf-btn !min-h-[44px] sm:!min-h-[34px] !py-1 !px-2.5 !text-[12px] ${
+                tab !== 'missions' ? 'dnf-btn-cyan' : ''
+              }`}
+            >
+              More{tab !== 'missions' ? ` · ${tab === 'battle' ? 'Chaos' : tab === 'daily' ? 'Daily' : tab === 'forge' ? 'Scenarios' : 'Exp.'}` : ''}{' '}
+              <ChevronDown className="w-3.5 h-3.5" />
+            </button>
+            {moreModesOpen && (
+              <div className="anim-modal absolute left-0 top-[calc(100%+6px)] w-[230px] bg-[#121822] border border-[rgba(180,194,214,0.28)] rounded-[8px] shadow-2xl p-2 flex flex-col gap-1.5 z-[115]">
+                <div className="px-2 py-1 text-[11px] font-mono-tab text-[#9fb0c4] border-b border-white/10">
+                  {getReadyDriversLabel(Boolean(cloneModel))}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    audioEngine.unlock();
+                    audioEngine.playUiTap();
+                    setTab('battle');
+                    setMoreModesOpen(false);
+                  }}
+                  className={`dnf-btn w-full !justify-start ${tab === 'battle' ? 'dnf-btn-cyan' : ''}`}
+                >
+                  4-Brain Chaos
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    audioEngine.unlock();
+                    audioEngine.playUiTap();
+                    setTab('daily');
+                    setMoreModesOpen(false);
+                  }}
+                  className={`dnf-btn w-full !justify-start ${tab === 'daily' ? 'dnf-btn-cyan' : ''}`}
+                >
+                  Daily Seed
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    audioEngine.unlock();
+                    audioEngine.playUiTap();
+                    setTab('forge');
+                    setMoreModesOpen(false);
+                  }}
+                  className={`dnf-btn w-full !justify-start ${tab === 'forge' ? 'dnf-btn-cyan' : ''}`}
+                >
+                  Scenarios
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    audioEngine.unlock();
+                    audioEngine.playUiTap();
+                    setTab('experiments');
+                    setMoreModesOpen(false);
+                  }}
+                  className={`dnf-btn w-full !justify-start ${tab === 'experiments' ? 'dnf-btn-cyan' : ''}`}
+                >
+                  Experiments
+                </button>
+              </div>
+            )}
+          </div>
 
           {tab !== 'daily' && (
             <>
@@ -1295,7 +1419,7 @@ export function ProvingGroundPage() {
                       type="button"
                       onClick={() => setActiveHudTip((t) => (t === 'speed' ? null : 'speed'))}
                       className="text-left bg-transparent border-0 p-0 cursor-pointer"
-                      aria-label="Speed metric explanation"
+                      title="Speed metric explanation"
                     >
                       <div className="font-mono-tab text-[9px] sm:text-[10px] text-[#8e9cb2] uppercase flex items-center">
                         Speed
@@ -1308,7 +1432,7 @@ export function ProvingGroundPage() {
                       type="button"
                       onClick={() => setActiveHudTip((t) => (t === 'ttc' ? null : 'ttc'))}
                       className="text-left bg-transparent border-0 p-0 cursor-pointer"
-                      aria-label="Crash Margin TTC metric explanation"
+                      title="Crash Margin (TTC) metric explanation"
                     >
                       <div className="font-mono-tab text-[9px] sm:text-[10px] text-[#8e9cb2] uppercase flex items-center gap-0.5">
                         {lens === 'plain' ? 'Crash Margin' : 'TTC'}
@@ -1324,7 +1448,7 @@ export function ProvingGroundPage() {
                       type="button"
                       onClick={() => setActiveHudTip((t) => (t === 'jerk' ? null : 'jerk'))}
                       className="hidden sm:block text-left bg-transparent border-0 p-0 cursor-pointer"
-                      aria-label="Smoothness Jerk metric explanation"
+                      title="Smoothness (Jerk) metric explanation"
                     >
                       <div className="font-mono-tab text-[10px] text-[#8e9cb2] uppercase flex items-center">
                         {lens === 'plain' ? 'Smooth' : 'Jerk'}
@@ -1337,7 +1461,7 @@ export function ProvingGroundPage() {
                       type="button"
                       onClick={() => setActiveHudTip((t) => (t === 'grip' ? null : 'grip'))}
                       className="text-left bg-transparent border-0 p-0 cursor-pointer"
-                      aria-label="Road Grip metric explanation"
+                      title="Road Grip metric explanation"
                     >
                       <div className="font-mono-tab text-[9px] sm:text-[10px] text-[#8e9cb2] uppercase flex items-center">
                         {lens === 'plain' ? 'Road Grip' : 'μ Grip'}
@@ -1426,7 +1550,7 @@ export function ProvingGroundPage() {
                           onClick={() => {
                             const frames = recFramesRef.current;
                             if (frames.length >= 3) {
-                              addRecordedSession({
+                              const newSession: RecordedDriveSession = {
                                 id: `rec-${Date.now()}`,
                                 label: `${corridorMeta.city} · ${frames.length}f`,
                                 corridorId: corridorMeta.id,
@@ -1434,8 +1558,14 @@ export function ProvingGroundPage() {
                                 seed: activeSeed,
                                 createdAt: new Date().toISOString(),
                                 frames: [...frames],
-                              });
-                              setStatusMsg(`Saved ${frames.length} human frames to Clone Lab!`);
+                              };
+                              if (recordedSessions.length >= MAX_RECORDED_SESSIONS) {
+                                setPendingDrive(newSession);
+                                setStatusMsg('All 20 drive slots are full. Choose which drive to replace or cancel.');
+                              } else {
+                                addRecordedSession(newSession);
+                                setStatusMsg(`Saved ${frames.length} human frames to Clone Lab!`);
+                              }
                             } else {
                               setStatusMsg('Drive a little further (≥3 moving frames) before saving.');
                             }
@@ -1921,8 +2051,12 @@ export function ProvingGroundPage() {
                       </button>
                     </div>
                     <div className="flex flex-wrap gap-1.5">
-                      <button type="button" onClick={handleShare} className="dnf-btn dnf-btn-cyan !min-h-[30px] !py-0.5 !px-2 !text-[11px]">
-                        <Share2 className="w-3 h-3" /> {tab === 'daily' ? 'Copy Daily Result' : 'Beat my road'}
+                      <button
+                        type="button"
+                        onClick={handleShare}
+                        className="dnf-btn dnf-btn-cyan !min-h-[44px] !px-3 !text-[12.5px]"
+                      >
+                        <Share2 className="w-3.5 h-3.5" /> {shareMsg || 'Share my result'}
                       </button>
                       <button type="button" onClick={() => handleRunCounterfactual('speed-minus-20')} className="dnf-btn !min-h-[30px] !py-0.5 !px-2 !text-[11px]">
                         Speed −20 km/h
@@ -2147,9 +2281,9 @@ export function ProvingGroundPage() {
                   <div>
                     <div className="bg-[#090d13] border border-[#d98a4a]/35 rounded-[5px] p-2.5 text-[11.5px] text-[#b6c2d4] flex flex-col gap-1.5">
                       <div><strong className="text-[#38bdf8]">Atlas · Rule-Based:</strong> Uses fixed physics equations, rules, and safety checks — no AI training.</div>
-                      <div><strong className="text-[#a78bfa]">Darwin · NEAT:</strong> {neatChampion ? `Your evolved neural network (gen ${neatChampion.generation}).` : 'Built-in NEAT sample (seed 4042026, gen 11, 66.7% unseen completion).'}</div>
+                      <div><strong className="text-[#a78bfa]">Darwin · NEAT:</strong> {neatChampion ? `Your evolved neural network (gen ${neatChampion.generation}).` : `Built-in NEAT sample (seed 4042026, gen 11, ${SHIPPED_EVAL_200.drivers.neat.native?.completionRatePct ?? 0}% across ${SHIPPED_EVAL_200.seedCount} unseen roads).`}</div>
                       <div><strong className="text-[#f4f7fb]">Echo · Behaviour Cloning:</strong> {cloneModel ? 'Copies your driving examples from Clone Lab.' : 'LOCKED until you record a drive and train in Clone Lab.'}</div>
-                      <div><strong className="text-[#2dd4bf]">Nova · PPO:</strong> {useTrainedPpo && ppoModel ? 'Your trained PPO model from Evolution Lab.' : SHIPPED_PPO_ARTIFACT.shipped ? `Built-in PPO sample (seed ${SHIPPED_PPO_ARTIFACT.seed}, ${SHIPPED_PPO_ARTIFACT.evalSummary.completionRatePct}% unseen completion, zero safety shield).` : 'LOCKED — train your own in Evolution Lab.'}</div>
+                      <div><strong className="text-[#2dd4bf]">Nova · PPO:</strong> {useTrainedPpo && ppoModel ? 'Your trained PPO model from Evolution Lab.' : SHIPPED_PPO_ARTIFACT.shipped ? `Built-in PPO sample (seed ${SHIPPED_PPO_ARTIFACT.seed}, ${SHIPPED_EVAL_200.drivers.rl.native?.completionRatePct ?? 0}% across ${SHIPPED_EVAL_200.seedCount} unseen roads, zero safety shield).` : 'LOCKED — train your own in Evolution Lab.'}</div>
                     </div>
                   </div>
                 </div>
@@ -2279,13 +2413,17 @@ export function ProvingGroundPage() {
                 >
                   LiDAR Rays
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setShowShadows((v) => !v)}
-                  className={`dnf-btn flex-1 !min-h-[34px] !text-[12px] ${showShadows ? 'dnf-btn-emerald' : ''}`}
-                >
-                  Shadows <TermBadge termId="occlusion" />
-                </button>
+                <div className="flex-1 flex items-center gap-1 min-w-0">
+                  <button
+                    type="button"
+                    onClick={() => setShowShadows((v) => !v)}
+                    aria-pressed={showShadows}
+                    className={`dnf-btn flex-1 !min-h-[34px] !text-[12px] ${showShadows ? 'dnf-btn-emerald' : ''}`}
+                  >
+                    Shadows
+                  </button>
+                  <TermBadge termId="occlusion" />
+                </div>
               </div>
 
               {/* Phase B: Perception Pipeline & Belief Split Curtain (hidden in manual mode — §5) */}
@@ -2358,11 +2496,11 @@ export function ProvingGroundPage() {
                       onClick={() => setUseTrainedPpo((v) => !v)}
                       className={`dnf-btn !min-h-[28px] !py-0.5 !px-2 !text-[10.5px] ${useTrainedPpo ? 'dnf-btn-emerald' : ''}`}
                     >
-                      {useTrainedPpo ? 'Your Trained PPO ✓' : SHIPPED_PPO_ARTIFACT.shipped ? `Shipped PPO (${SHIPPED_PPO_ARTIFACT.evalSummary.completionRatePct}%)` : 'Risk Heuristic'}
+                      {useTrainedPpo ? 'Your Trained PPO ✓' : SHIPPED_PPO_ARTIFACT.shipped ? `Shipped PPO (${SHIPPED_EVAL_200.drivers.rl.native?.completionRatePct ?? 0}%)` : 'Risk Heuristic'}
                     </button>
                   ) : SHIPPED_PPO_ARTIFACT.shipped ? (
                     <Link to="/evolve" className="text-[#2dd4bf] font-mono-tab no-underline hover:underline">
-                      Shipped PPO ({SHIPPED_PPO_ARTIFACT.evalSummary.completionRatePct}%) · Train Yours →
+                      Shipped PPO ({SHIPPED_EVAL_200.drivers.rl.native?.completionRatePct ?? 0}%) · Train Yours →
                     </Link>
                   ) : (
                     <Link to="/evolve" className="text-[#2dd4bf] font-mono-tab no-underline hover:underline">
@@ -2440,6 +2578,31 @@ export function ProvingGroundPage() {
           </>
         )}
       </div>
+
+      <DriveLimitModal
+        open={pendingDrive !== null}
+        sessions={recordedSessions}
+        pendingLabel={pendingDrive?.label ?? 'New Drive'}
+        onReplaceOldest={(oldestId) => {
+          if (pendingDrive) {
+            addRecordedSession(pendingDrive, oldestId);
+            setStatusMsg(`Replaced oldest drive and saved ${pendingDrive.frames.length} frames to Clone Lab!`);
+          }
+          setPendingDrive(null);
+        }}
+        onDeleteSession={(id) => deleteRecordedSession(id)}
+        onSaveNow={() => {
+          if (pendingDrive) {
+            addRecordedSession(pendingDrive);
+            setStatusMsg(`Saved ${pendingDrive.frames.length} human frames to Clone Lab!`);
+          }
+          setPendingDrive(null);
+        }}
+        onCancel={() => {
+          setPendingDrive(null);
+          setStatusMsg('Save canceled. All existing drives were kept.');
+        }}
+      />
     </div>
   );
 }

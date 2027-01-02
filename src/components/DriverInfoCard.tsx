@@ -5,6 +5,7 @@ import type { NeatGenome } from '../ai/neatEngine.ts';
 import type { SerializedPpoCheckpoint } from '../ai/ppoTrainer.ts';
 import {
   DRIVER_DISPLAY,
+  SHIPPED_EVAL_200,
   SHIPPED_NEAT_ARTIFACT,
   SHIPPED_PPO_ARTIFACT,
   type DriverDisplaySpec,
@@ -67,10 +68,16 @@ export function resolveDriverProvenance(args: {
   const { driverId, activeSource, activeCloneModel, activeNeatModel, activePpoModel } = args;
 
   if (driverId === 'math') {
+    const ev = SHIPPED_EVAL_200.drivers.math.native;
+    const statsNote = ev
+      ? ` · ${SHIPPED_EVAL_200.seedCount} unseen roads: ${ev.finishedCount}/${ev.totalSeeds} finished (${ev.completionRatePct}%, ${ev.crashFreePct}% crash-free)`
+      : '';
     return {
       sourceLabel: 'Rule-Based (No Training Needed)',
-      badgeLine: 'Source: Rule-Based (No Training Needed) · Fixed physics equations & safety checks',
-      howMadeText: 'Written rules and physics equations (no AI training needed).',
+      badgeLine: `Source: Rule-Based (No Training Needed) · Fixed physics equations & safety checks${statsNote}`,
+      howMadeText: ev
+        ? `Written rules and physics equations (no AI training needed). ${SHIPPED_EVAL_200.seedCount}-road eval: ${ev.completionRatePct}% completed (${ev.completionCi95.lowPct}–${ev.completionCi95.highPct}% 95% CI), ${ev.crashFreePct}% crash-free.`
+        : 'Written rules and physics equations (no AI training needed).',
     };
   }
 
@@ -129,29 +136,30 @@ export function resolveDriverProvenance(args: {
     };
   }
 
-  // Built-in Sample (only when NO custom model is active)
+  // Built-in Sample (only when NO custom model is active) — reads strictly from shippedEval200.json
   if (driverId === 'neat') {
+    const ev = SHIPPED_EVAL_200.drivers.neat.native;
     return {
       sourceLabel: 'Built-in Sample',
-      badgeLine: `Source: Built-in Sample · Seed ${SHIPPED_NEAT_ARTIFACT.seed} · ${SHIPPED_NEAT_ARTIFACT.generations} gens · Unseen roads: ${SHIPPED_NEAT_ARTIFACT.evalSummary.finished}/${SHIPPED_NEAT_ARTIFACT.evalSummary.episodes} finished (${SHIPPED_NEAT_ARTIFACT.evalSummary.completionRatePct}%)`,
+      badgeLine: ev
+        ? `Source: Built-in Sample · Seed ${SHIPPED_NEAT_ARTIFACT.seed} · ${SHIPPED_NEAT_ARTIFACT.generations} gens · ${SHIPPED_EVAL_200.seedCount} unseen roads: ${ev.finishedCount}/${ev.totalSeeds} finished (${ev.completionRatePct}%, CI ${ev.completionCi95.lowPct}–${ev.completionCi95.highPct}%)`
+        : `Source: Built-in Sample · Seed ${SHIPPED_NEAT_ARTIFACT.seed} · ${SHIPPED_NEAT_ARTIFACT.generations} gens`,
       howMadeText: DRIVER_DISPLAY.neat.howMade,
     };
   }
 
   if (driverId === 'rl') {
-    if (SHIPPED_PPO_ARTIFACT.shipped) {
-      const finCount = Math.round(
-        (SHIPPED_PPO_ARTIFACT.evalSummary.completionRatePct / 100) * SHIPPED_PPO_ARTIFACT.evalSummary.episodes
-      );
+    const ev = SHIPPED_EVAL_200.drivers.rl.native;
+    if (SHIPPED_PPO_ARTIFACT.shipped && ev) {
       return {
         sourceLabel: 'Built-in Sample',
-        badgeLine: `Source: Built-in Sample · Seed ${SHIPPED_PPO_ARTIFACT.seed} · ${SHIPPED_PPO_ARTIFACT.rewardCurve.length} rounds · No shield · Unseen roads: ${finCount}/${SHIPPED_PPO_ARTIFACT.evalSummary.episodes} finished (${SHIPPED_PPO_ARTIFACT.evalSummary.completionRatePct}%)`,
+        badgeLine: `Source: Built-in Sample · Seed ${SHIPPED_PPO_ARTIFACT.seed} · ${SHIPPED_PPO_ARTIFACT.rewardCurve.length} rounds · No shield · ${SHIPPED_EVAL_200.seedCount} unseen roads: ${ev.finishedCount}/${ev.totalSeeds} finished (${ev.completionRatePct}%, CI ${ev.completionCi95.lowPct}–${ev.completionCi95.highPct}%)`,
         howMadeText: DRIVER_DISPLAY.rl.howMade,
       };
     }
     return {
       sourceLabel: 'Built-in Sample',
-      badgeLine: `Source: Built-in Sample · Locked (${SHIPPED_PPO_ARTIFACT.evalSummary.completionRatePct}% unseen completion)`,
+      badgeLine: `Source: Built-in Sample · Locked (train in Evolution Lab)`,
       howMadeText: DRIVER_DISPLAY.rl.howMade,
     };
   }
@@ -298,8 +306,7 @@ export function DriverInfoCard({
           Built-in check: {SHIPPED_PPO_ARTIFACT.rewardCurve.length} PPO rounds improved reward from{' '}
           {SHIPPED_PPO_ARTIFACT.rewardCurve[0]?.avgReward} to{' '}
           {SHIPPED_PPO_ARTIFACT.rewardCurve[SHIPPED_PPO_ARTIFACT.rewardCurve.length - 1]?.avgReward},
-          but raw unseen completion was {SHIPPED_PPO_ARTIFACT.evalSummary.completionRatePct}% (bar:{' '}
-          {SHIPPED_PPO_ARTIFACT.passBar.minCompletionRatePct}%).
+          but it did not clear the unseen-road bar ({SHIPPED_PPO_ARTIFACT.passBar.minCompletionRatePct}%).
         </div>
       )}
     </div>

@@ -87,7 +87,7 @@ export function TopBar({ subtitle }: { subtitle?: string }) {
         <Link
           to="/"
           className="inline-flex items-center gap-1.5 sm:gap-2 no-underline text-[#f2f4f8] shrink-0 min-h-[44px] py-1"
-          aria-label="DriverNotFound Home"
+          title="DriverNotFound Home"
         >
           <span className="w-[26px] h-[26px] sm:w-7 sm:h-7 rounded-[4px] bg-[#d98a4a]/15 border border-[#d98a4a]/50 flex items-center justify-center text-[#f5b982] font-mono-tab text-[11px] sm:text-[12px] font-bold shrink-0">
             404
@@ -211,7 +211,6 @@ export function TopBar({ subtitle }: { subtitle?: string }) {
         <Link
           to="/home"
           className="lg:hidden inline-flex items-center justify-center px-2 min-[400px]:px-2.5 min-h-[44px] rounded-[5px] bg-[#121822] border border-[rgba(180,194,214,0.28)] font-mono-tab text-[12px] text-[#e6edf7] no-underline whitespace-nowrap hover:border-[#4ade80]/60 transition-colors"
-          aria-label="Go to Your Journey Home"
           title="Your 5-chapter learning path"
         >
           <span className="min-[400px]:hidden">Path</span>
@@ -243,7 +242,7 @@ export function TopBar({ subtitle }: { subtitle?: string }) {
           onClick={toggleLens}
           className="hidden sm:inline-flex items-center justify-center gap-1 px-2.5 py-1 min-h-[44px] lg:min-h-[34px] rounded-[5px] bg-[#121822] border border-[rgba(56,189,248,0.38)] font-mono-tab text-[11px] font-medium text-[#7dd3fc] cursor-pointer whitespace-nowrap hover:border-[#38bdf8]/80 transition-colors"
           title={lens === 'plain' ? 'Simple Mode — tap for Expert engineering details (Key E)' : 'Expert Mode — tap for Simple everyday English (Key E)'}
-          aria-label={lens === 'plain' ? 'Switch to Expert mode' : 'Switch to Simple mode'}
+          aria-label={lens === 'plain' ? 'Simple mode — switch to Expert' : 'Expert mode — switch to Simple'}
         >
           {lens === 'plain' ? 'Simple' : 'Expert'}
         </button>

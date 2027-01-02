@@ -86,7 +86,11 @@ export function MathTex({ latex, displayMode = false, className = '', ariaLabel 
 
   if (!rendered.ok) {
     return (
-      <span className={`font-mono-tab ${className}`} aria-label={ariaLabel}>
+      <span
+        className={`font-mono-tab ${className}`}
+        role={ariaLabel ? 'img' : undefined}
+        aria-label={ariaLabel}
+      >
         {rendered.html}
       </span>
     );
@@ -96,6 +100,7 @@ export function MathTex({ latex, displayMode = false, className = '', ariaLabel 
     return (
       <div
         className={`katex-workshop overflow-x-auto ${className}`}
+        role={ariaLabel ? 'img' : undefined}
         aria-label={ariaLabel}
         dangerouslySetInnerHTML={{ __html: rendered.html }}
       />
@@ -105,6 +110,7 @@ export function MathTex({ latex, displayMode = false, className = '', ariaLabel 
   return (
     <span
       className={`katex-workshop inline-block align-middle ${className}`}
+      role={ariaLabel ? 'img' : undefined}
       aria-label={ariaLabel}
       dangerouslySetInnerHTML={{ __html: rendered.html }}
     />

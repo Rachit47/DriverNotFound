@@ -1,0 +1,1618 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2027-01-02T07:44:26.114Z",
+  "physicsModel": "phase1-path-ttc-actuator-v1",
+  "durationMeters": 340,
+  "maxSteps": 2852,
+  "seedCount": 200,
+  "trainEvalOverlapCount": 0,
+  "seeds": [
+    {
+      "seed": 505000,
+      "corridorId": "hyderabad-orr",
+      "weather": "dry",
+      "chaosRate": 0.12,
+      "trafficCount": 12
+    },
+    {
+      "seed": 505041,
+      "corridorId": "bengaluru-orr",
+      "weather": "monsoon",
+      "chaosRate": 0.2,
+      "trafficCount": 13
+    },
+    {
+      "seed": 505082,
+      "corridorId": "mumbai-sea-link",
+      "weather": "fog",
+      "chaosRate": 0.28,
+      "trafficCount": 14
+    },
+    {
+      "seed": 505123,
+      "corridorId": "indore-corridor",
+      "weather": "wet",
+      "chaosRate": 0.36,
+      "trafficCount": 15
+    },
+    {
+      "seed": 505164,
+      "corridorId": "agra-lucknow",
+      "weather": "dry",
+      "chaosRate": 0.44,
+      "trafficCount": 16
+    },
+    {
+      "seed": 505205,
+      "corridorId": "sector-09",
+      "weather": "monsoon",
+      "chaosRate": 0.52,
+      "trafficCount": 17
+    },
+    {
+      "seed": 505246,
+      "corridorId": "nh-909",
+      "weather": "fog",
+      "chaosRate": 0.12,
+      "trafficCount": 18
+    },
+    {
+      "seed": 505287,
+      "corridorId": "hyderabad-orr",
+      "weather": "wet",
+      "chaosRate": 0.2,
+      "trafficCount": 19
+    },
+    {
+      "seed": 505328,
+      "corridorId": "bengaluru-orr",
+      "weather": "dry",
+      "chaosRate": 0.28,
+      "trafficCount": 20
+    },
+    {
+      "seed": 505369,
+      "corridorId": "mumbai-sea-link",
+      "weather": "monsoon",
+      "chaosRate": 0.36,
+      "trafficCount": 21
+    },
+    {
+      "seed": 505410,
+      "corridorId": "indore-corridor",
+      "weather": "fog",
+      "chaosRate": 0.44,
+      "trafficCount": 22
+    },
+    {
+      "seed": 505451,
+      "corridorId": "agra-lucknow",
+      "weather": "wet",
+      "chaosRate": 0.52,
+      "trafficCount": 23
+    },
+    {
+      "seed": 505492,
+      "corridorId": "sector-09",
+      "weather": "dry",
+      "chaosRate": 0.12,
+      "trafficCount": 12
+    },
+    {
+      "seed": 505533,
+      "corridorId": "nh-909",
+      "weather": "monsoon",
+      "chaosRate": 0.2,
+      "trafficCount": 13
+    },
+    {
+      "seed": 505574,
+      "corridorId": "hyderabad-orr",
+      "weather": "fog",
+      "chaosRate": 0.28,
+      "trafficCount": 14
+    },
+    {
+      "seed": 505615,
+      "corridorId": "bengaluru-orr",
+      "weather": "wet",
+      "chaosRate": 0.36,
+      "trafficCount": 15
+    },
+    {
+      "seed": 505656,
+      "corridorId": "mumbai-sea-link",
+      "weather": "dry",
+      "chaosRate": 0.44,
+      "trafficCount": 16
+    },
+    {
+      "seed": 505697,
+      "corridorId": "indore-corridor",
+      "weather": "monsoon",
+      "chaosRate": 0.52,
+      "trafficCount": 17
+    },
+    {
+      "seed": 505738,
+      "corridorId": "agra-lucknow",
+      "weather": "fog",
+      "chaosRate": 0.12,
+      "trafficCount": 18
+    },
+    {
+      "seed": 505779,
+      "corridorId": "sector-09",
+      "weather": "wet",
+      "chaosRate": 0.2,
+      "trafficCount": 19
+    },
+    {
+      "seed": 505820,
+      "corridorId": "nh-909",
+      "weather": "dry",
+      "chaosRate": 0.28,
+      "trafficCount": 20
+    },
+    {
+      "seed": 505861,
+      "corridorId": "hyderabad-orr",
+      "weather": "monsoon",
+      "chaosRate": 0.36,
+      "trafficCount": 21
+    },
+    {
+      "seed": 505902,
+      "corridorId": "bengaluru-orr",
+      "weather": "fog",
+      "chaosRate": 0.44,
+      "trafficCount": 22
+    },
+    {
+      "seed": 505943,
+      "corridorId": "mumbai-sea-link",
+      "weather": "wet",
+      "chaosRate": 0.52,
+      "trafficCount": 23
+    },
+    {
+      "seed": 505984,
+      "corridorId": "indore-corridor",
+      "weather": "dry",
+      "chaosRate": 0.12,
+      "trafficCount": 12
+    },
+    {
+      "seed": 506025,
+      "corridorId": "agra-lucknow",
+      "weather": "monsoon",
+      "chaosRate": 0.2,
+      "trafficCount": 13
+    },
+    {
+      "seed": 506066,
+      "corridorId": "sector-09",
+      "weather": "fog",
+      "chaosRate": 0.28,
+      "trafficCount": 14
+    },
+    {
+      "seed": 506107,
+      "corridorId": "nh-909",
+      "weather": "wet",
+      "chaosRate": 0.36,
+      "trafficCount": 15
+    },
+    {
+      "seed": 506148,
+      "corridorId": "hyderabad-orr",
+      "weather": "dry",
+      "chaosRate": 0.44,
+      "trafficCount": 16
+    },
+    {
+      "seed": 506189,
+      "corridorId": "bengaluru-orr",
+      "weather": "monsoon",
+      "chaosRate": 0.52,
+      "trafficCount": 17
+    },
+    {
+      "seed": 506230,
+      "corridorId": "mumbai-sea-link",
+      "weather": "fog",
+      "chaosRate": 0.12,
+      "trafficCount": 18
+    },
+    {
+      "seed": 506271,
+      "corridorId": "indore-corridor",
+      "weather": "wet",
+      "chaosRate": 0.2,
+      "trafficCount": 19
+    },
+    {
+      "seed": 506312,
+      "corridorId": "agra-lucknow",
+      "weather": "dry",
+      "chaosRate": 0.28,
+      "trafficCount": 20
+    },
+    {
+      "seed": 506353,
+      "corridorId": "sector-09",
+      "weather": "monsoon",
+      "chaosRate": 0.36,
+      "trafficCount": 21
+    },
+    {
+      "seed": 506394,
+      "corridorId": "nh-909",
+      "weather": "fog",
+      "chaosRate": 0.44,
+      "trafficCount": 22
+    },
+    {
+      "seed": 506435,
+      "corridorId": "hyderabad-orr",
+      "weather": "wet",
+      "chaosRate": 0.52,
+      "trafficCount": 23
+    },
+    {
+      "seed": 506476,
+      "corridorId": "bengaluru-orr",
+      "weather": "dry",
+      "chaosRate": 0.12,
+      "trafficCount": 12
+    },
+    {
+      "seed": 506517,
+      "corridorId": "mumbai-sea-link",
+      "weather": "monsoon",
+      "chaosRate": 0.2,
+      "trafficCount": 13
+    },
+    {
+      "seed": 506558,
+      "corridorId": "indore-corridor",
+      "weather": "fog",
+      "chaosRate": 0.28,
+      "trafficCount": 14
+    },
+    {
+      "seed": 506599,
+      "corridorId": "agra-lucknow",
+      "weather": "wet",
+      "chaosRate": 0.36,
+      "trafficCount": 15
+    },
+    {
+      "seed": 506640,
+      "corridorId": "sector-09",
+      "weather": "dry",
+      "chaosRate": 0.44,
+      "trafficCount": 16
+    },
+    {
+      "seed": 506681,
+      "corridorId": "nh-909",
+      "weather": "monsoon",
+      "chaosRate": 0.52,
+      "trafficCount": 17
+    },
+    {
+      "seed": 506722,
+      "corridorId": "hyderabad-orr",
+      "weather": "fog",
+      "chaosRate": 0.12,
+      "trafficCount": 18
+    },
+    {
+      "seed": 506763,
+      "corridorId": "bengaluru-orr",
+      "weather": "wet",
+      "chaosRate": 0.2,
+      "trafficCount": 19
+    },
+    {
+      "seed": 506804,
+      "corridorId": "mumbai-sea-link",
+      "weather": "dry",
+      "chaosRate": 0.28,
+      "trafficCount": 20
+    },
+    {
+      "seed": 506845,
+      "corridorId": "indore-corridor",
+      "weather": "monsoon",
+      "chaosRate": 0.36,
+      "trafficCount": 21
+    },
+    {
+      "seed": 506886,
+      "corridorId": "agra-lucknow",
+      "weather": "fog",
+      "chaosRate": 0.44,
+      "trafficCount": 22
+    },
+    {
+      "seed": 506927,
+      "corridorId": "sector-09",
+      "weather": "wet",
+      "chaosRate": 0.52,
+      "trafficCount": 23
+    },
+    {
+      "seed": 506968,
+      "corridorId": "nh-909",
+      "weather": "dry",
+      "chaosRate": 0.12,
+      "trafficCount": 12
+    },
+    {
+      "seed": 507009,
+      "corridorId": "hyderabad-orr",
+      "weather": "monsoon",
+      "chaosRate": 0.2,
+      "trafficCount": 13
+    },
+    {
+      "seed": 507050,
+      "corridorId": "bengaluru-orr",
+      "weather": "fog",
+      "chaosRate": 0.28,
+      "trafficCount": 14
+    },
+    {
+      "seed": 507091,
+      "corridorId": "mumbai-sea-link",
+      "weather": "wet",
+      "chaosRate": 0.36,
+      "trafficCount": 15
+    },
+    {
+      "seed": 507132,
+      "corridorId": "indore-corridor",
+      "weather": "dry",
+      "chaosRate": 0.44,
+      "trafficCount": 16
+    },
+    {
+      "seed": 507173,
+      "corridorId": "agra-lucknow",
+      "weather": "monsoon",
+      "chaosRate": 0.52,
+      "trafficCount": 17
+    },
+    {
+      "seed": 507214,
+      "corridorId": "sector-09",
+      "weather": "fog",
+      "chaosRate": 0.12,
+      "trafficCount": 18
+    },
+    {
+      "seed": 507255,
+      "corridorId": "nh-909",
+      "weather": "wet",
+      "chaosRate": 0.2,
+      "trafficCount": 19
+    },
+    {
+      "seed": 507296,
+      "corridorId": "hyderabad-orr",
+      "weather": "dry",
+      "chaosRate": 0.28,
+      "trafficCount": 20
+    },
+    {
+      "seed": 507337,
+      "corridorId": "bengaluru-orr",
+      "weather": "monsoon",
+      "chaosRate": 0.36,
+      "trafficCount": 21
+    },
+    {
+      "seed": 507378,
+      "corridorId": "mumbai-sea-link",
+      "weather": "fog",
+      "chaosRate": 0.44,
+      "trafficCount": 22
+    },
+    {
+      "seed": 507419,
+      "corridorId": "indore-corridor",
+      "weather": "wet",
+      "chaosRate": 0.52,
+      "trafficCount": 23
+    },
+    {
+      "seed": 507460,
+      "corridorId": "agra-lucknow",
+      "weather": "dry",
+      "chaosRate": 0.12,
+      "trafficCount": 12
+    },
+    {
+      "seed": 507501,
+      "corridorId": "sector-09",
+      "weather": "monsoon",
+      "chaosRate": 0.2,
+      "trafficCount": 13
+    },
+    {
+      "seed": 507542,
+      "corridorId": "nh-909",
+      "weather": "fog",
+      "chaosRate": 0.28,
+      "trafficCount": 14
+    },
+    {
+      "seed": 507583,
+      "corridorId": "hyderabad-orr",
+      "weather": "wet",
+      "chaosRate": 0.36,
+      "trafficCount": 15
+    },
+    {
+      "seed": 507624,
+      "corridorId": "bengaluru-orr",
+      "weather": "dry",
+      "chaosRate": 0.44,
+      "trafficCount": 16
+    },
+    {
+      "seed": 507665,
+      "corridorId": "mumbai-sea-link",
+      "weather": "monsoon",
+      "chaosRate": 0.52,
+      "trafficCount": 17
+    },
+    {
+      "seed": 507706,
+      "corridorId": "indore-corridor",
+      "weather": "fog",
+      "chaosRate": 0.12,
+      "trafficCount": 18
+    },
+    {
+      "seed": 507747,
+      "corridorId": "agra-lucknow",
+      "weather": "wet",
+      "chaosRate": 0.2,
+      "trafficCount": 19
+    },
+    {
+      "seed": 507788,
+      "corridorId": "sector-09",
+      "weather": "dry",
+      "chaosRate": 0.28,
+      "trafficCount": 20
+    },
+    {
+      "seed": 507829,
+      "corridorId": "nh-909",
+      "weather": "monsoon",
+      "chaosRate": 0.36,
+      "trafficCount": 21
+    },
+    {
+      "seed": 507870,
+      "corridorId": "hyderabad-orr",
+      "weather": "fog",
+      "chaosRate": 0.44,
+      "trafficCount": 22
+    },
+    {
+      "seed": 507911,
+      "corridorId": "bengaluru-orr",
+      "weather": "wet",
+      "chaosRate": 0.52,
+      "trafficCount": 23
+    },
+    {
+      "seed": 507952,
+      "corridorId": "mumbai-sea-link",
+      "weather": "dry",
+      "chaosRate": 0.12,
+      "trafficCount": 12
+    },
+    {
+      "seed": 507993,
+      "corridorId": "indore-corridor",
+      "weather": "monsoon",
+      "chaosRate": 0.2,
+      "trafficCount": 13
+    },
+    {
+      "seed": 508034,
+      "corridorId": "agra-lucknow",
+      "weather": "fog",
+      "chaosRate": 0.28,
+      "trafficCount": 14
+    },
+    {
+      "seed": 508075,
+      "corridorId": "sector-09",
+      "weather": "wet",
+      "chaosRate": 0.36,
+      "trafficCount": 15
+    },
+    {
+      "seed": 508116,
+      "corridorId": "nh-909",
+      "weather": "dry",
+      "chaosRate": 0.44,
+      "trafficCount": 16
+    },
+    {
+      "seed": 508157,
+      "corridorId": "hyderabad-orr",
+      "weather": "monsoon",
+      "chaosRate": 0.52,
+      "trafficCount": 17
+    },
+    {
+      "seed": 508198,
+      "corridorId": "bengaluru-orr",
+      "weather": "fog",
+      "chaosRate": 0.12,
+      "trafficCount": 18
+    },
+    {
+      "seed": 508239,
+      "corridorId": "mumbai-sea-link",
+      "weather": "wet",
+      "chaosRate": 0.2,
+      "trafficCount": 19
+    },
+    {
+      "seed": 508280,
+      "corridorId": "indore-corridor",
+      "weather": "dry",
+      "chaosRate": 0.28,
+      "trafficCount": 20
+    },
+    {
+      "seed": 508321,
+      "corridorId": "agra-lucknow",
+      "weather": "monsoon",
+      "chaosRate": 0.36,
+      "trafficCount": 21
+    },
+    {
+      "seed": 508362,
+      "corridorId": "sector-09",
+      "weather": "fog",
+      "chaosRate": 0.44,
+      "trafficCount": 22
+    },
+    {
+      "seed": 508403,
+      "corridorId": "nh-909",
+      "weather": "wet",
+      "chaosRate": 0.52,
+      "trafficCount": 23
+    },
+    {
+      "seed": 508444,
+      "corridorId": "hyderabad-orr",
+      "weather": "dry",
+      "chaosRate": 0.12,
+      "trafficCount": 12
+    },
+    {
+      "seed": 508485,
+      "corridorId": "bengaluru-orr",
+      "weather": "monsoon",
+      "chaosRate": 0.2,
+      "trafficCount": 13
+    },
+    {
+      "seed": 508526,
+      "corridorId": "mumbai-sea-link",
+      "weather": "fog",
+      "chaosRate": 0.28,
+      "trafficCount": 14
+    },
+    {
+      "seed": 508567,
+      "corridorId": "indore-corridor",
+      "weather": "wet",
+      "chaosRate": 0.36,
+      "trafficCount": 15
+    },
+    {
+      "seed": 508608,
+      "corridorId": "agra-lucknow",
+      "weather": "dry",
+      "chaosRate": 0.44,
+      "trafficCount": 16
+    },
+    {
+      "seed": 508649,
+      "corridorId": "sector-09",
+      "weather": "monsoon",
+      "chaosRate": 0.52,
+      "trafficCount": 17
+    },
+    {
+      "seed": 508690,
+      "corridorId": "nh-909",
+      "weather": "fog",
+      "chaosRate": 0.12,
+      "trafficCount": 18
+    },
+    {
+      "seed": 508731,
+      "corridorId": "hyderabad-orr",
+      "weather": "wet",
+      "chaosRate": 0.2,
+      "trafficCount": 19
+    },
+    {
+      "seed": 508772,
+      "corridorId": "bengaluru-orr",
+      "weather": "dry",
+      "chaosRate": 0.28,
+      "trafficCount": 20
+    },
+    {
+      "seed": 508813,
+      "corridorId": "mumbai-sea-link",
+      "weather": "monsoon",
+      "chaosRate": 0.36,
+      "trafficCount": 21
+    },
+    {
+      "seed": 508854,
+      "corridorId": "indore-corridor",
+      "weather": "fog",
+      "chaosRate": 0.44,
+      "trafficCount": 22
+    },
+    {
+      "seed": 508895,
+      "corridorId": "agra-lucknow",
+      "weather": "wet",
+      "chaosRate": 0.52,
+      "trafficCount": 23
+    },
+    {
+      "seed": 508936,
+      "corridorId": "sector-09",
+      "weather": "dry",
+      "chaosRate": 0.12,
+      "trafficCount": 12
+    },
+    {
+      "seed": 508977,
+      "corridorId": "nh-909",
+      "weather": "monsoon",
+      "chaosRate": 0.2,
+      "trafficCount": 13
+    },
+    {
+      "seed": 509018,
+      "corridorId": "hyderabad-orr",
+      "weather": "fog",
+      "chaosRate": 0.28,
+      "trafficCount": 14
+    },
+    {
+      "seed": 509059,
+      "corridorId": "bengaluru-orr",
+      "weather": "wet",
+      "chaosRate": 0.36,
+      "trafficCount": 15
+    },
+    {
+      "seed": 509100,
+      "corridorId": "mumbai-sea-link",
+      "weather": "dry",
+      "chaosRate": 0.44,
+      "trafficCount": 16
+    },
+    {
+      "seed": 509141,
+      "corridorId": "indore-corridor",
+      "weather": "monsoon",
+      "chaosRate": 0.52,
+      "trafficCount": 17
+    },
+    {
+      "seed": 509182,
+      "corridorId": "agra-lucknow",
+      "weather": "fog",
+      "chaosRate": 0.12,
+      "trafficCount": 18
+    },
+    {
+      "seed": 509223,
+      "corridorId": "sector-09",
+      "weather": "wet",
+      "chaosRate": 0.2,
+      "trafficCount": 19
+    },
+    {
+      "seed": 509264,
+      "corridorId": "nh-909",
+      "weather": "dry",
+      "chaosRate": 0.28,
+      "trafficCount": 20
+    },
+    {
+      "seed": 509305,
+      "corridorId": "hyderabad-orr",
+      "weather": "monsoon",
+      "chaosRate": 0.36,
+      "trafficCount": 21
+    },
+    {
+      "seed": 509346,
+      "corridorId": "bengaluru-orr",
+      "weather": "fog",
+      "chaosRate": 0.44,
+      "trafficCount": 22
+    },
+    {
+      "seed": 509387,
+      "corridorId": "mumbai-sea-link",
+      "weather": "wet",
+      "chaosRate": 0.52,
+      "trafficCount": 23
+    },
+    {
+      "seed": 509428,
+      "corridorId": "indore-corridor",
+      "weather": "dry",
+      "chaosRate": 0.12,
+      "trafficCount": 12
+    },
+    {
+      "seed": 509469,
+      "corridorId": "agra-lucknow",
+      "weather": "monsoon",
+      "chaosRate": 0.2,
+      "trafficCount": 13
+    },
+    {
+      "seed": 509510,
+      "corridorId": "sector-09",
+      "weather": "fog",
+      "chaosRate": 0.28,
+      "trafficCount": 14
+    },
+    {
+      "seed": 509551,
+      "corridorId": "nh-909",
+      "weather": "wet",
+      "chaosRate": 0.36,
+      "trafficCount": 15
+    },
+    {
+      "seed": 509592,
+      "corridorId": "hyderabad-orr",
+      "weather": "dry",
+      "chaosRate": 0.44,
+      "trafficCount": 16
+    },
+    {
+      "seed": 509633,
+      "corridorId": "bengaluru-orr",
+      "weather": "monsoon",
+      "chaosRate": 0.52,
+      "trafficCount": 17
+    },
+    {
+      "seed": 509674,
+      "corridorId": "mumbai-sea-link",
+      "weather": "fog",
+      "chaosRate": 0.12,
+      "trafficCount": 18
+    },
+    {
+      "seed": 509715,
+      "corridorId": "indore-corridor",
+      "weather": "wet",
+      "chaosRate": 0.2,
+      "trafficCount": 19
+    },
+    {
+      "seed": 509756,
+      "corridorId": "agra-lucknow",
+      "weather": "dry",
+      "chaosRate": 0.28,
+      "trafficCount": 20
+    },
+    {
+      "seed": 509797,
+      "corridorId": "sector-09",
+      "weather": "monsoon",
+      "chaosRate": 0.36,
+      "trafficCount": 21
+    },
+    {
+      "seed": 509838,
+      "corridorId": "nh-909",
+      "weather": "fog",
+      "chaosRate": 0.44,
+      "trafficCount": 22
+    },
+    {
+      "seed": 509879,
+      "corridorId": "hyderabad-orr",
+      "weather": "wet",
+      "chaosRate": 0.52,
+      "trafficCount": 23
+    },
+    {
+      "seed": 509920,
+      "corridorId": "bengaluru-orr",
+      "weather": "dry",
+      "chaosRate": 0.12,
+      "trafficCount": 12
+    },
+    {
+      "seed": 509961,
+      "corridorId": "mumbai-sea-link",
+      "weather": "monsoon",
+      "chaosRate": 0.2,
+      "trafficCount": 13
+    },
+    {
+      "seed": 510002,
+      "corridorId": "indore-corridor",
+      "weather": "fog",
+      "chaosRate": 0.28,
+      "trafficCount": 14
+    },
+    {
+      "seed": 510043,
+      "corridorId": "agra-lucknow",
+      "weather": "wet",
+      "chaosRate": 0.36,
+      "trafficCount": 15
+    },
+    {
+      "seed": 510084,
+      "corridorId": "sector-09",
+      "weather": "dry",
+      "chaosRate": 0.44,
+      "trafficCount": 16
+    },
+    {
+      "seed": 510125,
+      "corridorId": "nh-909",
+      "weather": "monsoon",
+      "chaosRate": 0.52,
+      "trafficCount": 17
+    },
+    {
+      "seed": 510166,
+      "corridorId": "hyderabad-orr",
+      "weather": "fog",
+      "chaosRate": 0.12,
+      "trafficCount": 18
+    },
+    {
+      "seed": 510207,
+      "corridorId": "bengaluru-orr",
+      "weather": "wet",
+      "chaosRate": 0.2,
+      "trafficCount": 19
+    },
+    {
+      "seed": 510248,
+      "corridorId": "mumbai-sea-link",
+      "weather": "dry",
+      "chaosRate": 0.28,
+      "trafficCount": 20
+    },
+    {
+      "seed": 510289,
+      "corridorId": "indore-corridor",
+      "weather": "monsoon",
+      "chaosRate": 0.36,
+      "trafficCount": 21
+    },
+    {
+      "seed": 510330,
+      "corridorId": "agra-lucknow",
+      "weather": "fog",
+      "chaosRate": 0.44,
+      "trafficCount": 22
+    },
+    {
+      "seed": 510371,
+      "corridorId": "sector-09",
+      "weather": "wet",
+      "chaosRate": 0.52,
+      "trafficCount": 23
+    },
+    {
+      "seed": 510412,
+      "corridorId": "nh-909",
+      "weather": "dry",
+      "chaosRate": 0.12,
+      "trafficCount": 12
+    },
+    {
+      "seed": 510453,
+      "corridorId": "hyderabad-orr",
+      "weather": "monsoon",
+      "chaosRate": 0.2,
+      "trafficCount": 13
+    },
+    {
+      "seed": 510494,
+      "corridorId": "bengaluru-orr",
+      "weather": "fog",
+      "chaosRate": 0.28,
+      "trafficCount": 14
+    },
+    {
+      "seed": 510535,
+      "corridorId": "mumbai-sea-link",
+      "weather": "wet",
+      "chaosRate": 0.36,
+      "trafficCount": 15
+    },
+    {
+      "seed": 510576,
+      "corridorId": "indore-corridor",
+      "weather": "dry",
+      "chaosRate": 0.44,
+      "trafficCount": 16
+    },
+    {
+      "seed": 510617,
+      "corridorId": "agra-lucknow",
+      "weather": "monsoon",
+      "chaosRate": 0.52,
+      "trafficCount": 17
+    },
+    {
+      "seed": 510658,
+      "corridorId": "sector-09",
+      "weather": "fog",
+      "chaosRate": 0.12,
+      "trafficCount": 18
+    },
+    {
+      "seed": 510699,
+      "corridorId": "nh-909",
+      "weather": "wet",
+      "chaosRate": 0.2,
+      "trafficCount": 19
+    },
+    {
+      "seed": 510740,
+      "corridorId": "hyderabad-orr",
+      "weather": "dry",
+      "chaosRate": 0.28,
+      "trafficCount": 20
+    },
+    {
+      "seed": 510781,
+      "corridorId": "bengaluru-orr",
+      "weather": "monsoon",
+      "chaosRate": 0.36,
+      "trafficCount": 21
+    },
+    {
+      "seed": 510822,
+      "corridorId": "mumbai-sea-link",
+      "weather": "fog",
+      "chaosRate": 0.44,
+      "trafficCount": 22
+    },
+    {
+      "seed": 510863,
+      "corridorId": "indore-corridor",
+      "weather": "wet",
+      "chaosRate": 0.52,
+      "trafficCount": 23
+    },
+    {
+      "seed": 510904,
+      "corridorId": "agra-lucknow",
+      "weather": "dry",
+      "chaosRate": 0.12,
+      "trafficCount": 12
+    },
+    {
+      "seed": 510945,
+      "corridorId": "sector-09",
+      "weather": "monsoon",
+      "chaosRate": 0.2,
+      "trafficCount": 13
+    },
+    {
+      "seed": 510986,
+      "corridorId": "nh-909",
+      "weather": "fog",
+      "chaosRate": 0.28,
+      "trafficCount": 14
+    },
+    {
+      "seed": 511027,
+      "corridorId": "hyderabad-orr",
+      "weather": "wet",
+      "chaosRate": 0.36,
+      "trafficCount": 15
+    },
+    {
+      "seed": 511068,
+      "corridorId": "bengaluru-orr",
+      "weather": "dry",
+      "chaosRate": 0.44,
+      "trafficCount": 16
+    },
+    {
+      "seed": 511109,
+      "corridorId": "mumbai-sea-link",
+      "weather": "monsoon",
+      "chaosRate": 0.52,
+      "trafficCount": 17
+    },
+    {
+      "seed": 511150,
+      "corridorId": "indore-corridor",
+      "weather": "fog",
+      "chaosRate": 0.12,
+      "trafficCount": 18
+    },
+    {
+      "seed": 511191,
+      "corridorId": "agra-lucknow",
+      "weather": "wet",
+      "chaosRate": 0.2,
+      "trafficCount": 19
+    },
+    {
+      "seed": 511232,
+      "corridorId": "sector-09",
+      "weather": "dry",
+      "chaosRate": 0.28,
+      "trafficCount": 20
+    },
+    {
+      "seed": 511273,
+      "corridorId": "nh-909",
+      "weather": "monsoon",
+      "chaosRate": 0.36,
+      "trafficCount": 21
+    },
+    {
+      "seed": 511314,
+      "corridorId": "hyderabad-orr",
+      "weather": "fog",
+      "chaosRate": 0.44,
+      "trafficCount": 22
+    },
+    {
+      "seed": 511355,
+      "corridorId": "bengaluru-orr",
+      "weather": "wet",
+      "chaosRate": 0.52,
+      "trafficCount": 23
+    },
+    {
+      "seed": 511396,
+      "corridorId": "mumbai-sea-link",
+      "weather": "dry",
+      "chaosRate": 0.12,
+      "trafficCount": 12
+    },
+    {
+      "seed": 511437,
+      "corridorId": "indore-corridor",
+      "weather": "monsoon",
+      "chaosRate": 0.2,
+      "trafficCount": 13
+    },
+    {
+      "seed": 511478,
+      "corridorId": "agra-lucknow",
+      "weather": "fog",
+      "chaosRate": 0.28,
+      "trafficCount": 14
+    },
+    {
+      "seed": 511519,
+      "corridorId": "sector-09",
+      "weather": "wet",
+      "chaosRate": 0.36,
+      "trafficCount": 15
+    },
+    {
+      "seed": 511560,
+      "corridorId": "nh-909",
+      "weather": "dry",
+      "chaosRate": 0.44,
+      "trafficCount": 16
+    },
+    {
+      "seed": 511601,
+      "corridorId": "hyderabad-orr",
+      "weather": "monsoon",
+      "chaosRate": 0.52,
+      "trafficCount": 17
+    },
+    {
+      "seed": 511642,
+      "corridorId": "bengaluru-orr",
+      "weather": "fog",
+      "chaosRate": 0.12,
+      "trafficCount": 18
+    },
+    {
+      "seed": 511683,
+      "corridorId": "mumbai-sea-link",
+      "weather": "wet",
+      "chaosRate": 0.2,
+      "trafficCount": 19
+    },
+    {
+      "seed": 511724,
+      "corridorId": "indore-corridor",
+      "weather": "dry",
+      "chaosRate": 0.28,
+      "trafficCount": 20
+    },
+    {
+      "seed": 511765,
+      "corridorId": "agra-lucknow",
+      "weather": "monsoon",
+      "chaosRate": 0.36,
+      "trafficCount": 21
+    },
+    {
+      "seed": 511806,
+      "corridorId": "sector-09",
+      "weather": "fog",
+      "chaosRate": 0.44,
+      "trafficCount": 22
+    },
+    {
+      "seed": 511847,
+      "corridorId": "nh-909",
+      "weather": "wet",
+      "chaosRate": 0.52,
+      "trafficCount": 23
+    },
+    {
+      "seed": 511888,
+      "corridorId": "hyderabad-orr",
+      "weather": "dry",
+      "chaosRate": 0.12,
+      "trafficCount": 12
+    },
+    {
+      "seed": 511929,
+      "corridorId": "bengaluru-orr",
+      "weather": "monsoon",
+      "chaosRate": 0.2,
+      "trafficCount": 13
+    },
+    {
+      "seed": 511970,
+      "corridorId": "mumbai-sea-link",
+      "weather": "fog",
+      "chaosRate": 0.28,
+      "trafficCount": 14
+    },
+    {
+      "seed": 512011,
+      "corridorId": "indore-corridor",
+      "weather": "wet",
+      "chaosRate": 0.36,
+      "trafficCount": 15
+    },
+    {
+      "seed": 512052,
+      "corridorId": "agra-lucknow",
+      "weather": "dry",
+      "chaosRate": 0.44,
+      "trafficCount": 16
+    },
+    {
+      "seed": 512093,
+      "corridorId": "sector-09",
+      "weather": "monsoon",
+      "chaosRate": 0.52,
+      "trafficCount": 17
+    },
+    {
+      "seed": 512134,
+      "corridorId": "nh-909",
+      "weather": "fog",
+      "chaosRate": 0.12,
+      "trafficCount": 18
+    },
+    {
+      "seed": 512175,
+      "corridorId": "hyderabad-orr",
+      "weather": "wet",
+      "chaosRate": 0.2,
+      "trafficCount": 19
+    },
+    {
+      "seed": 512216,
+      "corridorId": "bengaluru-orr",
+      "weather": "dry",
+      "chaosRate": 0.28,
+      "trafficCount": 20
+    },
+    {
+      "seed": 512257,
+      "corridorId": "mumbai-sea-link",
+      "weather": "monsoon",
+      "chaosRate": 0.36,
+      "trafficCount": 21
+    },
+    {
+      "seed": 512298,
+      "corridorId": "indore-corridor",
+      "weather": "fog",
+      "chaosRate": 0.44,
+      "trafficCount": 22
+    },
+    {
+      "seed": 512339,
+      "corridorId": "agra-lucknow",
+      "weather": "wet",
+      "chaosRate": 0.52,
+      "trafficCount": 23
+    },
+    {
+      "seed": 512380,
+      "corridorId": "sector-09",
+      "weather": "dry",
+      "chaosRate": 0.12,
+      "trafficCount": 12
+    },
+    {
+      "seed": 512421,
+      "corridorId": "nh-909",
+      "weather": "monsoon",
+      "chaosRate": 0.2,
+      "trafficCount": 13
+    },
+    {
+      "seed": 512462,
+      "corridorId": "hyderabad-orr",
+      "weather": "fog",
+      "chaosRate": 0.28,
+      "trafficCount": 14
+    },
+    {
+      "seed": 512503,
+      "corridorId": "bengaluru-orr",
+      "weather": "wet",
+      "chaosRate": 0.36,
+      "trafficCount": 15
+    },
+    {
+      "seed": 512544,
+      "corridorId": "mumbai-sea-link",
+      "weather": "dry",
+      "chaosRate": 0.44,
+      "trafficCount": 16
+    },
+    {
+      "seed": 512585,
+      "corridorId": "indore-corridor",
+      "weather": "monsoon",
+      "chaosRate": 0.52,
+      "trafficCount": 17
+    },
+    {
+      "seed": 512626,
+      "corridorId": "agra-lucknow",
+      "weather": "fog",
+      "chaosRate": 0.12,
+      "trafficCount": 18
+    },
+    {
+      "seed": 512667,
+      "corridorId": "sector-09",
+      "weather": "wet",
+      "chaosRate": 0.2,
+      "trafficCount": 19
+    },
+    {
+      "seed": 512708,
+      "corridorId": "nh-909",
+      "weather": "dry",
+      "chaosRate": 0.28,
+      "trafficCount": 20
+    },
+    {
+      "seed": 512749,
+      "corridorId": "hyderabad-orr",
+      "weather": "monsoon",
+      "chaosRate": 0.36,
+      "trafficCount": 21
+    },
+    {
+      "seed": 512790,
+      "corridorId": "bengaluru-orr",
+      "weather": "fog",
+      "chaosRate": 0.44,
+      "trafficCount": 22
+    },
+    {
+      "seed": 512831,
+      "corridorId": "mumbai-sea-link",
+      "weather": "wet",
+      "chaosRate": 0.52,
+      "trafficCount": 23
+    },
+    {
+      "seed": 512872,
+      "corridorId": "indore-corridor",
+      "weather": "dry",
+      "chaosRate": 0.12,
+      "trafficCount": 12
+    },
+    {
+      "seed": 512913,
+      "corridorId": "agra-lucknow",
+      "weather": "monsoon",
+      "chaosRate": 0.2,
+      "trafficCount": 13
+    },
+    {
+      "seed": 512954,
+      "corridorId": "sector-09",
+      "weather": "fog",
+      "chaosRate": 0.28,
+      "trafficCount": 14
+    },
+    {
+      "seed": 512995,
+      "corridorId": "nh-909",
+      "weather": "wet",
+      "chaosRate": 0.36,
+      "trafficCount": 15
+    },
+    {
+      "seed": 513036,
+      "corridorId": "hyderabad-orr",
+      "weather": "dry",
+      "chaosRate": 0.44,
+      "trafficCount": 16
+    },
+    {
+      "seed": 513077,
+      "corridorId": "bengaluru-orr",
+      "weather": "monsoon",
+      "chaosRate": 0.52,
+      "trafficCount": 17
+    },
+    {
+      "seed": 513118,
+      "corridorId": "mumbai-sea-link",
+      "weather": "fog",
+      "chaosRate": 0.12,
+      "trafficCount": 18
+    },
+    {
+      "seed": 513159,
+      "corridorId": "indore-corridor",
+      "weather": "wet",
+      "chaosRate": 0.2,
+      "trafficCount": 19
+    }
+  ],
+  "drivers": {
+    "math": {
+      "checkpointId": "atlas-classical-v1",
+      "shipped": true,
+      "native": {
+        "totalSeeds": 200,
+        "finishedCount": 147,
+        "crashedCount": 35,
+        "timedOutCount": 18,
+        "completionRatePct": 73.5,
+        "crashRatePct": 17.5,
+        "crashFreePct": 82.5,
+        "timeoutRatePct": 9,
+        "completionCi95": {
+          "lowPct": 67,
+          "highPct": 79.1
+        },
+        "crashFreeCi95": {
+          "lowPct": 76.6,
+          "highPct": 87.1
+        },
+        "timeoutCi95": {
+          "lowPct": 5.8,
+          "highPct": 13.8
+        },
+        "medianMinTtc": 2.97,
+        "noConflictRuns": 4,
+        "avgNormalRmsJerk": 2.82,
+        "avgEmergencyRmsJerk": 26.33,
+        "avgRmsJerk": 4.02,
+        "avgSpeedKmh": 44.6,
+        "supervisorOverridePct": 0,
+        "supervisorInterventions": 0,
+        "totalFrames": 305758
+      },
+      "commonSupervisor": {
+        "totalSeeds": 200,
+        "finishedCount": 147,
+        "crashedCount": 35,
+        "timedOutCount": 18,
+        "completionRatePct": 73.5,
+        "crashRatePct": 17.5,
+        "crashFreePct": 82.5,
+        "timeoutRatePct": 9,
+        "completionCi95": {
+          "lowPct": 67,
+          "highPct": 79.1
+        },
+        "crashFreeCi95": {
+          "lowPct": 76.6,
+          "highPct": 87.1
+        },
+        "timeoutCi95": {
+          "lowPct": 5.8,
+          "highPct": 13.8
+        },
+        "medianMinTtc": 2.97,
+        "noConflictRuns": 4,
+        "avgNormalRmsJerk": 2.82,
+        "avgEmergencyRmsJerk": 26.33,
+        "avgRmsJerk": 4.02,
+        "avgSpeedKmh": 44.6,
+        "supervisorOverridePct": 0.84,
+        "supervisorInterventions": 2578,
+        "totalFrames": 305758
+      }
+    },
+    "neat": {
+      "checkpointId": "neat-seed-4042026-gen-11",
+      "shipped": true,
+      "native": {
+        "totalSeeds": 200,
+        "finishedCount": 60,
+        "crashedCount": 139,
+        "timedOutCount": 1,
+        "completionRatePct": 30,
+        "crashRatePct": 69.5,
+        "crashFreePct": 30.5,
+        "timeoutRatePct": 0.5,
+        "completionCi95": {
+          "lowPct": 24.1,
+          "highPct": 36.7
+        },
+        "crashFreeCi95": {
+          "lowPct": 24.5,
+          "highPct": 37.2
+        },
+        "timeoutCi95": {
+          "lowPct": 0.1,
+          "highPct": 2.8
+        },
+        "medianMinTtc": 0,
+        "noConflictRuns": 0,
+        "avgNormalRmsJerk": 14.38,
+        "avgEmergencyRmsJerk": 30.28,
+        "avgRmsJerk": 19.08,
+        "avgSpeedKmh": 72.5,
+        "supervisorOverridePct": 0,
+        "supervisorInterventions": 0,
+        "totalFrames": 135895
+      },
+      "commonSupervisor": {
+        "totalSeeds": 200,
+        "finishedCount": 98,
+        "crashedCount": 89,
+        "timedOutCount": 13,
+        "completionRatePct": 49,
+        "crashRatePct": 44.5,
+        "crashFreePct": 55.5,
+        "timeoutRatePct": 6.5,
+        "completionCi95": {
+          "lowPct": 42.2,
+          "highPct": 55.9
+        },
+        "crashFreeCi95": {
+          "lowPct": 48.6,
+          "highPct": 62.2
+        },
+        "timeoutCi95": {
+          "lowPct": 3.8,
+          "highPct": 10.8
+        },
+        "medianMinTtc": 0,
+        "noConflictRuns": 0,
+        "avgNormalRmsJerk": 10.65,
+        "avgEmergencyRmsJerk": 34.92,
+        "avgRmsJerk": 17.07,
+        "avgSpeedKmh": 53.8,
+        "supervisorOverridePct": 15.64,
+        "supervisorInterventions": 36839,
+        "totalFrames": 235507
+      }
+    },
+    "rl": {
+      "checkpointId": "ppo-seed-4042119-iters-41",
+      "shipped": true,
+      "native": {
+        "totalSeeds": 200,
+        "finishedCount": 92,
+        "crashedCount": 108,
+        "timedOutCount": 0,
+        "completionRatePct": 46,
+        "crashRatePct": 54,
+        "crashFreePct": 46,
+        "timeoutRatePct": 0,
+        "completionCi95": {
+          "lowPct": 39.2,
+          "highPct": 52.9
+        },
+        "crashFreeCi95": {
+          "lowPct": 39.2,
+          "highPct": 52.9
+        },
+        "timeoutCi95": {
+          "lowPct": 0,
+          "highPct": 1.9
+        },
+        "medianMinTtc": 0,
+        "noConflictRuns": 1,
+        "avgNormalRmsJerk": 3.07,
+        "avgEmergencyRmsJerk": null,
+        "avgRmsJerk": 3.07,
+        "avgSpeedKmh": 67.7,
+        "supervisorOverridePct": 0,
+        "supervisorInterventions": 0,
+        "totalFrames": 156726
+      },
+      "commonSupervisor": {
+        "totalSeeds": 200,
+        "finishedCount": 120,
+        "crashedCount": 54,
+        "timedOutCount": 26,
+        "completionRatePct": 60,
+        "crashRatePct": 27,
+        "crashFreePct": 73,
+        "timeoutRatePct": 13,
+        "completionCi95": {
+          "lowPct": 53.1,
+          "highPct": 66.5
+        },
+        "crashFreeCi95": {
+          "lowPct": 66.5,
+          "highPct": 78.7
+        },
+        "timeoutCi95": {
+          "lowPct": 9,
+          "highPct": 18.4
+        },
+        "medianMinTtc": 0.39,
+        "noConflictRuns": 1,
+        "avgNormalRmsJerk": 5.03,
+        "avgEmergencyRmsJerk": 42.62,
+        "avgRmsJerk": 12.03,
+        "avgSpeedKmh": 47.9,
+        "supervisorOverridePct": 8.77,
+        "supervisorInterventions": 25016,
+        "totalFrames": 285333
+      }
+    },
+    "clone": {
+      "checkpointId": null,
+      "shipped": false,
+      "lockedReason": "Record your own drives and train Echo in Clone Lab — never ships a fake stand-in.",
+      "native": null,
+      "commonSupervisor": null
+    }
+  }
+}

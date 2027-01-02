@@ -38,9 +38,12 @@ import { TopBar } from '../components/TopBar.tsx';
 import { getDirectorMessage } from '../core/directorRules.ts';
 import { getCurrentJourneyStep } from '../core/journeySpine.ts';
 import { evaluateMobil } from '../core/trafficIdmMobil.ts';
+import { trackAnalyticsEvent } from '../utils/analytics.ts';
 import { trackLocalEvent } from '../utils/localAnalytics.ts';
 import { useDocumentTitle } from '../hooks/useDocumentTitle.ts';
 import { audioEngine } from '../audio/audioEngine.ts';
+import { getChapter1Flow } from '../academy/chapter1Flows.ts';
+import { GuidedLessonCard } from '../components/GuidedLessonCard.tsx';
 import { RuleDriverCard } from '../components/RuleDriverCard.tsx';
 import { computeChaiJerk, computeClosingSpeed } from '../core/physics.ts';
 import { useAppStore } from '../store/useAppStore.ts';
@@ -223,6 +226,8 @@ export function AcademyStudioPage() {
   const DUAL_PANEL_UNITS = new Set(['1.1', '1.5', '2.2', '2.4', '3.5', '3.6', '4.1', '4.5', '5.1', '5.2']);
 
   const unit = mod.units[Math.min(mod.units.length - 1, Math.max(0, unitIdx))];
+  const ch1Flow = getChapter1Flow(unit.id);
+  const isGuidedCh1 = Boolean(ch1Flow);
   const deep = unit.deepLesson;
   useDocumentTitle(`Unit ${unit.id}: ${unit.shortTitle} — DriverNotFound`);
 
@@ -290,7 +295,7 @@ export function AcademyStudioPage() {
 
   const handleParamChange = (id: string, value: number) => {
     audioEngine.unlock();
-    audioEngine.playClick();
+    audioEngine.playSliderDetent();
     setParams((prev) => ({ ...prev, [id]: value }));
   };
 
@@ -306,7 +311,7 @@ export function AcademyStudioPage() {
             added = true;
           }
         }
-        if (added) audioEngine.playRelayLock();
+        if (added) audioEngine.playGoalTick();
         return added ? next : prev;
       });
     }
@@ -390,11 +395,18 @@ export function AcademyStudioPage() {
   const modAction = MODULE_LINKED_PLAY[mod.num];
 
   useEffect(() => {
+    if (unit.id === '1.1') {
+      trackAnalyticsEvent('lesson1_start');
+    }
+  }, [unit.id]);
+
+  useEffect(() => {
     if (mod.num === 1 && modMastered) {
       try {
         if (localStorage.getItem('dnf_ch1_evt_fired') !== '1') {
           localStorage.setItem('dnf_ch1_evt_fired', '1');
           trackLocalEvent('chapter1_done');
+          trackAnalyticsEvent('chapter1_done');
         }
       } catch {
         // Ignore storage errors
@@ -478,7 +490,7 @@ export function AcademyStudioPage() {
           ariaLabel="Resize Academy lesson panel"
         />
         {/* Left Live Interactive Bench */}
-        <section className="flex flex-col min-h-0 min-w-0 max-w-full bg-[#090d13] border-b lg:border-b-0 lg:border-r border-[rgba(180,194,214,0.12)] p-3 sm:p-4 gap-3 overflow-visible lg:overflow-y-auto">
+        <section className={`flex flex-col min-h-0 min-w-0 max-w-full bg-[#090d13] border-b lg:border-b-0 lg:border-r border-[rgba(180,194,214,0.12)] ${isGuidedCh1 ? 'p-2.5 sm:p-4 gap-2 sm:gap-3' : 'p-3 sm:p-4 gap-3'} overflow-visible lg:overflow-y-auto`}>
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <div className="flex items-center gap-2 min-w-0">
               <span
@@ -490,7 +502,7 @@ export function AcademyStudioPage() {
               <span className="font-display font-semibold text-[15px] sm:text-[16px] leading-snug break-words">{unit.title}</span>
             </div>
 
-            <div className="flex items-center gap-1.5 flex-wrap">
+            <div className={isGuidedCh1 ? 'hidden sm:flex items-center gap-1.5 flex-wrap' : 'flex items-center gap-1.5 flex-wrap'}>
               <button
                 type="button"
                 onClick={() => setBenchLegendOpen((v) => !v)}
@@ -533,7 +545,7 @@ export function AcademyStudioPage() {
             const firstHit = discoveredIds.has(firstGoal.id);
             return (
               <div
-                className={`px-3 py-2 rounded-[6px] border text-[12px] sm:text-[12.5px] flex items-start sm:items-center gap-2 transition-colors ${
+                className={`${isGuidedCh1 ? 'hidden sm:flex' : 'flex'} px-3 py-2 rounded-[6px] border text-[12px] sm:text-[12.5px] items-start sm:items-center gap-2 transition-colors ${
                   firstHit
                     ? 'bg-[#34d399]/14 border-[#34d399]/55 text-[#a7f3d0] anim-goal-hit'
                     : 'bg-[#121822] border-[#d98a4a]/35 text-[#e6edf7]'
@@ -587,7 +599,7 @@ export function AcademyStudioPage() {
             className={
               benchExpanded
                 ? 'fixed inset-0 z-[120] bg-[#07090d] p-3 pt-safe pb-safe flex flex-col gap-2'
-                : `relative ${DUAL_PANEL_UNITS.has(unit.id) ? 'h-[400px] sm:h-[360px]' : 'h-[290px] sm:h-[330px]'} lg:flex-1 lg:min-h-[300px] bg-[#07090d] border border-[rgba(180,194,214,0.22)] rounded-[8px] overflow-hidden`
+                : `relative ${isGuidedCh1 ? 'h-[195px] sm:h-[260px]' : DUAL_PANEL_UNITS.has(unit.id) ? 'h-[400px] sm:h-[360px]' : 'h-[290px] sm:h-[330px]'} lg:flex-1 lg:min-h-[300px] bg-[#07090d] border border-[rgba(180,194,214,0.22)] rounded-[8px] overflow-hidden`
             }
           >
             <button
@@ -612,8 +624,8 @@ export function AcademyStudioPage() {
             </div>
           </div>
 
-          {/* 2x2 Mobile / 4-col Desktop Telemetry Strip */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          {/* 2x2 Mobile / 4-col Desktop Telemetry Strip (hidden on narrow phone for Chapter 1 guided lessons so bench + instruction fit together) */}
+          <div className={isGuidedCh1 ? 'hidden sm:grid sm:grid-cols-4 gap-2' : 'grid grid-cols-2 sm:grid-cols-4 gap-2'}>
             {(telemetry.items.length > 0
               ? telemetry.items
               : [
@@ -640,8 +652,8 @@ export function AcademyStudioPage() {
             ))}
           </div>
 
-          {/* Machined Interactive Bench Dials */}
-          <div className="workshop-card p-3.5 flex flex-wrap gap-4">
+          {/* Machined Interactive Bench Dials (Chapter 1 guided lessons expose sliders cleanly inside Step 3 Try on mobile) */}
+          <div className={isGuidedCh1 ? 'hidden sm:flex workshop-card p-3.5 flex-wrap gap-4' : 'workshop-card p-3.5 flex flex-wrap gap-4'}>
             {unit.controls.map((c) => {
               const val = params[c.id] ?? c.defaultValue;
               const help = deep?.experimentGuide.whatControlsDo.find((x) => x.controlId === c.id);
@@ -748,7 +760,8 @@ export function AcademyStudioPage() {
 
         {/* Right Progressive Disclosure Studio (approved light chalk reading panel paired with dark road) */}
         <aside className="flex flex-col min-h-0 min-w-0 max-w-full pb-20 lg:pb-0 dnf-chalk-panel">
-          {/* Animated Beat Navigation Bar */}
+          {/* Animated Beat Navigation Bar (replaced by crisp 6-step GuidedLessonCard across Chapter 1 units 1.1–1.7) */}
+          {!isGuidedCh1 && (
           <div ref={beatTopRef} className="p-2 border-b scroll-mt-14 dnf-chalk-bar">
             <div className="relative grid grid-cols-5 gap-1">
               {BEATS.map((b, idx) => (
@@ -776,8 +789,33 @@ export function AcademyStudioPage() {
               />
             </div>
           </div>
+          )}
 
-          <div ref={beatScrollRef} className="flex-1 overflow-y-auto p-4 sm:p-5 flex flex-col gap-4">
+          <div ref={beatScrollRef} className={`flex-1 overflow-y-auto ${isGuidedCh1 ? 'p-2.5 sm:p-5' : 'p-3.5 sm:p-5'} flex flex-col gap-3.5`}>
+            {isGuidedCh1 && ch1Flow && !showPassport ? (
+              <GuidedLessonCard
+                key={unit.id}
+                unitId={unit.id}
+                flow={ch1Flow}
+                params={params}
+                onParamChange={handleParamChange}
+                unitDone={completedUnits.includes(unit.id)}
+                onCompleteUnit={() => {
+                  if (unit.id === '1.1' && !completedUnits.includes('1.1')) {
+                    trackAnalyticsEvent('lesson1_done');
+                  }
+                  markUnitDone(unit.id);
+                }}
+                onNextUnit={() => {
+                  const nextUnit = mod.units[unitIdx + 1];
+                  if (nextUnit) {
+                    setUnitIdx(unitIdx + 1);
+                    setSearchParams({ unit: nextUnit.id });
+                  }
+                }}
+              />
+            ) : (
+            <>
             {/* State-Aware Professor Easimov Director upon completing the current unit */}
             {completedUnits.includes(unit.id) && (
               <ProfessorDirectorBar
@@ -1406,9 +1444,12 @@ export function AcademyStudioPage() {
                 </div>
               </div>
             )}
+            </>
+            )}
           </div>
 
-          {/* Sticky Bottom Navigation Bar */}
+          {/* Sticky Bottom Navigation Bar (hidden on Chapter 1 guided units since GuidedLessonCard has its own crisp Back/Next) */}
+          {!isGuidedCh1 && (
           <div className="fixed lg:static bottom-0 left-0 right-0 z-50 border-t backdrop-blur-md px-3 py-2 pb-safe flex items-center justify-between gap-2 dnf-chalk-sticky">
             <button
               type="button"
@@ -1443,6 +1484,7 @@ export function AcademyStudioPage() {
               </Link>
             )}
           </div>
+          )}
         </aside>
       </div>
     </div>

@@ -1,5 +1,5 @@
 import { classicalMathPolicy } from '../../ai/classicalController.ts';
-import { SHIPPED_NEAT_CHAMPION, SHIPPED_PPO_ARTIFACT, SHIPPED_PPO_CHECKPOINT } from '../../ai/shippedDrivers.ts';
+import { SHIPPED_EVAL_200, SHIPPED_NEAT_CHAMPION, SHIPPED_PPO_ARTIFACT, SHIPPED_PPO_CHECKPOINT } from '../../ai/shippedDrivers.ts';
 import { makeTrainedPpoPolicy } from '../../ai/ppoTrainer.ts';
 import { makeNeatPolicy } from '../../ai/starterChampion.ts';
 import { HighwaySimulation, type PolicyDecisionFn } from '../../core/simulation.ts';
@@ -356,7 +356,7 @@ export function renderModule4Bench(args: BenchFrameArgs): BenchTelemetry {
         : pId === 'neat'
           ? 'Darwin (Gen 11)'
           : pId === 'rl'
-            ? `Nova (PPO ${SHIPPED_PPO_ARTIFACT.evalSummary.completionRatePct}%)`
+            ? `Nova (PPO ${SHIPPED_EVAL_200.drivers.rl.native?.completionRatePct ?? 0}%)`
             : pId;
     egos.forEach((e, i) => {
       const ly = 56 + i * 62;
@@ -400,7 +400,7 @@ export function renderModule4Bench(args: BenchFrameArgs): BenchTelemetry {
       {
         k: 'Nova · PPO',
         v: SHIPPED_PPO_ARTIFACT.shipped
-          ? `PPO (${SHIPPED_PPO_ARTIFACT.evalSummary.completionRatePct}%)`
+          ? `PPO (${SHIPPED_EVAL_200.drivers.rl.native?.completionRatePct ?? 0}%)`
           : 'LOCKED',
         c: SHIPPED_PPO_ARTIFACT.shipped ? '#2dd4bf' : '#f59e0b',
       },

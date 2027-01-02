@@ -396,7 +396,7 @@ export const MODULE_4: ModuleSpec = {
       shortTitle: '4-Brain Arena',
       city: 'NH-909',
       durationMin: 22,
-      incident: 'No single driving style wins every single road: Atlas · Rule-Based follows clear equations, Darwin · NEAT grew weights across generations (66.7% unseen), Nova · PPO learned via built-in PPO (seed 4042119, 83.3% unseen without a safety shield), and Echo · Behaviour Cloning learns from your own drives (LOCKED until trained)!',
+      incident: 'No single driving style wins every single road: Atlas · Rule-Based follows clear equations (73.5% completed on 200 unseen roads), Darwin · NEAT grew weights across generations (30.0% native on 200 unseen roads), Nova · PPO learned via built-in PPO (seed 4042119, 46.0% native on 200 unseen roads without a safety shield), and Echo · Behaviour Cloning learns from your own drives (LOCKED until trained)!',
       profVoice: 'Compare our active drivers side by side on the same road—and watch how a calm physics Safety Shield stands guard behind learned policies like a driving instructor with a spare brake pedal.',
       flowNodes: ['Atlas', 'Darwin', 'Echo', 'Nova + Shield'],
       mathTitle: 'Hybrid Learning + Verification Stack',

@@ -8,7 +8,8 @@ import { getDriverLabel } from './driverRegistry.ts';
 import {
   FIXED_DT,
   clamp,
-  computeTtc,
+  computeMinPathTtc,
+  computePathTtc,
   stepBicycleVehicle,
   wrapAngle,
 } from './physics.ts';
@@ -90,6 +91,12 @@ function makeVehicle(policy: PolicyId, corridorId: SimConfig['corridorId'], lane
     minTtc: 99,
     maxJerk: 0,
     jerkSqSum: 0,
+    normalJerkSqSum: 0,
+    normalJerkTicks: 0,
+    maxNormalJerk: 0,
+    emergencyJerkSqSum: 0,
+    emergencyJerkTicks: 0,
+    maxEmergencyJerk: 0,
     ticks: 0,
     throttle: 0,
     stateLabel: 'CRUISE',
@@ -455,17 +462,18 @@ export class HighwaySimulation {
       if (hit.hit && this.noiseRng.next() >= dropout) {
         dist = clamp(dist + this.noiseRng.gaussian(0, noiseStd * 0.6), 0.5, RAY_MAX_DIST);
         const actor = hit.hit.actor;
-        const closing = ego.v - actor.v * Math.cos(actor.yaw - ego.yaw);
-        ttc = computeTtc(Math.max(0, dist - (ego.length * 0.5 + actor.length * 0.4)), closing);
+        // Canonical path-corridor TTC (returns null for adjacent-lane or non-closing actors)
+        const pathTtc = computePathTtc(ego, actor);
+        if (pathTtc !== null) ttc = pathTtc;
       } else if (hit.hit) {
         dist = RAY_MAX_DIST;
       }
       ego.rayDists[i] = clamp(dist / RAY_MAX_DIST, 0, 1);
       ego.rayTtc[i] = ttc;
-      if (i >= 3 && i <= 5 && ttc < closestTtc) {
-        closestTtc = ttc;
-      }
     }
+    // Canonical corridor TTC across all solid in-path actors (never polluted by angled side rays!)
+    const pathThreat = computeMinPathTtc(ego, this.actors, RAY_MAX_DIST + 27, 0.35);
+    closestTtc = pathThreat.minTtc ?? 99;
 
     // Mark occlusion visibility for lead policy rendering
     if (ego === this.egos[0]) {
@@ -751,7 +759,9 @@ export class HighwaySimulation {
         }
       }
 
-      stepBicycleVehicle(ego, steerCmd, throttleCmd, localMu, dt, 38);
+      stepBicycleVehicle(ego, steerCmd, throttleCmd, localMu, dt, 38, {
+        emergencyBrake: ego.shieldActive || throttleCmd <= -0.85,
+      });
 
       // Update Frenet tracking
       const frenet = worldToFrenetOffset(this.config.corridorId, ego.x, ego.y);

@@ -8,8 +8,9 @@ import { decodePassport, encodePassport } from '../storage/localVault.ts';
 import {
   buildBackupPayload,
   estimateStorageHealth,
-  parseAndValidateBackup,
-  serializeBackup,
+  MAX_DECOMPRESSED_BACKUP_BYTES,
+  parseAndValidateBackupAsync,
+  serializeBackupAsync,
   type BackupPreview,
 } from '../storage/backupCodec.ts';
 import { buildRevisionQueue, computeSkillMastery } from '../storage/masteryTracker.ts';
@@ -147,7 +148,7 @@ export function GlossaryPassportDrawer({ open, onClose }: Props) {
     setPassportInput('');
   };
 
-  const handleExportBackup = () => {
+  const handleExportBackup = async () => {
     const payload = buildBackupPayload({
       completedUnits: store.completedUnits,
       missionStars: store.missionStars,
@@ -164,7 +165,8 @@ export function GlossaryPassportDrawer({ open, onClose }: Props) {
       muted: store.muted,
       updatedAt: new Date().toISOString(),
     });
-    const blob = new Blob([serializeBackup(payload)], { type: 'application/json;charset=utf-8' });
+    const out = await serializeBackupAsync(payload);
+    const blob = new Blob([out.text], { type: 'application/json;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     const dateTag = new Date().toISOString().slice(0, 10);
@@ -173,7 +175,8 @@ export function GlossaryPassportDrawer({ open, onClose }: Props) {
     a.click();
     URL.revokeObjectURL(url);
     setBackupError('');
-    setMsg('Exported full .dnf backup!');
+    const sizeKb = (out.byteLength / 1024).toFixed(out.byteLength < 10240 ? 1 : 0);
+    setMsg(`Exported full .dnf backup (${sizeKb} KB${out.compressed ? ', compressed' : ''})!`);
   };
 
   const handleSelectBackupFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -182,13 +185,13 @@ export function GlossaryPassportDrawer({ open, onClose }: Props) {
     if (!file) return;
     setBackupError('');
     setBackupPreview(null);
-    if (file.size > 5 * 1024 * 1024) {
-      setBackupError('Backup file exceeds the 5 MB safety limit.');
+    if (file.size > MAX_DECOMPRESSED_BACKUP_BYTES) {
+      setBackupError('Backup file exceeds the 10 MB safety limit.');
       return;
     }
     try {
       const text = await file.text();
-      const result = parseAndValidateBackup(text);
+      const result = await parseAndValidateBackupAsync(text);
       if (!result.valid) {
         setBackupError(result.error);
         return;
@@ -524,7 +527,7 @@ export function GlossaryPassportDrawer({ open, onClose }: Props) {
                     <strong>Backup recommended:</strong>{' '}
                     {store.saveError ?? 'Using limited device storage. Download a backup file to keep everything safe.'}
                   </div>
-                  <button type="button" onClick={handleExportBackup} className="dnf-btn dnf-btn-warm self-start !min-h-[32px] !text-[11.5px]">
+                  <button type="button" onClick={() => void handleExportBackup()} className="dnf-btn dnf-btn-warm self-start !min-h-[32px] !text-[11.5px]">
                     <Download className="w-3.5 h-3.5" /> Download Backup File
                   </button>
                 </div>
@@ -550,10 +553,10 @@ export function GlossaryPassportDrawer({ open, onClose }: Props) {
                   Full Backup File (.dnf · Safe &amp; Portable)
                 </div>
                 <p className="text-[12px] text-[#b6c2d4] m-0 leading-snug">
-                  Saves all units, stars, trained models (Clone, NEAT, PPO), recorded drives, custom roads, and notebook entries into one file (max 5 MB).
+                  Saves all units, stars, trained models (Clone, NEAT, PPO), recorded drives, custom roads, and notebook entries into one compressed file.
                 </p>
                 <div className="grid grid-cols-2 gap-2">
-                  <button type="button" onClick={handleExportBackup} className="dnf-btn dnf-btn-warm w-full">
+                  <button type="button" onClick={() => void handleExportBackup()} className="dnf-btn dnf-btn-warm w-full">
                     <Download className="w-3.5 h-3.5" /> Export .dnf
                   </button>
                   <button

@@ -6,6 +6,11 @@ export const MAX_STEER_RAD = 0.48; // ~27.5 deg
 export const MAX_STEER_RATE = 1.6; // rad/s
 export const MAX_ACCEL = 5.5; // m/s²
 export const MAX_DECEL = 9.2; // m/s²
+export const TTC_MIN_CLOSING_SPEED_MS = 0.05;
+/** Physical drive-by-wire / hydraulic actuator ramp rates (normalized pedal units per second). */
+export const ACTUATOR_THROTTLE_RATE = 0.9; // max ~5.0 m/s³ on instant stomp; steady cruise ~0.5-2.5 m/s³
+export const ACTUATOR_BRAKE_RATE = 0.8; // max ~7.4 m/s³ on normal brake; gentle stop <= 3.5 m/s³
+export const ACTUATOR_EMERGENCY_BRAKE_RATE = 9.0; // ~0.11 s hydraulic emergency brake assist
 
 export function clamp(v: number, lo: number, hi: number): number {
   return v < lo ? lo : v > hi ? hi : v;
@@ -58,11 +63,107 @@ export function computeChaiJerk(
   };
 }
 
-/** Time-to-Collision (s) from distance gap and closing speed (vEgo - vTarget). */
+/**
+ * Canonical scalar Time-to-Collision (s) from longitudinal bumper gap and closing speed (vEgo - vTarget).
+ * Strictly checks closing speed FIRST: non-closing objects (Δv <= ε) NEVER return 0 — they return Infinity.
+ * Only actual contact/overlap while closing (gap <= 0 && Δv > ε) returns 0.
+ */
 export function computeTtc(distanceM: number, closingSpeedMs: number): number {
+  if (!Number.isFinite(distanceM) || !Number.isFinite(closingSpeedMs)) return Infinity;
+  if (closingSpeedMs <= TTC_MIN_CLOSING_SPEED_MS) return Infinity;
   if (distanceM <= 0) return 0;
-  if (closingSpeedMs <= 0.05) return Infinity;
   return distanceM / closingSpeedMs;
+}
+
+export interface PathActorPose {
+  s: number;
+  d: number;
+  v: number;
+  yaw: number;
+  length: number;
+  width?: number;
+  solid?: boolean;
+}
+
+export interface PathTtcDetail {
+  ttc: number;
+  gapM: number;
+  closingMs: number;
+}
+
+/**
+ * Canonical path-corridor Time-to-Collision for an ego car against one actor.
+ * Returns null if the actor is non-solid, behind ego, outside ego's lateral path corridor,
+ * or NOT closing (Δv <= TTC_MIN_CLOSING_SPEED_MS). Returns 0 only on actual closing overlap/impact.
+ *
+ * Used identically by Simulator, Shared Safety Supervisor, 200-Road Eval, and Atlas/UI.
+ */
+export function computePathTtcDetail(
+  ego: Pick<VehicleState, 's' | 'd' | 'v' | 'yaw' | 'length' | 'width'>,
+  actor: PathActorPose,
+  lateralMarginM = 0.35
+): PathTtcDetail | null {
+  if (actor.solid === false) return null;
+  const ds = actor.s - ego.s;
+  const halfLenSum = (ego.length + actor.length) * 0.5;
+  // Behind ego or no forward overlap
+  if (ds <= -halfLenSum) return null;
+
+  const actorWidth = actor.width ?? 1.9;
+  const lateralHalfCorridor = (ego.width + actorWidth) * 0.5 + lateralMarginM;
+  if (Math.abs(actor.d - ego.d) >= lateralHalfCorridor) return null;
+
+  const closingMs = ego.v - actor.v * Math.cos(actor.yaw - ego.yaw);
+  if (!Number.isFinite(closingMs) || closingMs <= TTC_MIN_CLOSING_SPEED_MS) return null;
+
+  const gapM = ds - halfLenSum;
+  // Ignore actors well behind our front bumper center if not overlapping
+  if (ds <= 0 && gapM <= -halfLenSum) return null;
+
+  const ttc = computeTtc(gapM, closingMs);
+  if (!Number.isFinite(ttc)) return null;
+  return { ttc, gapM: Math.max(0, gapM), closingMs };
+}
+
+/** Convenience wrapper returning canonical TTC (s) or null when no closing path conflict exists. */
+export function computePathTtc(
+  ego: Pick<VehicleState, 's' | 'd' | 'v' | 'yaw' | 'length' | 'width'>,
+  actor: PathActorPose,
+  lateralMarginM = 0.35
+): number | null {
+  const detail = computePathTtcDetail(ego, actor, lateralMarginM);
+  return detail ? detail.ttc : null;
+}
+
+/**
+ * Find the most urgent closing in-path threat among actors using canonical corridor TTC.
+ * Returns null minTtc when no closing obstacle lies in the ego vehicle's path.
+ */
+export function computeMinPathTtc<T extends PathActorPose>(
+  ego: Pick<VehicleState, 's' | 'd' | 'v' | 'yaw' | 'length' | 'width'>,
+  actors: readonly T[],
+  maxLookaheadM = 95,
+  lateralMarginM = 0.35
+): { minTtc: number | null; gapM: number; closingMs: number; actor: T | null } {
+  let bestTtc: number | null = null;
+  let bestGap = 999;
+  let bestClosing = 0;
+  let bestActor: T | null = null;
+
+  for (const a of actors) {
+    if (a.solid === false) continue;
+    const ds = a.s - ego.s;
+    if (ds > maxLookaheadM) continue;
+    const d = computePathTtcDetail(ego, a, lateralMarginM);
+    if (!d) continue;
+    if (bestTtc === null || d.ttc < bestTtc || (Math.abs(d.ttc - bestTtc) < 1e-6 && d.gapM < bestGap)) {
+      bestTtc = d.ttc;
+      bestGap = d.gapM;
+      bestClosing = d.closingMs;
+      bestActor = a;
+    }
+  }
+  return { minTtc: bestTtc, gapM: bestGap, closingMs: bestClosing, actor: bestActor };
 }
 
 /** Strict Channel-2 threat color helper. */
@@ -105,7 +206,10 @@ export function applyFrictionCircle(
 }
 
 /**
- * Step a vehicle forward by fixed dt using the Kinematic Bicycle Model + Friction Circle.
+ * Step a vehicle forward by fixed dt using the Kinematic Bicycle Model + Friction Circle
+ * and physical rate-limited throttle/brake actuator build-up.
+ * Tracks true physical Δa / Δt jerk (no display smoothing), separating normal-ride comfort
+ * jerk from emergency-braking jerk.
  */
 export function stepBicycleVehicle(
   v: VehicleState,
@@ -113,15 +217,25 @@ export function stepBicycleVehicle(
   desiredThrottle: number,
   mu: number,
   dt: number = FIXED_DT,
-  maxSpeedMs = 36
+  maxSpeedMs = 36,
+  options?: { emergencyBrake?: boolean }
 ): void {
   const clampedSteerTarget = clamp(desiredSteer, -MAX_STEER_RAD, MAX_STEER_RAD);
   const maxStepDelta = MAX_STEER_RATE * dt;
   const deltaDiff = clamp(clampedSteerTarget - v.delta, -maxStepDelta, maxStepDelta);
   v.delta = clamp(v.delta + deltaDiff, -MAX_STEER_RAD, MAX_STEER_RAD);
 
-  const th = clamp(desiredThrottle, -1, 1);
+  const targetTh = clamp(desiredThrottle, -1, 1);
+  const isEmergency = Boolean(options?.emergencyBrake) || targetTh <= -0.85;
+  const actuatorRate = isEmergency
+    ? ACTUATOR_EMERGENCY_BRAKE_RATE
+    : targetTh < v.throttle && targetTh < 0
+      ? ACTUATOR_BRAKE_RATE
+      : ACTUATOR_THROTTLE_RATE;
+  const maxThDelta = actuatorRate * dt;
+  const th = clamp(v.throttle + clamp(targetTh - v.throttle, -maxThDelta, maxThDelta), -1, 1);
   v.throttle = th;
+
   const aeroDrag = 0.0028 * v.v * v.v;
   const rawALong = (th >= 0 ? th * MAX_ACCEL : th * MAX_DECEL) - aeroDrag;
   const yawRateRaw = (v.v / Math.max(0.8, v.wheelbase)) * Math.tan(v.delta);
@@ -133,8 +247,8 @@ export function stepBicycleVehicle(
   v.aLat = grip.aLat;
   v.slipping = grip.slipping;
 
-  const rawJerk = (v.aLong - v.prevALong) / dt;
-  v.jerk = Number.isFinite(rawJerk) ? clamp(rawJerk, -80, 80) : 0;
+  const rawJerk = (v.aLong - v.prevALong) / Math.max(1e-4, dt);
+  v.jerk = Number.isFinite(rawJerk) ? rawJerk : 0;
   v.prevALong = v.aLong;
 
   const prevX = v.x;
@@ -156,8 +270,19 @@ export function stepBicycleVehicle(
     if (v.skidTrail.length > 90) v.skidTrail.shift();
   }
   v.ticks++;
-  v.jerkSqSum += v.jerk * v.jerk;
-  if (Math.abs(v.jerk) > v.maxJerk) v.maxJerk = Math.abs(v.jerk);
+  const absJerk = Math.abs(v.jerk);
+  const jSq = v.jerk * v.jerk;
+  v.jerkSqSum += jSq;
+  if (absJerk > v.maxJerk) v.maxJerk = absJerk;
+  if (isEmergency) {
+    v.emergencyJerkSqSum = (v.emergencyJerkSqSum ?? 0) + jSq;
+    v.emergencyJerkTicks = (v.emergencyJerkTicks ?? 0) + 1;
+    if (absJerk > (v.maxEmergencyJerk ?? 0)) v.maxEmergencyJerk = absJerk;
+  } else {
+    v.normalJerkSqSum = (v.normalJerkSqSum ?? 0) + jSq;
+    v.normalJerkTicks = (v.normalJerkTicks ?? 0) + 1;
+    if (absJerk > (v.maxNormalJerk ?? 0)) v.maxNormalJerk = absJerk;
+  }
 }
 
 /** Pure Pursuit lateral steering law: δ = atan(2 * L * sin(α) / Ld). */

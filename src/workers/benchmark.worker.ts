@@ -158,6 +158,20 @@ export function summarizeBenchmarkResults(
   const timedOut = results.filter((r) => r.timedOut || (!r.crashed && !r.finished)).length;
   const avgSpeed = results.reduce((s, r) => s + r.avgSpeedKmh, 0) / n;
   const avgJerk = results.reduce((s, r) => s + r.rmsJerk, 0) / n;
+  const normalJerks = results
+    .map((r) => r.normalRmsJerk)
+    .filter((v): v is number => v !== undefined && Number.isFinite(v));
+  const emergencyJerks = results
+    .map((r) => r.emergencyRmsJerk)
+    .filter((v): v is number => v !== null && v !== undefined && Number.isFinite(v));
+  const avgNormalRmsJerk =
+    normalJerks.length > 0
+      ? Number((normalJerks.reduce((a, b) => a + b, 0) / normalJerks.length).toFixed(2))
+      : Number(avgJerk.toFixed(2));
+  const avgEmergencyRmsJerk =
+    emergencyJerks.length > 0
+      ? Number((emergencyJerks.reduce((a, b) => a + b, 0) / emergencyJerks.length).toFixed(2))
+      : null;
 
   // Censored TTC: conflict runs only (null when no closing-vehicle conflict occurred)
   const conflictTtcs = results
@@ -263,6 +277,8 @@ export function summarizeBenchmarkResults(
     timeoutRatePct: Number(((timedOut / n) * 100).toFixed(1)),
     avgSpeedKmh: Number(avgSpeed.toFixed(1)),
     avgRmsJerk: Number(avgJerk.toFixed(2)),
+    avgNormalRmsJerk,
+    avgEmergencyRmsJerk,
     medianMinTtc,
     noConflictRuns,
     nearCrashUnder10Pct: Number(((nearCrashUnder10 / n) * 100).toFixed(1)),
@@ -348,6 +364,14 @@ if (typeof self !== 'undefined') {
         const timedOut = !ego.crashed && !ego.finished;
         const durationSec = Math.max(0.1, ego.ticks / 60);
         const rmsJerk = Math.sqrt(ego.jerkSqSum / Math.max(1, ego.ticks));
+        const normalRmsJerk =
+          (ego.normalJerkTicks ?? 0) > 0
+            ? Math.sqrt((ego.normalJerkSqSum ?? 0) / Math.max(1, ego.normalJerkTicks ?? 1))
+            : rmsJerk;
+        const emergencyRmsJerk =
+          (ego.emergencyJerkTicks ?? 0) > 0
+            ? Math.sqrt((ego.emergencyJerkSqSum ?? 0) / Math.max(1, ego.emergencyJerkTicks ?? 1))
+            : null;
         const failureCause = classifyFailureFromEvents(sim.events, ego);
 
         resultsByPolicy[p].push({
@@ -362,6 +386,8 @@ if (typeof self !== 'undefined') {
           minTtc: normalizeCensoredMinTtc(ego.minTtc),
           avgSpeedKmh: Number(((ego.distance / durationSec) * 3.6).toFixed(1)),
           rmsJerk: Number(rmsJerk.toFixed(2)),
+          normalRmsJerk: Number(normalRmsJerk.toFixed(2)),
+          emergencyRmsJerk: emergencyRmsJerk !== null ? Number(emergencyRmsJerk.toFixed(2)) : null,
           slipTicks,
           durationSec: Number(durationSec.toFixed(1)),
           failureCause,

@@ -51,6 +51,13 @@ export interface FiredRuleInfo {
   gapM: number;
   stopDistM: number;
   ttcSec: number;
+  /** Canonical unified decision fields (same branch drives glowing node, condition badge, and explanation). */
+  activeRuleId: 'BRAKE' | 'YIELD' | 'OVERTAKE' | 'SLOW' | 'CRUISE';
+  activeRuleLabel: string;
+  conditionText: string;
+  explanationText: string;
+  ttcSeconds: number | null;
+  brakingDistanceM: number;
 }
 
 export interface VehicleState {
@@ -97,8 +104,16 @@ export interface VehicleState {
   minTtc: number;
   /** Peak absolute jerk encountered (m/s³). */
   maxJerk: number;
-  /** Cumulative RMS jerk numerator. */
+  /** Cumulative RMS jerk numerator (all ticks). */
   jerkSqSum: number;
+  /** Normal-ride comfort jerk accumulators (excludes emergency braking / supervisor ticks). */
+  normalJerkSqSum?: number;
+  normalJerkTicks?: number;
+  maxNormalJerk?: number;
+  /** Emergency-braking jerk accumulators (active when hard emergency brake / supervisor triggers). */
+  emergencyJerkSqSum?: number;
+  emergencyJerkTicks?: number;
+  maxEmergencyJerk?: number;
   /** Tick count for stats. */
   ticks: number;
   /** Active brake/throttle command [-1, 1]. */
@@ -338,6 +353,8 @@ export interface BenchmarkSeedResult {
   minTtc: number | null;
   avgSpeedKmh: number;
   rmsJerk: number;
+  normalRmsJerk?: number;
+  emergencyRmsJerk?: number | null;
   slipTicks: number;
   durationSec: number;
   failureCause: BenchmarkFailureCause;
@@ -379,6 +396,8 @@ export interface BenchmarkSummary {
   timeoutRatePct?: number;
   avgSpeedKmh: number;
   avgRmsJerk: number;
+  avgNormalRmsJerk?: number;
+  avgEmergencyRmsJerk?: number | null;
   /** Median minimum TTC across conflict runs only; null if zero runs had a closing-vehicle conflict. */
   medianMinTtc: number | null;
   noConflictRuns?: number;

@@ -15,6 +15,7 @@ import {
 import { DriverInfoCard } from '../components/DriverInfoCard.tsx';
 import { DRIVER_REGISTRY, getDriverLabel } from '../core/driverRegistry.ts';
 import {
+  SHIPPED_EVAL_200,
   SHIPPED_NEAT_ARTIFACT,
   SHIPPED_PPO_ARTIFACT,
   SHIPPED_PPO_CHECKPOINT,
@@ -24,10 +25,12 @@ import { TopBar } from '../components/TopBar.tsx';
 import { TermBadge } from '../components/TermRefresherModal.tsx';
 import { getDirectorMessage } from '../core/directorRules.ts';
 import { getCurrentJourneyStep } from '../core/journeySpine.ts';
+import { buildExamSummarySentences, wilsonInterval95 } from '../core/stats.ts';
 import { POLICY_META, type BenchmarkSummary, type PolicyId, type WorstSeedEntry } from '../core/types.ts';
 import { useAppStore } from '../store/useAppStore.ts';
 import { useDocumentTitle } from '../hooks/useDocumentTitle.ts';
 import { audioEngine } from '../audio/audioEngine.ts';
+import { trackAnalyticsEvent } from '../utils/analytics.ts';
 import { downloadSafetyCaseReport } from '../utils/safetyCaseReport.ts';
 
 export interface GroupLeaderRow {
@@ -156,6 +159,7 @@ export function ExamPage() {
         setSummaries(msg.summaries);
         setProgress({ done: seedCount, total: seedCount, elapsedMs: msg.elapsedMs ?? 0 });
         setRunning(false);
+        trackAnalyticsEvent('exam_run');
         audioEngine.playCertificationChord();
         w.terminate();
       }
@@ -196,8 +200,9 @@ export function ExamPage() {
       return { badge: `Your Trained Model (${ppoModel.iterationsTrained} rounds)`, color: '#34d399' };
     }
     if (SHIPPED_PPO_ARTIFACT.shipped) {
+      const rlPct = SHIPPED_EVAL_200.drivers.rl.native?.completionRatePct ?? 0;
       return {
-        badge: `Built-in Sample (seed ${SHIPPED_PPO_ARTIFACT.seed} · ${SHIPPED_PPO_ARTIFACT.evalSummary.completionRatePct}% unseen)`,
+        badge: `Built-in Sample (seed ${SHIPPED_PPO_ARTIFACT.seed} · ${rlPct}% on ${SHIPPED_EVAL_200.seedCount} roads)`,
         color: '#2dd4bf',
         trainTo: '/evolve',
       };
@@ -300,6 +305,50 @@ export function ExamPage() {
 
   const isCommonSupervisor = summaries[0]?.supervisorMode === 'common-supervisor';
 
+  const shippedSummarySentences = useMemo(() => {
+    const modeKey = shieldParity ? 'commonSupervisor' : 'native';
+    const inputs = (
+      [
+        { key: 'math' as const, name: 'Atlas' },
+        { key: 'rl' as const, name: 'Nova' },
+        { key: 'neat' as const, name: 'Darwin' },
+      ]
+    ).flatMap(({ key, name }) => {
+      const m = SHIPPED_EVAL_200.drivers[key][modeKey];
+      if (!m) return [];
+      return [
+        {
+          name,
+          crashFreePct: m.crashFreePct,
+          crashFreeCi95: m.crashFreeCi95,
+          completionRatePct: m.completionRatePct,
+          completionCi95: m.completionCi95,
+          supervisorOverridePct: m.supervisorOverridePct,
+        },
+      ];
+    });
+    return buildExamSummarySentences(inputs, {
+      totalSeeds: SHIPPED_EVAL_200.seedCount,
+      commonSupervisor: shieldParity,
+    });
+  }, [shieldParity]);
+
+  const liveSummarySentences = useMemo(() => {
+    if (summaries.length === 0) return null;
+    const inputs = summaries.map((s) => ({
+      name: getDriverLabel(s.policy, 'short'),
+      crashFreePct: s.survivalRatePct,
+      crashFreeCi95: s.survivalCi95 ?? wilsonInterval95(Math.round((s.survivalRatePct / 100) * seedCount), seedCount),
+      completionRatePct: s.completionRatePct,
+      completionCi95: s.completionCi95 ?? wilsonInterval95(Math.round((s.completionRatePct / 100) * seedCount), seedCount),
+      supervisorOverridePct: s.supervisorOverridePct,
+    }));
+    return buildExamSummarySentences(inputs, {
+      totalSeeds: seedCount,
+      commonSupervisor: isCommonSupervisor,
+    });
+  }, [summaries, seedCount, isCommonSupervisor]);
+
   return (
     <div className="min-h-screen grid-bg text-[#f2f4f8]">
       <TopBar subtitle="100-Road Exam · Honest Safety Review" />
@@ -340,11 +389,11 @@ export function ExamPage() {
                 onClick={() => setBenchmarkTrainedPpo((v) => !v)}
                 className={`dnf-btn !text-[12px] ${benchmarkTrainedPpo ? 'dnf-btn-emerald' : ''}`}
               >
-                Nova Slot: {benchmarkTrainedPpo ? 'Your Trained Model' : `Built-in (${SHIPPED_PPO_ARTIFACT.evalSummary.completionRatePct}%)`}
+                Nova Slot: {benchmarkTrainedPpo ? 'Your Trained Model' : `Built-in (${SHIPPED_EVAL_200.drivers.rl.native?.completionRatePct ?? 0}% · ${SHIPPED_EVAL_200.seedCount}r)`}
               </button>
             ) : SHIPPED_PPO_ARTIFACT.shipped ? (
               <span className="font-mono-tab text-[12px] px-2.5 py-2 rounded-[5px] bg-[#09241a] border border-[#2dd4bf]/50 text-[#99f6e4]">
-                Nova · PPO: Ready ({SHIPPED_PPO_ARTIFACT.evalSummary.completionRatePct}% unseen)
+                Nova · PPO: Ready ({SHIPPED_EVAL_200.drivers.rl.native?.completionRatePct ?? 0}% on {SHIPPED_EVAL_200.seedCount} roads)
               </span>
             ) : (
               <span className="font-mono-tab text-[12px] px-2.5 py-2 rounded-[5px] bg-[#090d13] border border-[#f59e0b]/45 text-[#fde68a]">
@@ -702,8 +751,14 @@ export function ExamPage() {
                           </span>
                         </div>
                         <div>
-                          <span className="text-[#8e9cb2] block text-[10px]">Avg Speed · RMS Jerk</span>
-                          <strong>{s.avgSpeedKmh.toFixed(1)} km/h · {s.avgRmsJerk.toFixed(1)}</strong>
+                          <span className="text-[#8e9cb2] block text-[10px]">Avg Speed · Normal / Emerg. Jerk</span>
+                          <strong>
+                            {s.avgSpeedKmh.toFixed(1)} km/h · {(s.avgNormalRmsJerk ?? s.avgRmsJerk).toFixed(2)} /{' '}
+                            {s.avgEmergencyRmsJerk !== null && s.avgEmergencyRmsJerk !== undefined
+                              ? `${s.avgEmergencyRmsJerk.toFixed(2)}`
+                              : '—'}{' '}
+                            m/s³
+                          </strong>
                         </div>
                         <div>
                           <span className="text-[#8e9cb2] block text-[10px]">Supervisor Rescue</span>
@@ -813,7 +868,12 @@ export function ExamPage() {
                           </td>
                           <td className="py-3 px-1.5">
                             <div>{s.avgSpeedKmh.toFixed(1)}</div>
-                            <div className="text-[9.5px] text-[#8e9cb2]">{s.avgRmsJerk.toFixed(1)} jerk</div>
+                            <div className="text-[9.5px] text-[#8e9cb2]">
+                              {(s.avgNormalRmsJerk ?? s.avgRmsJerk).toFixed(1)} norm
+                              {s.avgEmergencyRmsJerk !== null && s.avgEmergencyRmsJerk !== undefined
+                                ? ` · ${s.avgEmergencyRmsJerk.toFixed(1)} emg`
+                                : ''}
+                            </div>
                           </td>
                           {isCommonSupervisor && (
                             <td className="py-3 pl-1.5">
@@ -1024,6 +1084,18 @@ export function ExamPage() {
         <section className="flex flex-col gap-3 pt-2" aria-label="Meet the four drivers">
           <div className="font-mono-tab text-[12px] text-[#b6c2d4] uppercase tracking-[0.06em]">
             The Four Drivers — Active Source &amp; Honest Provenance
+          </div>
+          <div
+            role="region"
+            className="rounded-[10px] bg-[#10161e] border border-[rgba(180,194,214,0.16)] border-l-[3px] border-l-[#d98a4a] px-4 py-3 text-[13.5px] leading-relaxed text-[#dbe6f5]"
+            aria-label="Precomputed 200-road summary"
+          >
+            <div className="font-mono-tab text-[10.5px] uppercase tracking-[0.05em] text-[#f5b982] mb-1">
+              Precomputed 200-Road Verdict · {shieldParity ? 'Common Safety Supervisor' : 'Native Policy'}
+            </div>
+            <p className="m-0">
+              {(liveSummarySentences ?? shippedSummarySentences).join(' ')}
+            </p>
           </div>
           <div className="grid md:grid-cols-2 gap-3">
             <DriverInfoCard driverId="math" activeSource="rules" />

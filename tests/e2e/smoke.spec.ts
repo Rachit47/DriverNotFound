@@ -8,21 +8,21 @@ test.describe('DriverNotFound Sprint 4A Smoke Suite', () => {
     await page.goto('/academy/module-1?unit=1.1');
     await expect(page.getByText('UNIT 1.1')).toBeVisible();
 
-    const dial = page.locator('input[type="range"].dnf-dial').first();
+    // Interact with Unit 1.1 Try slider (6-step guided loop replaced legacy 5-beat dials on Ch. 1)
+    await page.getByRole('tab', { name: 'Try' }).click();
+    const dial = page.locator('input[data-control-id="egoSpeed"]').first();
     await dial.fill('95');
+    await dial.dispatchEvent('input');
 
-    // Open Step 5 (Check) and answer the first correct option or legacy check
-    await page.getByRole('button', { name: '5. Check' }).click();
-    const checkOptions = page.locator('aside button').filter({ hasText: /km\/h|20 km\/h|closer|shrink/i });
-    const count = await checkOptions.count();
-    for (let i = 0; i < count; i++) {
-      await checkOptions.nth(i).click();
-      const verified = await page.getByText(/1\/35|Unit 1\.1|Correct|Verified/i).first().isVisible().catch(() => false);
-      if (verified) break;
-    }
+    // Open Step 6 (Check) and answer the correct option
+    await page.getByRole('tab', { name: 'Check' }).click();
+    await page.getByRole('button', { name: /90 km\/h \(60 − \(−30\)\)/i }).click();
+    await expect(page.getByText(/Unit 1\.1 Complete/i)).toBeVisible();
 
     await page.reload();
     await expect(page.getByText('UNIT 1.1')).toBeVisible();
+    await page.getByRole('tab', { name: 'Check' }).click();
+    await expect(page.getByText(/Unit 1\.1 Complete/i)).toBeVisible();
   });
 
   test('2. Proving Ground -> welcome -> manual mode -> zero horizontal overflow on 375x812', async ({ page }) => {
@@ -131,12 +131,12 @@ test.describe('DriverNotFound Sprint 4A Smoke Suite', () => {
         expect(overflow, `Overflow on ${route} at ${vp.width}x${vp.height}`).toBeLessThanOrEqual(1);
       }
 
-      // Unit 1.1: no TGT jargon, Goal prompt & Simple reading mode inside mobile menu
+      // Unit 1.1: no TGT jargon, crisp Step 1 instruction visible & Simple reading mode inside mobile menu
       await page.goto('/academy/module-1?unit=1.1');
       await expect(page.getByText('UNIT 1.1')).toBeVisible();
       await expect(page.getByText(/\bTGT\b/)).toHaveCount(0);
       await expect(page.getByText(/^ENG$/)).toHaveCount(0);
-      await expect(page.getByText(/Goal|Done!/i).first()).toBeVisible();
+      await expect(page.getByText(/Step 1 of 6 · Situation/i)).toBeVisible();
       await page.getByRole('button', { name: 'Open menu' }).click();
       await expect(page.getByText(/Reading Mode: Simple/i)).toBeVisible();
       await page.getByRole('button', { name: 'Close menu' }).click();
@@ -217,13 +217,13 @@ test.describe('DriverNotFound Sprint 4A Smoke Suite', () => {
     await page.goto('/evolve');
     await expect(page.getByText(/Evolve a Driving Brain/i)).toBeVisible();
 
-    // Open Scenario Library inside Proving Ground, filter by Hard, launch one
+    // Open Scenario Library inside Proving Ground (tucked behind "More" in Phase 2A), filter by Hard, launch one
     await page.goto('/play');
-    const skip = page.getByRole('button', { name: /Skip welcome card/i });
+    const moreMenu = page.getByRole('button', { name: 'More', exact: true });
+    await expect(moreMenu).toBeVisible();
+    await moreMenu.click();
     const scenBtn = page.getByRole('button', { name: /^Scenarios$/i });
-    await expect(skip.or(scenBtn).first()).toBeVisible();
-    if (await skip.isVisible().catch(() => false)) await skip.click();
-
+    await expect(scenBtn).toBeVisible();
     await scenBtn.click();
     await expect(page.getByText(/Scenario Library \(12\)/i)).toBeVisible();
     await page.getByLabel('Filter by difficulty').selectOption('Hard');
@@ -407,7 +407,8 @@ test.describe('DriverNotFound Sprint 4A Smoke Suite', () => {
     await expect(page.getByText(/Watch the blue car/i)).toHaveCount(0);
     await expect(page.getByText(/What mattered most/i)).toHaveCount(0);
 
-    // 4-Brain mode shows honest Ghost label
+    // 4-Brain mode (tucked behind "More" in Phase 2A) shows honest Ghost label
+    await page.getByRole('button', { name: 'More', exact: true }).click();
     await page.getByRole('button', { name: /4-Brain Chaos/i }).click();
     await expect(page.getByText(/Ghost: cars cannot touch each other/i)).toBeVisible();
 
@@ -416,22 +417,24 @@ test.describe('DriverNotFound Sprint 4A Smoke Suite', () => {
     await expect(page.getByText('✓ Done!')).toHaveCount(0);
     await expect(page.getByText(/now you.ve mastered/i)).toHaveCount(0);
 
-    // Spot-check previously broken units (1.2, 1.4, 1.5, 2.1, 2.4, 3.5, 3.6, 4.2, 4.4, 4.7, 5.4, 5.5, 5.7)
+    // Spot-check previously broken units (1.2, 1.4, 1.5 now use guided 6-step cards; Ch. 2–5 retain 5-beat Bench goals)
     const unitIds = ['1.2', '1.4', '1.5', '2.1', '2.4', '3.5', '3.6', '4.2', '4.4', '4.7', '5.4', '5.5', '5.7'];
     for (const uid of unitIds) {
       const m = uid.split('.')[0];
       await page.goto(`/academy/module-${m}?unit=${uid}`);
       await page.waitForTimeout(180);
       await expect(page.getByText('✓ Done!'), `Unit ${uid} banner should start unmet`).toHaveCount(0);
-      await page.getByRole('button', { name: /3\. Bench/i }).click();
-      await expect(page.getByText(/Discovery Goals \(0\//), `Unit ${uid} Discovery Goals should start 0/N`).toBeVisible();
+      if (m !== '1') {
+        await page.getByRole('button', { name: /3\. Bench/i }).click();
+        await expect(page.getByText(/Discovery Goals \(0\//), `Unit ${uid} Discovery Goals should start 0/N`).toBeVisible();
+      }
     }
   });
 
   test('11. Phase 2 Phone & Speed: A5 Continue scroll, A9 resume step, A8 landscape 844x390, and §18 7-viewport check', async ({ page }) => {
-    // A5: 390x844 lesson Continue scrolls new step heading into view
+    // A5: 390x844 lesson Continue scrolls new step heading into view (tested on Unit 2.1 which uses the 5-beat flow)
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto('/academy/module-1?unit=1.1');
+    await page.goto('/academy/module-2?unit=2.1');
     await page.waitForTimeout(250);
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
     await page.waitForTimeout(150);
@@ -446,7 +449,7 @@ test.describe('DriverNotFound Sprint 4A Smoke Suite', () => {
     await page.getByRole('button', { name: /3\. Bench/i }).click();
     await expect(page.getByText('Step 3 of 5')).toBeVisible();
     await page.goto('/home');
-    await page.goto('/academy/module-1?unit=1.1');
+    await page.goto('/academy/module-2?unit=2.1');
     await expect(page.getByText('Step 3 of 5')).toBeVisible();
 
     // A8: 844x390 landscape /play shows road canvas AND pedals inside viewport height
@@ -521,16 +524,16 @@ test.describe('DriverNotFound Sprint 4A Smoke Suite', () => {
     await page.getByRole('button', { name: /Try it in rain/i }).click();
     await expect(page.getByText(/RAIN ROAD \(LOW GRIP\)/i)).toBeVisible();
 
-    // Unit 1.1 light chalk panel preview (Rule 3) + plain-question title + Step X of 5
+    // Unit 1.1 light chalk panel + plain-question title + Step 1 of 6 guided loop
     await page.goto('/academy/module-1?unit=1.1');
-    await expect(page.getByRole('heading', { name: /How fast is the gap closing\?/i })).toBeVisible();
+    await expect(page.getByText(/How fast is the gap closing\?/i).first()).toBeVisible();
     await expect(page.locator('.dnf-chalk-panel')).toBeVisible();
-    await expect(page.getByText(/of 7 in Ch\. 1/i).locator('visible=true')).toBeVisible();
+    await expect(page.getByText(/Step 1 of 6 · Situation/i)).toBeVisible();
 
-    // Unit 1.5 now also has the approved light chalk panel and Beat 5 shows Atlas · Rule-Based Unlocked
+    // Unit 1.5 also has the light chalk panel and Check tab shows Atlas · Rule-Based Unlocked
     await page.goto('/academy/module-1?unit=1.5');
     await expect(page.locator('.dnf-chalk-panel')).toBeVisible();
-    await page.getByRole('button', { name: /5\. Check/i }).click();
+    await page.getByRole('tab', { name: 'Check' }).click();
     await expect(page.getByText(/Atlas · Rule-Based Unlocked/i)).toBeVisible();
   });
 
@@ -543,12 +546,12 @@ test.describe('DriverNotFound Sprint 4A Smoke Suite', () => {
       await expect(page.locator('.dnf-chalk-panel')).toBeVisible();
     }
 
-    // Exam shows all 4 honest driver cards: Rule, Evolved (66.7%), Reward (83.3% unlocked PPO), Copy LOCKED
+    // Exam shows all 4 honest driver cards using canonical 200-road shippedEval200.json stats
     await page.goto('/exam');
     await expect(page.getByText(/The Four Drivers/i)).toBeVisible();
     await expect(page.getByText(/Nova · PPO: Ready/i)).toBeVisible();
-    await expect(page.getByText(/83\.3% unseen completion/i)).toBeVisible();
-    await expect(page.getByText(/66\.7% unseen completion/i)).toBeVisible();
+    await expect(page.getByText(/46% on 200 roads/i)).toBeVisible();
+    await expect(page.getByText(/200 unseen roads/i).first()).toBeVisible();
 
     // Proving Ground: Thinking View hidden in manual mode, drawerPerception/Debugger hidden in manual mode
     await page.goto('/play');
@@ -560,8 +563,9 @@ test.describe('DriverNotFound Sprint 4A Smoke Suite', () => {
     await expect(page.getByText(/Thinking View/i)).toHaveCount(0);
     await expect(page.getByText(/Simulated Perception & Belief/i)).toHaveCount(0);
 
-    // Switch back to Auto AI & 4-Brain Chaos -> Ghost / Shared road toggle & Thinking View
+    // Switch back to Auto AI & 4-Brain Chaos (tucked behind "More" in Phase 2A) -> Ghost / Shared road toggle & Thinking View
     await page.getByRole('button', { name: /Manual: ON/i }).click();
+    await page.getByRole('button', { name: 'More', exact: true }).click();
     await page.getByRole('button', { name: /4-Brain Chaos/i }).click();
     await expect(page.getByText(/Ghost: cars cannot touch each other/i)).toBeVisible();
     await page.getByRole('button', { name: /Switch to Shared/i }).click();
@@ -676,17 +680,17 @@ test.describe('DriverNotFound Sprint 4A Smoke Suite', () => {
     await page.getByRole('button', { name: /BRAKE NOW/i }).click();
     await expect(page.getByText(/You needed/i)).toBeVisible({ timeout: 10_000 });
 
-    // /settings shows plain-English local-only analytics panel + 4 events + opt-out toggle
+    // /settings shows plain-English anonymous counts panel + 4 events + accessible opt-out switch
     await page.goto('/settings');
-    await expect(page.getByText(/On-Device Event Counts/i)).toBeVisible();
+    await expect(page.getByText('Anonymous usage counts', { exact: true })).toBeVisible();
     await expect(page.getByText('first_brake')).toBeVisible();
     await expect(page.getByText('chapter1_done')).toBeVisible();
     await expect(page.getByText('daily_played')).toBeVisible();
     await expect(page.getByText('share_clicked')).toBeVisible();
-    const toggle = page.getByRole('button', { name: /Counting ON/i });
+    const toggle = page.getByRole('switch', { name: /Anonymous usage counts: ON/i });
     await expect(toggle).toBeVisible();
     await toggle.click();
-    await expect(page.getByRole('button', { name: /Counting OFF/i })).toBeVisible();
+    await expect(page.getByRole('switch', { name: /Anonymous usage counts: OFF/i })).toBeVisible();
   });
 
   test('19. Final Polish: exact landing h1, persistent Glossary label, signal contrast & 7-viewport overflow check', async ({ page }) => {

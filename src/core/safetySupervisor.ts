@@ -1,4 +1,4 @@
-import { computeStoppingDistance, computeTtc } from './physics.ts';
+import { computeMinPathTtc, computeStoppingDistance } from './physics.ts';
 import type { TrafficActor, VehicleState } from './types.ts';
 
 export const SUPERVISOR_TTC_THRESHOLD_S = 1.35;
@@ -29,11 +29,11 @@ export interface SafetySupervisorResult<T extends SupervisorCommand = Supervisor
  * Pure TypeScript, zero React/DOM imports, zero randomness.
  *
  * Used identically across all four autonomous drivers inside Common Safety
- * Supervisor Comparison so every core policy faces the exact same thresholds
- * and intervention logging.
+ * Supervisor Comparison so every core policy faces the exact same canonical
+ * path-corridor TTC and stopping-distance thresholds.
  */
 export function applySharedSafetySupervisor<T extends SupervisorCommand>(
-  ego: Pick<VehicleState, 's' | 'd' | 'v' | 'mu' | 'yaw' | 'length'>,
+  ego: Pick<VehicleState, 's' | 'd' | 'v' | 'mu' | 'yaw' | 'length' | 'width'>,
   actors: readonly TrafficActor[],
   command: T,
   thresholds?: {
@@ -47,27 +47,13 @@ export function applySharedSafetySupervisor<T extends SupervisorCommand>(
   const minClosingMs = thresholds?.minClosingSpeedMs ?? SUPERVISOR_CLOSING_SPEED_MIN_MS;
 
   const stopDist = computeStoppingDistance(ego.v, ego.mu, 0.14);
-  let minGap = 999;
-  let minClosing = 0;
-  let minTtc = 99;
+  const pathThreat = computeMinPathTtc(ego, actors, 95, 0.35);
+  const minTtc = pathThreat.minTtc ?? 99;
+  const minGap = pathThreat.gapM;
+  const minClosing = pathThreat.closingMs;
 
-  for (const a of actors) {
-    if (!a.solid) continue;
-    const ds = a.s - ego.s;
-    if (ds > 0 && ds < 95 && Math.abs(a.d - ego.d) < 2.25) {
-      const gap = ds - (ego.length + a.length) * 0.52;
-      const closing = ego.v - a.v * Math.cos(a.yaw - ego.yaw);
-      const ttc = computeTtc(Math.max(0.1, gap), closing);
-      if (ttc < minTtc || (Math.abs(ttc - minTtc) < 1e-6 && gap < minGap)) {
-        minTtc = ttc;
-        minGap = gap;
-        minClosing = closing;
-      }
-    }
-  }
-
-  const ttcBreach = minTtc < ttcThreshold;
-  const stopDistBreach = minGap < stopDist.total * stopDistFactor && minClosing > minClosingMs;
+  const ttcBreach = pathThreat.minTtc !== null && pathThreat.minTtc < ttcThreshold;
+  const stopDistBreach = pathThreat.minTtc !== null && minGap < stopDist.total * stopDistFactor && minClosing > minClosingMs;
 
   if (ttcBreach || stopDistBreach) {
     const reason = stopDistBreach

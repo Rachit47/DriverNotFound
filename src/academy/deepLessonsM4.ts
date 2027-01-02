@@ -551,7 +551,7 @@ export const DEEP_LESSONS_M4: Record<string, DeepLessonContent> = {
     whyItMatters:
       'No single driving brain wins every single situation—rules are crystal clear, evolved brains are tiny and nimble, clones match your vibe, and RL balances tricky rewards. Real engineers combine creative AI brains with calm physics safety shields!',
     fidelity: 'real-algorithm',
-    fidelityNote: 'Real 3-active synchronized HighwaySimulation (Atlas, Darwin Gen 11, Nova PPO 83.3%) with Echo honestly LOCKED and live EMA timing.',
+    fidelityNote: 'Real 3-active synchronized HighwaySimulation (Atlas, Darwin Gen 11, Nova PPO — see canonical 200-road stats in Exam) with Echo honestly LOCKED and live EMA timing.',
     startFromWhatYouKnow: [
       'Training a brain can take sweat and patience once. Actually running it happens 60 times every single second on the road!',
       'Our 4 driver lanes showcase 4 totally different styles: Atlas · Rule-Based, Darwin · NEAT, Echo · Behaviour Cloning (your demos), and Nova · PPO.',

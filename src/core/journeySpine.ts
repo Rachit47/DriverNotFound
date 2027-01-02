@@ -231,21 +231,33 @@ const CHAPTER_META = [
   { number: 5, title: 'Safety & Indian Roads', subtitle: 'Academy M5 → 100-Road Exam', accent: '#d98a4a' },
 ];
 
+/** Single canonical lesson count helper shared by Journey Spine, Academy, and Learner Home. */
+export function getChapterLessonProgress(
+  chapterNumber: number,
+  completedUnits: readonly string[]
+): { completed: number; total: number; label: string } {
+  const mod = LIGHT_MODULES.find((m) => m.num === chapterNumber);
+  if (!mod) return { completed: 0, total: 0, label: '0 of 0' };
+  const completed = mod.units.filter((u) => completedUnits.includes(u.id)).length;
+  const total = mod.units.length;
+  return { completed, total, label: `${completed} of ${total}` };
+}
+
 export function computeJourneyChapters(state: JourneyProgressInput): JourneyChapterSummary[] {
   const current = getCurrentJourneyStep(state);
   return CHAPTER_META.map((ch) => {
     const chItems = SPINE_ITEMS.filter((it) => it.chapterNumber === ch.number);
-    const completedItems = chItems.filter((it) => it.isDone(state)).length;
+    const lessonProg = getChapterLessonProgress(ch.number, state.completedUnits);
     const firstPending = chItems.find((it) => !it.isDone(state));
     return {
       number: ch.number,
       title: ch.title,
       subtitle: ch.subtitle,
       route: firstPending ? firstPending.route : chItems[0]?.route ?? '/home',
-      totalItems: chItems.length,
-      completedItems,
+      totalItems: lessonProg.total,
+      completedItems: lessonProg.completed,
       isCurrent: current.chapterNumber === ch.number,
-      isComplete: completedItems === chItems.length,
+      isComplete: lessonProg.total > 0 && lessonProg.completed === lessonProg.total,
       accent: ch.accent,
     };
   });

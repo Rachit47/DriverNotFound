@@ -36,8 +36,8 @@ export function renderModule1Bench(args: BenchFrameArgs): BenchTelemetry {
         ctx.fillStyle = '#38bdf8';
         ctx.font = `600 ${Math.round(10 * layout.fontScale)}px ui-monospace, monospace`;
         ctx.textAlign = 'left';
-        drawClampedText(ctx, stacked ? 'WORLD MAP VIEW (DRONE)' : 'WORLD MAP FRAME (DRONE)', layout.pad, 20, halfW - layout.pad * 2);
-        const laneY = halfH * 0.56;
+        drawClampedText(ctx, stacked ? 'WORLD MAP VIEW (DRONE)' : 'WORLD MAP FRAME (DRONE)', layout.pad, 18, halfW - layout.pad * 2);
+        const laneY = stacked ? halfH * 0.62 : halfH * 0.56;
         ctx.strokeStyle = 'rgba(148,163,184,0.18)';
         ctx.setLineDash([8, 8]);
         ctx.beginPath();
@@ -48,8 +48,8 @@ export function renderModule1Bench(args: BenchFrameArgs): BenchTelemetry {
         const spanW = Math.max(80, halfW - 96);
         const egoX = 48 + ((t * egoV * 0.9) % spanW);
         const tgtX = 48 + (((t * Math.abs(tgtV) * 0.9) * (tgtV >= 0 ? 1 : -1) + 9000) % spanW);
-        drawCarTop(egoX, laneY + 28, 0, 36, 17, '#38bdf8', 'UNIT 404 (YOU)');
-        drawCarTop(tgtX, laneY - 26, tgtV >= 0 ? ang : Math.PI + ang, 36, 17, tgtV < 0 ? '#f43f5e' : '#f59e0b', 'FRONT CAR');
+        drawCarTop(egoX, laneY + (stacked ? 20 : 28), 0, 36, 17, '#38bdf8', 'UNIT 404 (YOU)');
+        drawCarTop(tgtX, laneY - (stacked ? 16 : 26), tgtV >= 0 ? ang : Math.PI + ang, 36, 17, tgtV < 0 ? '#f43f5e' : '#f59e0b', 'FRONT CAR');
 
         // Panel B: Ego Frame (explicitly reset textAlign so drawCarTop never leaks center alignment)
         const ox = stacked ? 0 : halfW;

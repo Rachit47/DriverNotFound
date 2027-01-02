@@ -17,11 +17,13 @@ import { MathTex } from '../components/MathTex.tsx';
 import { LIGHT_MODULES } from '../academy/curriculumMeta.ts';
 import {
   DRIVER_DISPLAY,
+  SHIPPED_EVAL_200,
   SHIPPED_NEAT_ARTIFACT,
   SHIPPED_PPO_ARTIFACT,
   isDriverLocked,
 } from '../ai/shippedDrivers.ts';
 import { getCurrentJourneyStep } from '../core/journeySpine.ts';
+import { getReadyDriversLabel } from '../core/driverRegistry.ts';
 import { GRAVITY, computeStoppingDistance } from '../core/physics.ts';
 import { DEMO_REACTION_DELAY_SEC, DEMO_ROAD_GRIP } from '../core/scenarios.ts';
 import { CORRIDOR_LIST } from '../core/roadSpline.ts';
@@ -164,7 +166,7 @@ export function LandingPage() {
             </h1>
 
             <p className="prose-workshop text-[16px] sm:text-[17.5px] leading-[1.58] max-w-[49ch] m-0 mb-7 text-[#c9d6e5]">
-              35 interactive physics benches, a real 60 Hz highway proving ground, and four honest driving brains you can inspect, train, and crash-test with zero sign-up.
+              35 interactive physics benches, a real 60 Hz highway proving ground, and driving brains you can inspect, train, and crash-test with zero sign-up.
             </p>
 
             <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-3">
@@ -372,11 +374,11 @@ export function LandingPage() {
           </div>
         </section>
 
-        {/* 2. Honest Four Drivers Snapshot — live status right under hero */}
-        <section className="py-8 border-b border-[rgba(238,242,245,0.1)]" aria-label="Four driving brains status">
+        {/* 2. Honest Drivers Snapshot — live status right under hero */}
+        <section className="py-8 border-b border-[rgba(238,242,245,0.1)]" aria-label="Driving brains status">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
             <span className="font-mono-tab text-[12px] uppercase tracking-[0.07em] text-[#9fb0c4]">
-              Four Honest Drivers · Live Provenance
+              Driving Brains · {getReadyDriversLabel(Boolean(cloneModel))}
             </span>
             <Link to="/exam" className="inline-flex items-center gap-1 py-1.5 text-[13px] text-[#7dd3fc] no-underline hover:underline min-h-[40px]">
               Compare on 100 unseen roads <ArrowRight className="w-3.5 h-3.5" />
@@ -389,19 +391,20 @@ export function LandingPage() {
                 hasCloneModel: Boolean(cloneModel),
                 hasPpoModel: Boolean(ppoModel),
               });
+              const evalEntry = SHIPPED_EVAL_200.drivers[pid].native;
               const badge = locked
                 ? 'Locked'
-                : pid === 'neat' || (pid === 'rl' && !ppoModel && SHIPPED_PPO_ARTIFACT.shipped)
-                  ? `${(pid === 'neat' ? SHIPPED_NEAT_ARTIFACT : SHIPPED_PPO_ARTIFACT).evalSummary.completionRatePct}%`
+                : evalEntry
+                  ? `${evalEntry.completionRatePct}%`
                   : 'Ready';
               const metaNote = locked
                 ? 'Record a drive in Clone Lab to unlock'
-                : pid === 'neat'
-                  ? `Gen ${SHIPPED_NEAT_ARTIFACT.genome.generation} evolved · unseen roads`
-                  : pid === 'rl' && !ppoModel && SHIPPED_PPO_ARTIFACT.shipped
-                    ? `PPO trained (seed ${SHIPPED_PPO_ARTIFACT.seed}) · unseen`
-                    : pid === 'math'
-                      ? 'If-then physics rules · no AI'
+                : pid === 'math' && evalEntry
+                  ? `If-then physics rules · ${SHIPPED_EVAL_200.seedCount} unseen roads`
+                  : pid === 'neat' && evalEntry
+                    ? `Gen ${SHIPPED_NEAT_ARTIFACT.genome.generation} evolved · ${SHIPPED_EVAL_200.seedCount} unseen roads`
+                    : pid === 'rl' && !ppoModel && SHIPPED_PPO_ARTIFACT.shipped && evalEntry
+                      ? `PPO trained (seed ${SHIPPED_PPO_ARTIFACT.seed}) · ${SHIPPED_EVAL_200.seedCount} unseen roads`
                       : 'Trained from your recorded drive';
               return (
                 <Link
@@ -502,6 +505,7 @@ export function LandingPage() {
                   On Paper (Static Equation)
                 </div>
                 <div
+                  role="img"
                   className="bg-[#080c11] border border-[rgba(238,242,245,0.14)] px-4 py-7 rounded-[8px] flex items-center justify-center text-[#f7fafc]"
                   aria-label="Stopping distance equals speed times delay plus speed squared divided by 2 mu g"
                 >

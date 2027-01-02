@@ -29,3 +29,16 @@ jobs:
 
       - name: Build production bundle
         run: npm run build
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run Playwright browser tests (phone & desktop)
+        env:
+          CI: 'true'
+        run: |
+          npx vite preview --host 127.0.0.1 --port 4173 --strictPort &
+          PREVIEW_PID=$!
+          npx wait-on http://127.0.0.1:4173 || sleep 3
+          trap "kill $PREVIEW_PID 2>/dev/null || true" EXIT
+          npx playwright test tests/e2e/phase2a.spec.ts tests/e2e/phase2b.spec.ts tests/e2e/phase3A11y.spec.ts tests/e2e/phase5Upkeep.spec.ts tests/e2e/smoke.spec.ts --project=desktop --project=mobile

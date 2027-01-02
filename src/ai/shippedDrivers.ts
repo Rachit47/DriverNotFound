@@ -1,8 +1,70 @@
 import shippedNeatJson from './shippedNeatChampion.json';
 import shippedPpoJson from './shippedPpoCheckpoint.json';
+import shippedEval200Json from './shippedEval200.json';
 import type { NeatGenome } from './neatEngine.ts';
 import type { SerializedPpoCheckpoint } from './ppoTrainer.ts';
 import type { PolicyId } from '../core/types.ts';
+
+export interface CanonicalModeEval {
+  totalSeeds: number;
+  finishedCount: number;
+  crashedCount: number;
+  timedOutCount: number;
+  completionRatePct: number;
+  crashRatePct: number;
+  crashFreePct: number;
+  timeoutRatePct: number;
+  completionCi95: { lowPct: number; highPct: number };
+  crashFreeCi95: { lowPct: number; highPct: number };
+  timeoutCi95: { lowPct: number; highPct: number };
+  medianMinTtc: number | null;
+  noConflictRuns: number;
+  avgNormalRmsJerk: number | null;
+  avgEmergencyRmsJerk: number | null;
+  avgRmsJerk: number;
+  avgSpeedKmh: number;
+  supervisorOverridePct: number;
+  supervisorInterventions: number;
+  totalFrames: number;
+}
+
+export interface CanonicalDriverEvalEntry {
+  checkpointId: string | null;
+  shipped: boolean;
+  lockedReason?: string;
+  native: CanonicalModeEval | null;
+  commonSupervisor: CanonicalModeEval | null;
+}
+
+export interface ShippedEval200Artifact {
+  schemaVersion: number;
+  generatedAt: string;
+  physicsModel: string;
+  durationMeters: number;
+  maxSteps: number;
+  seedCount: number;
+  trainEvalOverlapCount: number;
+  seeds: Array<{
+    seed: number;
+    corridorId: string;
+    weather: string;
+    chaosRate: number;
+    trafficCount: number;
+  }>;
+  drivers: Record<Exclude<PolicyId, 'manual'>, CanonicalDriverEvalEntry>;
+}
+
+/** SINGLE canonical 200-road held-out evaluation artifact for all shipped drivers. */
+export const SHIPPED_EVAL_200 = shippedEval200Json as ShippedEval200Artifact;
+
+export function getShippedEvalSummary(
+  id: Exclude<PolicyId, 'manual'>,
+  mode: 'native' | 'commonSupervisor' = 'native'
+): CanonicalModeEval | null {
+  const entry = SHIPPED_EVAL_200.drivers[id];
+  if (!entry || !entry.shipped) return null;
+  return entry[mode];
+}
 
 export interface ShippedNeatHistoryEntry {
   gen: number;
@@ -146,7 +208,7 @@ export const DRIVER_DISPLAY: Record<Exclude<PolicyId, 'manual'>, DriverDisplaySp
     howItDecides: 'Sends 9 road readings through its evolved DAG weights; we can show which inputs changed its output most.',
     goodAt: 'Adapting across multiple lanes when rewarded for safe progress.',
     failsAt: 'Unseen edge cases outside its training seeds; hard to explain step-by-step.',
-    howMade: `Built-in NEAT sample (seed ${SHIPPED_NEAT_ARTIFACT.seed}, ${SHIPPED_NEAT_ARTIFACT.generations} gens, ${SHIPPED_NEAT_ARTIFACT.evalSummary.completionRatePct}% unseen completion).`,
+    howMade: `Built-in NEAT sample (seed ${SHIPPED_NEAT_ARTIFACT.seed}, ${SHIPPED_NEAT_ARTIFACT.generations} gens, ${SHIPPED_EVAL_200.drivers.neat.native?.completionRatePct ?? 0}% across ${SHIPPED_EVAL_200.seedCount} unseen roads).`,
     isNeural: DRIVER_REGISTRY.neat.isNeural,
   },
   rl: {
@@ -165,8 +227,8 @@ export const DRIVER_DISPLAY: Record<Exclude<PolicyId, 'manual'>, DriverDisplaySp
     goodAt: 'Balancing competing goals when given a well-designed reward.',
     failsAt: 'Reward hacking (parking to avoid crashes) or failing when under-trained.',
     howMade: SHIPPED_PPO_ARTIFACT.shipped
-      ? `Built-in PPO sample (seed ${SHIPPED_PPO_ARTIFACT.seed}, ${SHIPPED_PPO_ARTIFACT.evalSummary.completionRatePct}% unseen completion).`
-      : `LOCKED — built-in PPO sample (seed ${SHIPPED_PPO_ARTIFACT.seed}) hit ${SHIPPED_PPO_ARTIFACT.evalSummary.completionRatePct}% unseen completion without a safety shield. Train your own in Evolution Lab.`,
+      ? `Built-in PPO sample (seed ${SHIPPED_PPO_ARTIFACT.seed}, ${SHIPPED_EVAL_200.drivers.rl.native?.completionRatePct ?? 0}% across ${SHIPPED_EVAL_200.seedCount} unseen roads, no safety shield).`
+      : `LOCKED — built-in PPO sample (seed ${SHIPPED_PPO_ARTIFACT.seed}) missed the unseen pass bar. Train your own in Evolution Lab.`,
     isNeural: DRIVER_REGISTRY.rl.isNeural,
   },
 };

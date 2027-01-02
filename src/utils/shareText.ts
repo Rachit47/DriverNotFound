@@ -29,3 +29,14 @@ export function formatChapterShareText(params: {
 }): string {
   return `DriverNotFound · Chapter ${params.chapterNum} (${params.chapterTitle}) | ${params.unitsDone} of ${params.totalUnits} lessons done — ${params.url}`;
 }
+
+export function formatMissionShareText(params: {
+  missionName: string;
+  stars: number;
+  driverName: string;
+  url?: string;
+}): string {
+  const s = Math.max(0, Math.min(3, Math.round(params.stars)));
+  const url = params.url ?? 'https://drivernotfound.vercel.app/';
+  return `I passed "${params.missionName}" with ${s}/3 stars using ${params.driverName} on DriverNotFound! ${url}`;
+}

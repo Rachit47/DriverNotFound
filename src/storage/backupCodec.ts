@@ -2,11 +2,31 @@ import type { NeatGenome } from '../ai/neatEngine.ts';
 import type { SerializedMlp } from '../ai/behavioralCloning.ts';
 import type { SerializedPpoCheckpoint } from '../ai/ppoTrainer.ts';
 import { validateCustomScenario, type CustomScenario } from '../core/scenarioForge.ts';
-import { validateRecordedSession, type NotebookEntry, type RecordedDriveSession, type VaultProgress } from './localVault.ts';
+import {
+  compactRecordedSession,
+  MAX_RECORDED_SESSIONS,
+  validateRecordedSession,
+  type NotebookEntry,
+  type RecordedDriveSession,
+  type VaultProgress,
+} from './localVault.ts';
 
 export const BACKUP_SCHEMA_VERSION = 2;
+export const BACKUP_ENVELOPE_VERSION = 1;
 export const APP_VERSION = '4.0.0-4a';
-export const MAX_BACKUP_BYTES = 5 * 1024 * 1024; // 5 MB safety limit
+export const MAX_BACKUP_BYTES = 5 * 1024 * 1024; // 5 MB safety limit on raw/compressed backup file
+export const MAX_DECOMPRESSED_BACKUP_BYTES = 10 * 1024 * 1024; // 10 MB safety limit after decompression (zip-bomb guard)
+
+export interface CompressedBackupEnvelope {
+  format: 'drivernotfound-backup';
+  envelope: 'gzip+base64';
+  envelopeVersion: number;
+  schemaVersion: number;
+  backupVersion: number;
+  appVersion: string;
+  uncompressedBytes: number;
+  data: string;
+}
 
 export interface DnfBackupPayload {
   format: 'drivernotfound-backup';
@@ -190,15 +210,157 @@ export function buildBackupPayload(
   };
 }
 
-export function serializeBackup(payload: DnfBackupPayload): string {
-  return JSON.stringify(payload, null, 2);
+function bytesToBase64(bytes: Uint8Array): string {
+  const chunkSize = 0x8000;
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    const slice = bytes.subarray(i, i + chunkSize);
+    binary += String.fromCharCode(...slice);
+  }
+  return btoa(binary);
+}
+
+function base64ToBytes(b64: string): Uint8Array | null {
+  try {
+    const binary = atob(b64);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    return bytes;
+  } catch {
+    return null;
+  }
+}
+
+export function supportsGzipStreams(): boolean {
+  return typeof CompressionStream !== 'undefined' && typeof DecompressionStream !== 'undefined';
+}
+
+async function gzipCompressBytes(input: Uint8Array): Promise<Uint8Array> {
+  const cs = new CompressionStream('gzip');
+  const writer = cs.writable.getWriter();
+  const writePromise = writer.write(input as BufferSource).then(() => writer.close());
+  const reader = cs.readable.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value);
+    total += value.byteLength;
+  }
+  await writePromise;
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const c of chunks) {
+    out.set(c, offset);
+    offset += c.byteLength;
+  }
+  return out;
+}
+
+async function gzipDecompressWithLimit(
+  compressed: Uint8Array,
+  maxBytes: number
+): Promise<{ ok: true; text: string; byteLength: number } | { ok: false; error: string }> {
+  const ds = new DecompressionStream('gzip');
+  const writer = ds.writable.getWriter();
+  const reader = ds.readable.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+
+  const writePromise = writer.write(compressed as BufferSource).then(() => writer.close()).catch(() => {});
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel('decompressed size limit exceeded').catch(() => {});
+        await writer.abort('decompressed size limit exceeded').catch(() => {});
+        return {
+          ok: false,
+          error: `Backup expands beyond the ${Math.round(maxBytes / (1024 * 1024))} MB safety limit and was blocked.`,
+        };
+      }
+      chunks.push(value);
+    }
+    await writePromise;
+    const out = new Uint8Array(total);
+    let offset = 0;
+    for (const c of chunks) {
+      out.set(c, offset);
+      offset += c.byteLength;
+    }
+    return { ok: true, text: new TextDecoder().decode(out), byteLength: total };
+  } catch {
+    return { ok: false, error: 'Backup file could not be decompressed. It may be corrupted.' };
+  }
 }
 
 /**
- * Strictly validate an imported .dnf backup JSON string.
+ * Synchronously serialize a backup payload to compact minified JSON with columnar drive frames.
+ * Used as the direct payload inside gzip envelopes and as the automatic uncompressed fallback.
+ */
+export function serializeBackup(payload: DnfBackupPayload): string {
+  const compactPayload = {
+    ...payload,
+    recordedSessions: payload.recordedSessions.slice(0, MAX_RECORDED_SESSIONS).map(compactRecordedSession),
+  };
+  return JSON.stringify(compactPayload);
+}
+
+/**
+ * Serialize a backup payload using browser-native gzip compression wrapped in a clear JSON envelope.
+ * Falls back automatically to compact uncompressed JSON when CompressionStream is unavailable.
+ */
+export async function serializeBackupAsync(
+  payload: DnfBackupPayload
+): Promise<{ text: string; compressed: boolean; byteLength: number; uncompressedBytes: number }> {
+  const encoder = new TextEncoder();
+  const compactJson = serializeBackup(payload);
+  const rawBytes = encoder.encode(compactJson);
+
+  if (typeof CompressionStream !== 'undefined') {
+    try {
+      const gzBytes = await gzipCompressBytes(rawBytes);
+      const envelope: CompressedBackupEnvelope = {
+        format: 'drivernotfound-backup',
+        envelope: 'gzip+base64',
+        envelopeVersion: BACKUP_ENVELOPE_VERSION,
+        schemaVersion: BACKUP_SCHEMA_VERSION,
+        backupVersion: BACKUP_SCHEMA_VERSION,
+        appVersion: APP_VERSION,
+        uncompressedBytes: rawBytes.byteLength,
+        data: bytesToBase64(gzBytes),
+      };
+      const text = JSON.stringify(envelope);
+      return {
+        text,
+        compressed: true,
+        byteLength: encoder.encode(text).length,
+        uncompressedBytes: rawBytes.byteLength,
+      };
+    } catch {
+      // Fall back to compact uncompressed JSON below
+    }
+  }
+
+  return {
+    text: compactJson,
+    compressed: false,
+    byteLength: rawBytes.byteLength,
+    uncompressedBytes: rawBytes.byteLength,
+  };
+}
+
+/**
+ * Strictly validate an imported uncompressed .dnf backup JSON string (legacy v1, v2, or compact v2).
  * Rejects oversized files, wrong schema versions, non-finite weights, or unsafe shapes.
  */
-export function parseAndValidateBackup(raw: string): BackupParseResult {
+export function parseAndValidateBackup(raw: string, maxByteLimit: number = MAX_BACKUP_BYTES): BackupParseResult {
   if (typeof raw !== 'string') {
     return { valid: false, error: 'Backup content must be plain JSON text.' };
   }
@@ -206,8 +368,12 @@ export function parseAndValidateBackup(raw: string): BackupParseResult {
   if (byteLen === 0) {
     return { valid: false, error: 'Backup file is empty.' };
   }
-  if (byteLen > MAX_BACKUP_BYTES) {
-    return { valid: false, error: `Backup exceeds the 5 MB safety limit (${(byteLen / (1024 * 1024)).toFixed(2)} MB).` };
+  if (byteLen > maxByteLimit) {
+    const limitMb = Math.round(maxByteLimit / (1024 * 1024));
+    return {
+      valid: false,
+      error: `Backup exceeds the ${limitMb} MB safety limit (${(byteLen / (1024 * 1024)).toFixed(2)} MB).`,
+    };
   }
 
   let parsed: unknown;
@@ -222,6 +388,101 @@ export function parseAndValidateBackup(raw: string): BackupParseResult {
   }
 
   const root = parsed as Record<string, unknown>;
+  if (root.envelope === 'gzip+base64') {
+    return { valid: false, error: 'This backup is compressed. Please use the async backup importer.' };
+  }
+  return validateBackupObject(root);
+}
+
+/**
+ * Validate an imported .dnf backup supporting BOTH compressed gzip+base64 envelopes
+ * and legacy uncompressed v1/v2 JSON backups, with strict streaming post-decompression size limits.
+ */
+export async function parseAndValidateBackupAsync(raw: string | ArrayBuffer | Uint8Array): Promise<BackupParseResult> {
+  let text: string;
+  if (typeof raw === 'string') {
+    text = raw;
+  } else {
+    const bytes = raw instanceof Uint8Array ? raw : new Uint8Array(raw);
+    if (bytes.byteLength === 0) {
+      return { valid: false, error: 'Backup file is empty.' };
+    }
+    if (bytes.byteLength > MAX_DECOMPRESSED_BACKUP_BYTES) {
+      return {
+        valid: false,
+        error: `Backup exceeds the ${Math.round(MAX_DECOMPRESSED_BACKUP_BYTES / (1024 * 1024))} MB safety limit.`,
+      };
+    }
+    text = new TextDecoder().decode(bytes);
+  }
+
+  const byteLen = new TextEncoder().encode(text).length;
+  if (byteLen === 0) {
+    return { valid: false, error: 'Backup file is empty.' };
+  }
+  if (byteLen > MAX_DECOMPRESSED_BACKUP_BYTES) {
+    return {
+      valid: false,
+      error: `Backup exceeds the ${Math.round(MAX_DECOMPRESSED_BACKUP_BYTES / (1024 * 1024))} MB safety limit (${(byteLen / (1024 * 1024)).toFixed(2)} MB).`,
+    };
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return { valid: false, error: 'Backup file is not valid JSON.' };
+  }
+
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return { valid: false, error: 'Backup root must be a JSON object.' };
+  }
+
+  const root = parsed as Record<string, unknown>;
+  if (root.envelope === 'gzip+base64') {
+    if (root.format !== 'drivernotfound-backup') {
+      return { valid: false, error: 'Unrecognized backup format.' };
+    }
+    if (byteLen > MAX_BACKUP_BYTES) {
+      return {
+        valid: false,
+        error: `Compressed backup exceeds the 5 MB safety limit (${(byteLen / (1024 * 1024)).toFixed(2)} MB).`,
+      };
+    }
+    if (root.envelopeVersion !== BACKUP_ENVELOPE_VERSION) {
+      return { valid: false, error: `Unsupported backup envelope version (${String(root.envelopeVersion)}).` };
+    }
+    if (typeof root.uncompressedBytes === 'number' && root.uncompressedBytes > MAX_DECOMPRESSED_BACKUP_BYTES) {
+      return {
+        valid: false,
+        error: `Backup exceeds the ${Math.round(MAX_DECOMPRESSED_BACKUP_BYTES / (1024 * 1024))} MB safety limit after unpacking.`,
+      };
+    }
+    if (typeof root.data !== 'string' || root.data.length === 0) {
+      return { valid: false, error: 'Compressed backup is missing its data payload.' };
+    }
+    if (typeof DecompressionStream === 'undefined') {
+      return {
+        valid: false,
+        error: 'This browser cannot open compressed backups. Please open it in a newer browser.',
+      };
+    }
+    const compressedBytes = base64ToBytes(root.data);
+    if (!compressedBytes || compressedBytes.byteLength === 0) {
+      return { valid: false, error: 'Compressed backup data is corrupted.' };
+    }
+    const decomp = await gzipDecompressWithLimit(compressedBytes, MAX_DECOMPRESSED_BACKUP_BYTES);
+    if (!decomp.ok) {
+      return { valid: false, error: decomp.error };
+    }
+    return parseAndValidateBackup(decomp.text, MAX_DECOMPRESSED_BACKUP_BYTES);
+  }
+
+  // Legacy uncompressed v1/v2 or compact uncompressed v2 JSON
+  return validateBackupObject(root);
+}
+
+function validateBackupObject(root: Record<string, unknown>): BackupParseResult {
   if (root.format !== 'drivernotfound-backup') {
     return { valid: false, error: 'Unrecognized backup format (expected "drivernotfound-backup").' };
   }
